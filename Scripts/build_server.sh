@@ -27,11 +27,6 @@ cmake --build "$BUILD_DIR" --target llama-server -j "$(sysctl -n hw.ncpu)"
 mkdir -p "$ROOT/build"
 cp "$BUILD_DIR/bin/llama-server" "$OUT"
 
-# Another Mac has no Homebrew libraries, so any non-system dylib is a packaging bug.
-if otool -L "$OUT" | tail -n +2 | grep -vE '^[[:space:]]+/(System/Library|usr/lib)/' >/dev/null; then
-  echo "ERROR: $OUT links non-system libraries:" >&2
-  otool -L "$OUT" >&2
-  exit 1
-fi
+"$ROOT/Scripts/check_server.sh" "$OUT"
 
 echo "Built $OUT from llama.cpp $(git -C "$LLAMA_DIR" rev-parse --short HEAD)$(git -C "$LLAMA_DIR" diff --quiet || echo ' + patches')"
