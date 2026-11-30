@@ -20,7 +20,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         port: Int = 8012,
         modelPath: String,
         mmprojPath: String?,
-        modelAlias: String = "pplx-decider-flash-v1.3",
+        modelAlias: String = ModelRelease.deciderFlash.alias,
         contextSize: Int = 65_536,
         parallelSlots: Int = 2,
         batchSize: Int = 32_768

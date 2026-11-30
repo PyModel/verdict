@@ -20,6 +20,11 @@ public final class ModelDownloader {
     }
 
     public private(set) var phase: Phase = .idle
+    /// Whether every file of the last checked release is in place. The downloader owns this answer, so the
+    /// onboarding window and the menu cannot disagree about it.
+    public private(set) var isDownloaded = false
+    /// Where releases are downloaded; the config must point inside it.
+    public let root: URL
 
     public var isBusy: Bool {
         switch phase {
@@ -28,7 +33,6 @@ public final class ModelDownloader {
         }
     }
 
-    private let root: URL
     private let session: URLSession
     private var job: Task<Void, Never>?
 
@@ -41,6 +45,12 @@ public final class ModelDownloader {
         session = URLSession(configuration: configuration)
     }
 
+    /// Rechecks the files on disk, for example after the user deleted them.
+    public func refresh(_ release: ModelRelease) {
+        guard !isBusy else { return }
+        isDownloaded = release.isDownloaded(in: root)
+    }
+
     /// Downloads the missing files of `release`, then calls `onFinish`. Does nothing while a download runs.
     public func download(_ release: ModelRelease, token: String?, onFinish: @escaping @MainActor () -> Void) {
         guard !isBusy else { return }
@@ -48,6 +58,7 @@ public final class ModelDownloader {
         job = Task {
             do {
                 try await fetchMissingFiles(of: release, token: token)
+                isDownloaded = true
                 phase = .finished
                 onFinish()
             } catch is CancellationError {
@@ -95,6 +106,7 @@ public final class ModelDownloader {
 
         let request = Self.request(for: release.downloadURL(for: file), token: token)
         let (temporary, response) = try await session.download(for: request, delegate: delegate)
+        progress.cancel()
         defer { try? FileManager.default.removeItem(at: temporary) }
 
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -187,7 +199,7 @@ final class DownloadDelegate: NSObject, URLSessionTaskDelegate, Sendable {
 
     /// Hugging Face redirects file downloads to signed CDN URLs, which need no token.
     static func redirect(_ request: URLRequest) -> URLRequest {
-        guard request.url?.host() != "huggingface.co" else { return request }
+        guard request.url?.scheme != "https" || request.url?.host() != "huggingface.co" else { return request }
         var stripped = request
         stripped.setValue(nil, forHTTPHeaderField: "Authorization")
         return stripped

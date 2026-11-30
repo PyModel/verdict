@@ -28,6 +28,10 @@ struct ModelDownloaderTests {
         var sameHost = URLRequest(url: URL(string: "https://huggingface.co/other")!)
         sameHost.setValue("Bearer hf_abcdefgh", forHTTPHeaderField: "Authorization")
         #expect(DownloadDelegate.redirect(sameHost).value(forHTTPHeaderField: "Authorization") == "Bearer hf_abcdefgh")
+
+        var plainText = URLRequest(url: URL(string: "http://huggingface.co/other")!)
+        plainText.setValue("Bearer hf_abcdefgh", forHTTPHeaderField: "Authorization")
+        #expect(DownloadDelegate.redirect(plainText).value(forHTTPHeaderField: "Authorization") == nil)
     }
 
     @Test(arguments: [(401, "token"), (403, "token"), (404, "not found"), (429, "rate limit"), (500, "HTTP 500")])
@@ -44,7 +48,7 @@ struct ModelDownloaderTests {
     }
 
     /// Downloads two small files of the pinned repository through the real Hugging Face endpoint.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_NETWORK_TESTS"] == "1"))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_NETWORK_TESTS"] != nil), .timeLimit(.minutes(1)))
     func aRealDownloadIsVerifiedAndPutInPlace() async throws {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -76,7 +80,67 @@ struct ModelDownloaderTests {
         #expect(leftovers.sorted() == ["LICENSE", "NOTICE"])
     }
 
-    @Test func filesAlreadyInPlaceFinishWithoutDownloading() async throws {
+    /// Downloads the 675 MB vision projector, which Hugging Face serves through a redirect to its CDN.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_NETWORK_TESTS"] == "large"), .timeLimit(.minutes(20)))
+    func aLargeRedirectedDownloadReportsProgress() async throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let flash = ModelRelease.deciderFlash
+        let release = ModelRelease(
+            name: "projector only",
+            repo: flash.repo,
+            revision: flash.revision,
+            model: ModelFile(name: "NOTICE", size: 132, sha256: "7cb7e9b7b26e8dc334c64c5926de55e16c28ea181d4d10f02d58e9a6632bd3ed"),
+            projector: flash.projector,
+            alias: "test"
+        )
+        let downloader = ModelDownloader(root: root)
+        var progressSeen: Int64 = 0
+        var verifyingSeen = false
+
+        await withCheckedContinuation { finished in
+            downloader.download(release, token: nil) { finished.resume() }
+            Task {
+                while downloader.isBusy {
+                    switch downloader.phase {
+                    case .downloading(let received, _): progressSeen = max(progressSeen, received)
+                    case .verifying: verifyingSeen = true
+                    default: break
+                    }
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                if case .failed(let message) = downloader.phase {
+                    Issue.record("download failed: \(message)")
+                    finished.resume()
+                }
+            }
+        }
+
+        #expect(downloader.phase == .finished)
+        // Progress beyond the small file proves the task delegate saw the projector's transfer.
+        #expect(progressSeen > 1_000_000)
+        #expect(verifyingSeen)
+        #expect(release.isDownloaded(in: root))
+    }
+
+    @Test func refreshReportsWhatIsOnDisk() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let release = ModelRelease.deciderFlash
+        let downloader = ModelDownloader(root: root)
+
+        downloader.refresh(release)
+        #expect(!downloader.isDownloaded)
+
+        for file in release.files {
+            try makeFile(release.location(of: file, in: root), size: file.size)
+        }
+        downloader.refresh(release)
+        #expect(downloader.isDownloaded)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func filesAlreadyInPlaceFinishWithoutDownloading() async throws {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }
         let release = ModelRelease.deciderFlash
@@ -90,5 +154,6 @@ struct ModelDownloaderTests {
         }
 
         #expect(downloader.phase == .finished)
+        #expect(downloader.isDownloaded)
     }
 }

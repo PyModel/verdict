@@ -89,6 +89,28 @@ struct ServerSupervisorTests {
         #expect(supervisor.state == .stopped)
     }
 
+    @Test func stopReturnsAsSoonAsAWellBehavedServerExits() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pidFile = folder.appending(path: "pid")
+        let server = folder.appending(path: "polite-server")
+        let script = "#!/bin/sh\necho $$ > '\(pidFile.path(percentEncoded: false))'\nwhile :; do sleep 0.1; done\n"
+        try Data(script.utf8).write(to: server)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: server.path(percentEncoded: false))
+        let configURL = folder.appending(path: "config.json")
+        try ServerConfig(port: try freePort(), modelPath: server.path(percentEncoded: false), mmprojPath: nil).save(to: configURL)
+
+        let supervisor = ServerSupervisor(executableURL: server, configURL: configURL, stopGracePeriod: .seconds(5))
+        supervisor.start()
+        let pid = try await waitForPID(in: pidFile)
+
+        let started = ContinuousClock.now
+        supervisor.stop()
+
+        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(kill(pid, 0) != 0)
+    }
+
     private func waitForPID(in file: URL) async throws -> pid_t {
         for _ in 0..<100 {
             if let text = try? String(contentsOf: file, encoding: .utf8),

@@ -11,9 +11,7 @@ struct MenuContent: View {
     var body: some View {
         Text(supervisor.state.summary)
         Text(supervisor.config.decisionsURL.absoluteString)
-        if case .downloading(let received, let total) = downloader.phase, total > 0 {
-            Text("Downloading model: \(received * 100 / total)%")
-        }
+        DownloadProgressItem(downloader: downloader)
 
         Divider()
 

@@ -8,6 +8,7 @@ final class OnboardingWindow {
     private var window: NSWindow?
 
     func show(supervisor: ServerSupervisor, downloader: ModelDownloader) {
+        downloader.refresh(.deciderFlash)
         if window == nil {
             let view = OnboardingView(supervisor: supervisor, downloader: downloader) { [weak self] in
                 self?.window?.close()
