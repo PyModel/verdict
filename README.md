@@ -158,9 +158,9 @@ warnings as errors, and a llama-server build. The server build is cached until `
 `patches/` changes. Dependabot proposes GitHub Actions updates weekly, two weeks after each release.
 
 Releases are automatic. Each push to `main` updates a release pull request, written by
-[release-please](https://github.com/googleapis/release-please) from the Conventional Commit subjects (`feat:` for a
-new minor version before 1.0, `fix:` for a patch). Merging that pull request tags the version, creates the GitHub
-release, and attaches the packaged `Verdict-<version>.zip` with its SHA-256. The version lives in `version.txt`; the
+[release-please](https://github.com/googleapis/release-please) from the Conventional Commit subjects. Every release
+bumps the minor version: 0.1.0, then 0.2.0, then 0.3.0. Merging that pull request tags the version, creates the
+GitHub release, and attaches the packaged `Verdict-<version>.zip` with its SHA-256. The version lives in `version.txt`; the
 build number is the commit count.
 
 Run `VERDICT_NETWORK_TESTS=1 swift test` to include a test that downloads two small files from Hugging Face.

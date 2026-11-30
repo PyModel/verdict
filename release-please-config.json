@@ -5,7 +5,7 @@
     ".": {
       "release-type": "simple",
       "package-name": "verdict",
-      "bump-minor-pre-major": true,
+      "versioning": "always-bump-minor",
       "include-component-in-tag": false
     }
   }
