@@ -88,7 +88,7 @@ struct OnboardingView: View {
         let token: String?
         do {
             if tokenField.isEmpty {
-                token = try HuggingFaceToken.load()
+                token = downloader.isDownloaded ? nil : try HuggingFaceToken.load()
             } else {
                 guard let valid = HuggingFaceToken.validated(tokenField) else {
                     tokenError = "That does not look like a Hugging Face token. Tokens start with hf_."
