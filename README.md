@@ -25,6 +25,10 @@ open build/Verdict.app
 
 `build_server.sh` builds one static binary that links only macOS system libraries, and fails if it does not.
 
+The llama.cpp source is branch `decider-app` (commit `875a20096`) of a local clone. To recreate it, check out
+branch `pplx-decider-v4-macaq` of https://github.com/vblanco20-1/llama.cpp (commit `a87069d5e`) and apply
+`patches/0001-server-serve-decisions-on-v1-decisions-as-well-as-v1.patch` with `git am`.
+
 ## Use
 
 ```sh
@@ -48,7 +52,19 @@ The server binds to `127.0.0.1` only. A port that is already in use is reported,
 
 ## Not yet included
 
+- `locate` questions: the server accepts only `choice`, `noul` and `score`, and answers `locate` with HTTP 400
 - Downloading the model on first launch
 - Launch at login
+- Restarting the server after a crash: Verdict reports it and waits for Restart Server
+
+## Measured (M5 Max, Q8_0)
+
+| Request | Time |
+|---|---|
+| One short text question | ~45 ms |
+| One 256 px image, 4-option choice | ~0.6 s |
+| One 26K-token state | ~19.7 s |
+
+The server uses about 11 GB of memory with the default 32K batch.
 
 © 2026 PyModel LLC. Third-party licenses: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

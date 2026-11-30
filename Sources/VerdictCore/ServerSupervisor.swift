@@ -11,18 +11,20 @@ public final class ServerSupervisor {
     public static let logURL = URL.libraryDirectory.appending(path: "Logs/Verdict/server.log")
 
     private let executableURL: URL?
+    private let configURL: URL
     private var configError: String?
     private var process: Process?
     private var healthTask: Task<Void, Never>?
 
-    public init(executableURL: URL?) {
+    public init(executableURL: URL?, configURL: URL = ServerConfig.fileURL) {
         self.executableURL = executableURL
+        self.configURL = configURL
         loadConfig()
     }
 
     private func loadConfig() {
         do {
-            config = try ServerConfig.loadOrCreate()
+            config = try ServerConfig.loadOrCreate(at: configURL)
             configError = nil
         } catch {
             let reason = "Config file unreadable: \(error.localizedDescription)"
@@ -31,16 +33,18 @@ public final class ServerSupervisor {
         }
     }
 
-    /// Writing the port saves the config and restarts the server on it.
+    /// Writing the port updates the config file and restarts the server on it.
+    /// The file is reread first, so edits made since launch are kept, and an unreadable file is left alone.
     public var port: Int {
         get { config.port }
         set {
             guard newValue != config.port else { return }
-            config.port = newValue
             do {
-                try config.save()
+                var latest = try ServerConfig.loadOrCreate(at: configURL)
+                latest.port = newValue
+                try latest.save(to: configURL)
             } catch {
-                state = .failed("Could not save config: \(error.localizedDescription)")
+                state = .failed("Could not update config: \(error.localizedDescription)")
                 return
             }
             restart()

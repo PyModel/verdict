@@ -1,0 +1,27 @@
+From 875a20096b4727db1c4c3833f3ec54e30873667f Mon Sep 17 00:00:00 2001
+From: elkaix <moelkholy@pymodel.com>
+Date: Mon, 30 Nov 2026 16:39:05 -0500
+Subject: [PATCH] server: serve decisions on /v1/decisions as well as
+ /v1/systemone
+
+Decider for Mac and the Perplexity Decisions API use /v1/decisions, so clients
+written for them work against this server unchanged.
+---
+ tools/server/server.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/tools/server/server.cpp b/tools/server/server.cpp
+index ca3eb2dbb..9e94ae4a1 100644
+--- a/tools/server/server.cpp
++++ b/tools/server/server.cpp
+@@ -202,6 +202,7 @@ static void server_register_routes(server_http_context & ctx_http, server_routes
+     ctx_http.post("/v1/rerank",                ex_wrapper(routes.post_rerank));
+     ctx_http.post("/v1/reranking",             ex_wrapper(routes.post_rerank));
+     ctx_http.post("/v1/systemone",             ex_wrapper(routes.post_systemone));
++    ctx_http.post("/v1/decisions",             ex_wrapper(routes.post_systemone)); // Perplexity Decisions API path
+     ctx_http.post("/tokenize",                 ex_wrapper(routes.post_tokenize));
+     ctx_http.post("/detokenize",               ex_wrapper(routes.post_detokenize));
+     ctx_http.post("/apply-template",           ex_wrapper(routes.post_apply_template));
+-- 
+2.56.1
+
