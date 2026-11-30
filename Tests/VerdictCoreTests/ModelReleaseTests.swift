@@ -25,6 +25,21 @@ struct ModelReleaseTests {
         #expect(release.isDownloaded(in: root))
     }
 
+    @Test func aSymlinkedFileCountsByItsTargetSize() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let elsewhere = root.appending(path: "elsewhere")
+        for file in release.files {
+            let target = elsewhere.appending(path: file.name)
+            try makeFile(target, size: file.size)
+            let link = release.location(of: file, in: root)
+            try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        }
+
+        #expect(release.isDownloaded(in: root))
+    }
+
     @Test func applyingAReleaseKeepsTheOtherSettings() {
         var config = ServerConfig(port: 9300, modelPath: "/old.gguf", mmprojPath: nil, modelAlias: "old", contextSize: 4096)
         release.apply(to: &config, root: URL(filePath: "/models"))

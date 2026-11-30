@@ -5,8 +5,8 @@
     ".": {
       "release-type": "simple",
       "package-name": "verdict",
-      "bump-minor-pre-major": true,
-      "bump-patch-for-minor-pre-major": true,
+      "versioning": "always-bump-minor",
+      "initial-version": "0.1.0",
       "include-component-in-tag": false
     }
   }

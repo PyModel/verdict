@@ -8,9 +8,8 @@ struct OnboardingView: View {
     let close: () -> Void
 
     @State private var tokenField = ""
-    @State private var hasSavedToken = HuggingFaceToken.load() != nil
+    @State private var hasSavedToken = false
     @State private var tokenError: String?
-    @State private var isDownloaded = ModelRelease.deciderFlash.isDownloaded(in: ModelRelease.modelsRoot)
 
     private let release = ModelRelease.deciderFlash
     private static let tokensURL = URL(string: "https://huggingface.co/settings/tokens")!
@@ -21,7 +20,7 @@ struct OnboardingView: View {
             Form {
                 Section("Model") {
                     LabeledContent(release.name) {
-                        Text(isDownloaded ? "Downloaded" : release.downloadSize.formatted(.byteCount(style: .file)))
+                        Text(downloader.isDownloaded ? "Downloaded" : release.downloadSize.formatted(.byteCount(style: .file)))
                             .foregroundStyle(.secondary)
                     }
                     Text("A decision model for yes/no, choice and score questions over text and images. It runs on this Mac, and nothing is sent elsewhere.")
@@ -30,7 +29,7 @@ struct OnboardingView: View {
                 }
                 tokenSection
                 Section("Status") {
-                    StatusView(phase: downloader.phase, serverState: supervisor.state, isDownloaded: isDownloaded)
+                    StatusView(phase: downloader.phase, serverState: supervisor.state, isDownloaded: downloader.isDownloaded)
                 }
             }
             .formStyle(.grouped)
@@ -42,13 +41,20 @@ struct OnboardingView: View {
                 } else {
                     Button("Close", action: close)
                         .keyboardShortcut(.cancelAction)
-                    Button(isDownloaded ? "Start Verdict" : "Download and Start", action: start)
+                    Button(downloader.isDownloaded ? "Start Verdict" : "Download and Start", action: start)
                         .keyboardShortcut(.defaultAction)
                 }
             }
             .padding()
         }
         .frame(width: 520)
+        .task {
+            do {
+                hasSavedToken = try HuggingFaceToken.exists()
+            } catch {
+                tokenError = error.localizedDescription
+            }
+        }
     }
 
     private var tokenSection: some View {
@@ -79,25 +85,32 @@ struct OnboardingView: View {
 
     private func start() {
         tokenError = nil
-        var token = HuggingFaceToken.load()
-        if !tokenField.isEmpty {
-            guard let valid = HuggingFaceToken.validated(tokenField) else {
-                tokenError = "That does not look like a Hugging Face token. Tokens start with hf_."
-                return
-            }
-            do {
+        let token: String?
+        do {
+            if tokenField.isEmpty {
+                token = downloader.isDownloaded ? nil : try HuggingFaceToken.load()
+            } else {
+                guard let valid = HuggingFaceToken.validated(tokenField) else {
+                    tokenError = "That does not look like a Hugging Face token. Tokens start with hf_."
+                    return
+                }
                 try HuggingFaceToken.save(valid)
                 tokenField = ""
                 hasSavedToken = true
                 token = valid
-            } catch {
-                tokenError = error.localizedDescription
-                return
             }
+        } catch {
+            tokenError = error.localizedDescription
+            return
         }
-        downloader.download(release, token: token) { [supervisor, release] in
-            isDownloaded = true
-            supervisor.useModel(release)
+        // Only a config without its model is pointed at the download; a hand-set model is left alone.
+        let adoptRelease = supervisor.needsModel
+        downloader.download(release, token: token) { [supervisor, downloader, release] in
+            if adoptRelease {
+                supervisor.useModel(release, root: downloader.root)
+            } else {
+                supervisor.start()
+            }
         }
     }
 
@@ -141,6 +154,7 @@ private struct StatusView: View {
         case .downloading(let received, let total):
             VStack(alignment: .leading) {
                 ProgressView(value: Double(received), total: Double(max(total, 1)))
+                    .accessibilityLabel("Model download")
                 Text("\(received.formatted(.byteCount(style: .file))) of \(total.formatted(.byteCount(style: .file)))")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

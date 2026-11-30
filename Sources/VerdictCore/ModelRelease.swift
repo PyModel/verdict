@@ -71,7 +71,9 @@ public struct ModelRelease: Hashable, Sendable {
     }
 
     static func hasExpectedSize(_ url: URL, _ file: ModelFile) -> Bool {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+        // A symlinked model counts by the size of the file it points to.
+        let path = url.resolvingSymlinksInPath().path(percentEncoded: false)
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
         return (attributes?[.size] as? NSNumber)?.int64Value == file.size
     }
 }
