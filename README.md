@@ -1,5 +1,6 @@
 # Verdict
 
+[![CI](https://github.com/PyModel/verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/PyModel/verdict/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](#requirements)
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
@@ -16,6 +17,8 @@ only.
 
 ## Features
 
+- **Guided first run.** Downloads Decider Flash v1.3 from Hugging Face, checks every file against its pinned
+  SHA-256, and starts the server. An optional Hugging Face token raises the download rate limits.
 - **Decider v1.3 support.** Bundles a llama.cpp server with the protocol v4 changes that v1.3 needs: non-causal
   attention in the full-attention layers and chunked readouts. Stock llama.cpp and Decider.app 0.1.0 do not support v1.3.
 - **Text and images.** `choice`, `score` and `noul` questions over text, images, or both.
@@ -30,21 +33,32 @@ only.
 
 - A Mac with Apple silicon and macOS 14 or later
 - About 6 GB of disk space for the model, and about 11 GB of free memory while serving
-- The model files, downloaded separately to `~/models/gguf/pplx-decider-flash-v1.3-GGUF/`:
 
-  | File | Size | Purpose |
-  |---|---|---|
-  | `pplx-decider-flash-v1.3-Q8_0.gguf` | 5.2 GB | the model |
-  | `mmproj-pplx-decider-flash-v1.3-BF16.gguf` | 0.7 GB | vision projector, optional (without it, text only) |
+## Install
 
-  Both come from [vblanco/pplx-decider-flash-v1.3-GGUF](https://huggingface.co/vblanco/pplx-decider-flash-v1.3-GGUF), a
-  community conversion of [perplexity-ai/pplx-decider-flash-v1.3](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.3):
+Download `Verdict-<version>.zip` from the [latest release](https://github.com/PyModel/verdict/releases/latest), check
+it against the `.sha256` file next to it, unzip it, and move `Verdict.app` to `/Applications`.
 
-  ```sh
-  hf download vblanco/pplx-decider-flash-v1.3-GGUF \
-    pplx-decider-flash-v1.3-Q8_0.gguf mmproj-pplx-decider-flash-v1.3-BF16.gguf \
-    --local-dir ~/models/gguf/pplx-decider-flash-v1.3-GGUF
-  ```
+Release builds are signed ad hoc, not with a Developer ID, so macOS blocks the first launch. Open
+**System Settings → Privacy & Security** and choose **Open Anyway** for Verdict, or run
+`xattr -dr com.apple.quarantine /Applications/Verdict.app`.
+
+On first launch Verdict opens a welcome window that downloads the model files into
+`~/models/gguf/pplx-decider-flash-v1.3-GGUF/`:
+
+| File | Size | Purpose |
+|---|---|---|
+| `pplx-decider-flash-v1.3-Q8_0.gguf` | 5.2 GB | the model |
+| `mmproj-pplx-decider-flash-v1.3-BF16.gguf` | 0.7 GB | vision projector (without it, text only) |
+
+Both come from [vblanco/pplx-decider-flash-v1.3-GGUF](https://huggingface.co/vblanco/pplx-decider-flash-v1.3-GGUF), a
+community conversion of [perplexity-ai/pplx-decider-flash-v1.3](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.3),
+pinned to commit `27e8d8e`. A file is moved into place only after its size and SHA-256 match. A failed or cancelled
+download leaves no partial file; files already checked are kept, and **Download and Start** fetches the rest.
+
+The Hugging Face token field is optional. A [read token](https://huggingface.co/settings/tokens) raises the rate
+limits. Verdict keeps it in your login keychain and sends it only to `huggingface.co`, never to the CDN that serves
+the files. **Model…** in the menu opens the window again.
 
 ## Build from source
 
@@ -121,7 +135,6 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 ## Limitations
 
 - `locate` questions are not supported yet; the server answers them with HTTP 400.
-- The model is not downloaded for you yet.
 - Verdict does not start at login.
 - If the server crashes, Verdict reports it and waits for **Restart Server**.
 
@@ -132,8 +145,23 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 | `Sources/Verdict` | the SwiftUI menu bar app |
 | `Sources/VerdictCore` | configuration, port probe and server supervisor |
 | `Tests/VerdictCoreTests` | Swift Testing tests |
-| `Scripts` | server build and app packaging |
+| `Scripts` | server build, binary check and app packaging |
 | `patches` | changes applied to the llama.cpp fork |
+| `.github` | CI, release automation and Dependabot |
+
+## Development
+
+Every pull request runs the `ci` check: Conventional Commit title, shellcheck, `swift build` and `swift test` with
+warnings as errors, and a llama-server build. The server build is cached until `Scripts/build_server.sh` or
+`patches/` changes. Dependabot proposes GitHub Actions updates weekly, two weeks after each release.
+
+Releases are automatic. Each push to `main` updates a release pull request, written by
+[release-please](https://github.com/googleapis/release-please) from the Conventional Commit subjects (`feat:` for a
+new minor version before 1.0, `fix:` for a patch). Merging that pull request tags the version, creates the GitHub
+release, and attaches the packaged `Verdict-<version>.zip` with its SHA-256. The version lives in `version.txt`; the
+build number is the commit count.
+
+Run `VERDICT_NETWORK_TESTS=1 swift test` to include a test that downloads two small files from Hugging Face.
 
 ## License
 
