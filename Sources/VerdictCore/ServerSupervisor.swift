@@ -12,13 +12,15 @@ public final class ServerSupervisor {
 
     private let executableURL: URL?
     private let configURL: URL
+    private let stopGracePeriod: Duration
     private var configError: String?
     private var process: Process?
     private var healthTask: Task<Void, Never>?
 
-    public init(executableURL: URL?, configURL: URL = ServerConfig.fileURL) {
+    public init(executableURL: URL?, configURL: URL = ServerConfig.fileURL, stopGracePeriod: Duration = .seconds(5)) {
         self.executableURL = executableURL
         self.configURL = configURL
+        self.stopGracePeriod = stopGracePeriod
         loadConfig()
     }
 
@@ -34,21 +36,36 @@ public final class ServerSupervisor {
     }
 
     /// Writing the port updates the config file and restarts the server on it.
-    /// The file is reread first, so edits made since launch are kept, and an unreadable file is left alone.
     public var port: Int {
         get { config.port }
         set {
             guard newValue != config.port else { return }
-            do {
-                var latest = try ServerConfig.loadOrCreate(at: configURL)
-                latest.port = newValue
-                try latest.save(to: configURL)
-            } catch {
-                state = .failed("Could not update config: \(error.localizedDescription)")
-                return
-            }
-            restart()
+            updateConfig { $0.port = newValue }
         }
+    }
+
+    /// True when the configured model file is missing, as on first launch.
+    public var needsModel: Bool {
+        !FileManager.default.fileExists(atPath: config.modelPath)
+    }
+
+    /// Points the config at a downloaded release and restarts the server on it.
+    public func useModel(_ release: ModelRelease, root: URL = ModelRelease.modelsRoot) {
+        updateConfig { release.apply(to: &$0, root: root) }
+    }
+
+    /// Changes the config file and restarts. The file is reread first, so edits made since launch are kept,
+    /// and an unreadable file is left alone.
+    private func updateConfig(_ change: (inout ServerConfig) -> Void) {
+        do {
+            var latest = try ServerConfig.loadOrCreate(at: configURL)
+            change(&latest)
+            try latest.save(to: configURL)
+        } catch {
+            state = .failed("Could not update config: \(error.localizedDescription)")
+            return
+        }
+        restart()
     }
 
     public func start() {
@@ -57,7 +74,7 @@ public final class ServerSupervisor {
             state = .failed("llama-server is missing from the app bundle")
             return
         }
-        guard FileManager.default.fileExists(atPath: config.modelPath) else {
+        guard !needsModel else {
             state = .failed("Model not found")
             return
         }
@@ -102,7 +119,8 @@ public final class ServerSupervisor {
         pollHealth(images: runConfig.mmprojPath != nil)
     }
 
-    /// Stops the child and waits for it, so quitting never leaves the port taken.
+    /// Stops the child and waits for it, so quitting never leaves the port taken. A server that ignores SIGTERM
+    /// for the grace period is killed, so a stop never hangs the app.
     public func stop() {
         healthTask?.cancel()
         healthTask = nil
@@ -110,6 +128,13 @@ public final class ServerSupervisor {
         // Cleared first, so the exit callback sees a stop it asked for, not a crash.
         self.process = nil
         process.terminate()
+        let deadline = ContinuousClock.now + stopGracePeriod
+        while process.isRunning, ContinuousClock.now < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+        }
         process.waitUntilExit()
         state = .stopped
     }
@@ -133,7 +158,7 @@ public final class ServerSupervisor {
     private func pollHealth(images: Bool) {
         let url = config.healthURL
         healthTask = Task { [weak self] in
-            // A 5 GB model loads in seconds; allow 3 minutes for a cold disk.
+            // A 5 GB model loads in seconds; allow 360 polls (3 to 9 minutes) for a cold disk.
             for _ in 0..<360 {
                 if Task.isCancelled { return }
                 if await Self.isHealthy(url) {

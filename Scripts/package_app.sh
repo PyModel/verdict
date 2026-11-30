@@ -10,7 +10,9 @@ APP_NAME=Verdict
 BUNDLE_ID=${BUNDLE_ID:-com.pymodel.verdict}
 MACOS_MIN_VERSION=${MACOS_MIN_VERSION:-14.0}
 APP_IDENTITY=${APP_IDENTITY:-}
-source "$ROOT/version.env"
+MARKETING_VERSION=$(tr -d '[:space:]' < "$ROOT/version.txt")
+# Increases with every commit on main, as CFBundleVersion must.
+BUILD_NUMBER=${BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD)}
 
 SERVER="$ROOT/build/llama-server"
 if [[ ! -x "$SERVER" ]]; then

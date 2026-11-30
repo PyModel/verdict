@@ -1,0 +1,84 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a PR replaces its running check; main and merge-queue runs each keep their own group.
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PR title follows Conventional Commits
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        # release-please reads the squash-merge subject, so it must name the change type.
+        run: |
+          pattern='^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .+'
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::PR title must follow Conventional Commits, for example 'feat: add model download'."
+            exit 1
+          fi
+      - name: Shell scripts
+        run: shellcheck --external-sources Scripts/*.sh
+
+  test:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - name: Build
+        run: swift build -Xswiftc -warnings-as-errors
+      - name: Test
+        run: swift test -Xswiftc -warnings-as-errors
+
+  server:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The server only changes with the pinned commit, the patches or the build flags, all of which are in these files.
+      - name: Restore llama-server
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/llama-server
+          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
+      - name: Build llama-server
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: Scripts/build_server.sh
+      - name: Check the binary runs and links only system libraries
+        run: Scripts/check_server.sh build/llama-server
+
+  ci:
+    # The one required check: it fails unless every job above succeeded.
+    if: always()
+    needs: [lint, test, server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.server.result }}
+        run: |
+          echo "lint test server: $RESULTS"
+          [[ "$RESULTS" == "success success success" ]]

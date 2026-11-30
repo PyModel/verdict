@@ -4,12 +4,23 @@ import VerdictCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let supervisor = ServerSupervisor(executableURL: Bundle.main.url(forAuxiliaryExecutable: "llama-server"))
+    let downloader = ModelDownloader()
+    private let onboarding = OnboardingWindow()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        supervisor.start()
+        if supervisor.needsModel {
+            showOnboarding()
+        } else {
+            supervisor.start()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        downloader.cancel()
         supervisor.stop()
+    }
+
+    func showOnboarding() {
+        onboarding.show(supervisor: supervisor, downloader: downloader)
     }
 }

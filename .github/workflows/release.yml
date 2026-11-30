@@ -1,0 +1,65 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  # Releases for main run one at a time and are never cancelled half-way.
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # Opens or updates the release PR from Conventional Commit subjects; merging that PR creates the tag and release.
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          # The build number is the commit count, so it needs the full history.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Restore llama-server
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/llama-server
+          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
+      - name: Build llama-server
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: Scripts/build_server.sh
+      - run: Scripts/check_server.sh build/llama-server
+      - run: swift test
+      - name: Package
+        run: Scripts/package_app.sh
+      - name: Zip and checksum
+        run: |
+          ditto -c -k --keepParent build/Verdict.app "build/Verdict-$TAG.zip"
+          (cd build && shasum -a 256 "Verdict-$TAG.zip" > "Verdict-$TAG.zip.sha256")
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "build/Verdict-$TAG.zip" "build/Verdict-$TAG.zip.sha256" --repo "$GITHUB_REPOSITORY"
