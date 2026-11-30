@@ -34,12 +34,11 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         self.batchSize = batchSize
     }
 
+    /// Serves Decider Flash v1.3 from the folder the downloader fills.
     public static var defaultValue: ServerConfig {
-        let folder = URL.homeDirectory.appending(path: "models/gguf/pplx-decider-flash-v1.3-GGUF")
-        return ServerConfig(
-            modelPath: folder.appending(path: "pplx-decider-flash-v1.3-Q8_0.gguf").path(percentEncoded: false),
-            mmprojPath: folder.appending(path: "mmproj-pplx-decider-flash-v1.3-BF16.gguf").path(percentEncoded: false)
-        )
+        var config = ServerConfig(modelPath: "", mmprojPath: nil)
+        ModelRelease.deciderFlash.apply(to: &config, root: ModelRelease.modelsRoot)
+        return config
     }
 
     public static let fileURL = URL.applicationSupportDirectory.appending(path: "Verdict/config.json")

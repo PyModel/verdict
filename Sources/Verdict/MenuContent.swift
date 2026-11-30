@@ -3,12 +3,17 @@ import VerdictCore
 
 struct MenuContent: View {
     @Bindable var supervisor: ServerSupervisor
+    let downloader: ModelDownloader
+    let showOnboarding: () -> Void
 
     private static let portChoices = [8080, 8012, 8013, 8014]
 
     var body: some View {
         Text(supervisor.state.summary)
         Text(supervisor.config.decisionsURL.absoluteString)
+        if case .downloading(let received, let total) = downloader.phase, total > 0 {
+            Text("Downloading model: \(received * 100 / total)%")
+        }
 
         Divider()
 
@@ -22,6 +27,7 @@ struct MenuContent: View {
 
         Divider()
 
+        Button(supervisor.needsModel ? "Download Model…" : "Model…", action: showOnboarding)
         Button("Open Config File") {
             NSWorkspace.shared.open(ServerConfig.fileURL)
         }
