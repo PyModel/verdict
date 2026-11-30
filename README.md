@@ -1,4 +1,6 @@
-# Verdict
+<p align="center">
+  <img src="assets/banner.svg" alt="Verdict" width="100%">
+</p>
 
 [![CI](https://github.com/PyModel/verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/PyModel/verdict/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
