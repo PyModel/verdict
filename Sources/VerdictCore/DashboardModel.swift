@@ -6,7 +6,20 @@ import Observation
 public final class DashboardModel {
     public typealias Send = @Sendable (DecisionRequest) async throws -> DecisionResponse
 
-    public var mode: VerificationMode = .verify
+    public var destination: DashboardDestination = .decision(.verify) {
+        didSet {
+            if let mode = destination.mode {
+                lastMode = mode
+            }
+        }
+    }
+
+    public var mode: VerificationMode {
+        get { destination.mode ?? lastMode }
+        set { destination = .decision(newValue) }
+    }
+
+    private var lastMode: VerificationMode = .verify
     public private(set) var drafts: [VerificationMode: VerificationDraft] = [:]
     public private(set) var runs: [VerificationMode: RunState] = [:]
 
