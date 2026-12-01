@@ -3,6 +3,7 @@ import VerdictDomain
 
 struct ServerStatusCard: View {
     let state: ServerState
+    let configError: String?
     let restart: () -> Void
 
     var body: some View {
@@ -19,6 +20,11 @@ struct ServerStatusCard: View {
                 Text(state.cardDetail)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+                if let configError {
+                    Label(configError, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .textSelection(.enabled)
+                }
             }
             Spacer(minLength: DashboardMetrics.medium)
             Button("Restart", systemImage: "arrow.clockwise", action: restart)

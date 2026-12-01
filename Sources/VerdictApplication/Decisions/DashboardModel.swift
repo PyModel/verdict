@@ -31,16 +31,11 @@ public struct ServerDecisionsGateway: DecisionsGateway {
 
     public func send(_ request: DecisionRequest) async throws -> DecisionResponse {
         let config = await resolveConfig()
-        let token: String?
-        switch config.networkBinding.secretKind {
-        case .none:
-            token = nil
-        case .some(let secretKind):
-            do {
-                token = try secretStore.readSecret(for: secretKind)
-            } catch {
-                throw DecisionsError.missingSecret
-            }
+        let token: NetworkSecret?
+        do {
+            token = try config.networkBinding.secretKind.map(secretStore.readSecret)
+        } catch NetworkSecretError.missing, NetworkSecretError.passwordNotSet {
+            throw DecisionsError.missingSecret
         }
         return try await transport.send(request, to: DecisionEndpoint(url: config.decisionsURL, bearerToken: token))
     }

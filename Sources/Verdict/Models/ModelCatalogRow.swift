@@ -26,7 +26,7 @@ struct ModelCatalogRow: View {
                     .foregroundStyle(.green)
             } else if isDownloaded {
                 Button("Use") {
-                    supervisor.useModel(release, applyRuntimeDefaults: true)
+                    supervisor.useModel(release)
                 }
                 .disabled(downloader.isBusy)
             } else if release.isDownloadable {

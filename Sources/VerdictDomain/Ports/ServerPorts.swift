@@ -6,33 +6,28 @@ public protocol ServerConfigStore: Sendable {
 }
 
 public protocol NetworkSecretStore: Sendable {
-    func secretLocation(for kind: NetworkSecretKind) -> URL
-    func readAPIKey() throws -> String
-    @discardableResult func ensureAPIKey() throws -> String
+    func prepareLaunchSecret(_ kind: NetworkSecretKind) throws -> URL
+    func readSecret(_ kind: NetworkSecretKind) throws -> NetworkSecret
     func hasPassword() -> Bool
-    func readPassword() throws -> String
     func savePassword(_ password: NetworkPassword) throws
-}
-
-public extension NetworkSecretStore {
-    func readSecret(for kind: NetworkSecretKind) throws -> String {
-        switch kind {
-        case .apiKey: try readAPIKey()
-        case .password: try readPassword()
-        }
-    }
 }
 
 public enum InferenceLaunchError: Error, LocalizedError, Equatable, Sendable {
     case executableMissing
+    case portInUse(ServerPort)
+    case missingNetworkSecret
     case logUnavailable(String)
     case launchFailed(String)
+    case pidUnrecorded(String)
 
     public var errorDescription: String? {
         switch self {
         case .executableMissing: "llama-server is missing from the app bundle"
+        case .portInUse(let port): "Port \(port) is in use"
+        case .missingNetworkSecret: "Network access needs a sign-in secret before the server can start"
         case .logUnavailable(let reason): "Could not open log: \(reason)"
         case .launchFailed(let reason): "Could not start server: \(reason)"
+        case .pidUnrecorded(let reason): "Could not record the server process: \(reason)"
         }
     }
 }
@@ -54,7 +49,6 @@ public struct ServerLaunchResult: Sendable {
 }
 
 public protocol InferenceRuntime: Sendable {
-    var isExecutableAvailable: Bool { get }
     func hasListener(onLoopbackPort port: ServerPort) -> Bool
     func start(
         config: ServerConfig,

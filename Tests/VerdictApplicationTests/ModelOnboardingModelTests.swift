@@ -19,8 +19,7 @@ struct ModelOnboardingModelTests {
             system: system,
             stopGracePeriod: .milliseconds(10),
             crashRestartDelay: .milliseconds(10),
-            healthPollInterval: .milliseconds(5),
-            healthPollAttempts: 5
+            healthPollInterval: .milliseconds(1)
         )
         let transfer = FakeArtifactTransfer()
         let downloader = ModelDownloader(storage: storage, transfer: transfer)

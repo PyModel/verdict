@@ -7,12 +7,14 @@ import VerdictDomain
 public final class ServerSupervisor {
     public private(set) var state: ServerState = .stopped
     public private(set) var config: ServerConfig
+    public private(set) var configError: String?
 
     public static let maxCrashRestarts = 3
 
     private struct RunningHandle {
         let token: UUID
         let process: any ManagedProcess
+        let imagesEnabled: Bool
     }
 
     private enum ConfigStatus {
@@ -28,11 +30,10 @@ public final class ServerSupervisor {
     private let stopGracePeriod: Duration
     private let crashRestartDelay: Duration
     private let healthPollInterval: Duration
-    private let healthPollAttempts: Int
 
     private var configStatus: ConfigStatus = .loaded
     private var running: RunningHandle?
-    private var stoppingProcess: (any ManagedProcess)?
+    private var stoppingProcesses: [any ManagedProcess] = []
     private var healthTask: Task<Void, Never>?
     private var crashRestartTask: Task<Void, Never>?
     private var transition: Task<Void, Never>?
@@ -46,8 +47,7 @@ public final class ServerSupervisor {
         system: any SystemEnvironment,
         stopGracePeriod: Duration = .seconds(5),
         crashRestartDelay: Duration = .seconds(1),
-        healthPollInterval: Duration = .milliseconds(500),
-        healthPollAttempts: Int = 360
+        healthPollInterval: Duration = .milliseconds(500)
     ) {
         self.configStore = configStore
         self.secretStore = secretStore
@@ -57,7 +57,6 @@ public final class ServerSupervisor {
         self.stopGracePeriod = stopGracePeriod
         self.crashRestartDelay = crashRestartDelay
         self.healthPollInterval = healthPollInterval
-        self.healthPollAttempts = healthPollAttempts
         self.config = ServerConfig.defaultConfig(modelsRoot: modelStorage.root)
         loadConfig()
     }
@@ -87,11 +86,10 @@ public final class ServerSupervisor {
     }
 
     public var kvCacheType: KVCacheType {
-        get { config.kvCacheType ?? .f16 }
+        get { config.kvCacheType }
         set {
-            let stored: KVCacheType? = newValue == .f16 ? nil : newValue
-            guard stored != config.kvCacheType else { return }
-            updateConfig { $0.kvCacheType = stored }
+            guard newValue != config.kvCacheType else { return }
+            updateConfig { $0.kvCacheType = newValue }
         }
     }
 
@@ -111,7 +109,7 @@ public final class ServerSupervisor {
         if case .ready(let images) = state {
             return images
         }
-        return config.mmprojPath != nil
+        return config.mmprojPath.map(modelStorage.fileExists(atPath:)) ?? false
     }
 
     public var serverMemoryBytes: UInt64? {
@@ -130,8 +128,8 @@ public final class ServerSupervisor {
         config.networkBaseURL(hostName: system.hostName)
     }
 
-    public func readAPIKey() throws -> String {
-        try secretStore.readAPIKey()
+    public func readAPIKey() throws -> NetworkSecret {
+        try secretStore.readSecret(.apiKey)
     }
 
     public func setNetworkPassword(_ password: NetworkPassword) throws {
@@ -171,18 +169,12 @@ public final class ServerSupervisor {
         storage.fileSize(atPath: path)
     }
 
-    public func useModel(
-        _ release: ModelRelease,
-        applyRuntimeDefaults: Bool = false,
-        physicalMemory: UInt64? = nil
-    ) {
+    public func useModel(_ release: ModelRelease) {
         let root = modelStorage.root
-        let memory = physicalMemory ?? system.physicalMemoryBytes
+        let memory = system.physicalMemoryBytes
         updateConfig { config in
             release.apply(to: &config, root: root)
-            if applyRuntimeDefaults {
-                release.applyRuntimeDefaults(to: &config, physicalMemory: memory)
-            }
+            release.applyRuntimeDefaults(to: &config, physicalMemory: memory)
         }
     }
 
@@ -208,38 +200,71 @@ public final class ServerSupervisor {
     }
 
     public func start() {
-        guard case .loaded = configStatus, running == nil else { return }
-        guard runtime.isExecutableAvailable else {
-            state = .failed(InferenceLaunchError.executableMissing.localizedDescription)
+        guard running == nil, transition == nil else { return }
+        cancelBackgroundWork()
+        crashRestarts = 0
+        launch()
+    }
+
+    public func stop() {
+        transition?.cancel()
+        transition = nil
+        cancelBackgroundWork()
+        let processes = [detachProcess()].compactMap { $0 } + stoppingProcesses
+        stoppingProcesses = []
+        for process in processes {
+            process.stopSynchronously(gracePeriod: stopGracePeriod)
+        }
+        state = .stopped
+    }
+
+    public func restart() {
+        crashRestarts = 0
+        loadConfig()
+        cancelBackgroundWork()
+        if let process = detachProcess() {
+            stoppingProcesses.append(process)
+        }
+        if case .loaded = configStatus {
+            state = .loading
+        }
+        guard transition == nil else { return }
+        transition = Task { [weak self] in
+            await self?.finishTransition()
+        }
+    }
+
+    public func waitForPendingRestart() async {
+        await transition?.value
+    }
+
+    private func finishTransition() async {
+        while let process = stoppingProcesses.first {
+            await process.stop(gracePeriod: stopGracePeriod)
+            guard !Task.isCancelled else { return }
+            stoppingProcesses.removeFirst()
+        }
+        transition = nil
+        launch()
+    }
+
+    private func launch() {
+        guard running == nil else { return }
+        if case .unreadable(let reason) = configStatus {
+            state = .failed(reason)
             return
         }
         guard !needsModel else {
             state = .failed("Model not found")
             return
         }
-        guard !runtime.hasListener(onLoopbackPort: config.port) else {
-            state = .failed("Port \(config.port) is in use")
-            return
-        }
 
         let secretFile: URL?
-        switch config.networkBinding {
-        case .loopbackOnly, .shared(.none):
-            secretFile = nil
-        case .shared(.apiKey):
-            do {
-                try secretStore.ensureAPIKey()
-            } catch {
-                state = .failed("Could not create the API key: \(error.localizedDescription)")
-                return
-            }
-            secretFile = secretStore.secretLocation(for: .apiKey)
-        case .shared(.password):
-            guard hasNetworkPassword else {
-                state = .failed("Set a network password, or turn off network access")
-                return
-            }
-            secretFile = secretStore.secretLocation(for: .password)
+        do {
+            secretFile = try config.networkBinding.secretKind.map(secretStore.prepareLaunchSecret)
+        } catch {
+            state = .failed(error.localizedDescription)
+            return
         }
 
         let launchToken = UUID()
@@ -254,42 +279,9 @@ public final class ServerSupervisor {
             state = .failed(error.localizedDescription)
             return
         }
-        running = RunningHandle(token: launchToken, process: launched.process)
+        running = RunningHandle(token: launchToken, process: launched.process, imagesEnabled: launched.imagesEnabled)
         state = .loading
-        pollHealth(images: launched.imagesEnabled)
-    }
-
-    public func stop() {
-        transition?.cancel()
-        transition = nil
-        cancelBackgroundWork()
-        let processes: [any ManagedProcess] = [detachProcess(), stoppingProcess].compactMap { $0 }
-        stoppingProcess = nil
-        for process in processes {
-            process.stopSynchronously(gracePeriod: stopGracePeriod)
-        }
-        state = .stopped
-    }
-
-    public func restart() {
-        crashRestarts = 0
-        loadConfig()
-        let previous = transition
-        transition = Task {
-            await previous?.value
-            await stopWithoutBlocking()
-            guard !Task.isCancelled else { return }
-            switch configStatus {
-            case .unreadable(let reason):
-                state = .failed(reason)
-            case .loaded:
-                start()
-            }
-        }
-    }
-
-    public func waitForPendingRestart() async {
-        await transition?.value
+        pollHealth(token: launchToken)
     }
 
     private func loadConfig() {
@@ -308,23 +300,12 @@ public final class ServerSupervisor {
             var latest = try configStore.loadOrCreate()
             change(&latest)
             try configStore.save(latest)
-            config = latest
-            configStatus = .loaded
         } catch {
-            state = .failed("Could not update config: \(error.localizedDescription)")
+            configError = "Could not update config: \(error.localizedDescription)"
             return
         }
+        configError = nil
         restart()
-    }
-
-    private func stopWithoutBlocking() async {
-        cancelBackgroundWork()
-        guard let process = detachProcess() else { return }
-        stoppingProcess = process
-        await process.stop(gracePeriod: stopGracePeriod)
-        guard !Task.isCancelled else { return }
-        stoppingProcess = nil
-        state = .stopped
     }
 
     private func detachProcess() -> (any ManagedProcess)? {
@@ -342,8 +323,7 @@ public final class ServerSupervisor {
 
     private func processExited(token: UUID, status: Int32) {
         guard running?.token == token else { return }
-        healthTask?.cancel()
-        healthTask = nil
+        cancelBackgroundWork()
         _ = detachProcess()
         guard crashRestarts < Self.maxCrashRestarts else {
             state = .failed("Server stopped (exit \(status)) after \(Self.maxCrashRestarts) restarts, see log")
@@ -355,26 +335,25 @@ public final class ServerSupervisor {
         crashRestartTask = Task { [weak self] in
             try? await Task.sleep(for: backoff)
             guard !Task.isCancelled else { return }
-            self?.start()
+            self?.launch()
         }
     }
 
-    private func pollHealth(images: Bool) {
+    private func pollHealth(token: UUID) {
         let url = config.healthURL
         let runtime = runtime
         let interval = healthPollInterval
-        let attempts = healthPollAttempts
         healthTask = Task { [weak self] in
-            for _ in 0..<attempts {
-                if Task.isCancelled { return }
-                if await runtime.isHealthy(at: url) {
-                    self?.crashRestarts = 0
-                    self?.state = .ready(images: images)
+            while !Task.isCancelled {
+                let healthy = await runtime.isHealthy(at: url)
+                guard !Task.isCancelled, let self, let running = self.running, running.token == token else { return }
+                if healthy {
+                    self.crashRestarts = 0
+                    self.state = .ready(images: running.imagesEnabled)
                     return
                 }
                 try? await Task.sleep(for: interval)
             }
-            self?.state = .failed("Server did not become ready, see log")
         }
     }
 }

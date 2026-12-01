@@ -146,9 +146,15 @@ struct DashboardModelTests {
         }
         #expect(transport.endpoints.isEmpty)
 
-        let key = try secrets.ensureAPIKey()
+        _ = try secrets.prepareLaunchSecret(.apiKey)
+        let key = try secrets.readSecret(.apiKey)
         _ = try await missingGateway.send(request)
         #expect(transport.endpoints.last == DecisionEndpoint(url: URL(string: "http://127.0.0.1:8012/v1/decisions")!, bearerToken: key))
+
+        secrets.setReadError(.unreadable("permission denied"))
+        await #expect(throws: NetworkSecretError.unreadable("permission denied")) {
+            try await missingGateway.send(request)
+        }
     }
 }
 
@@ -158,27 +164,5 @@ actor Counter {
     func next() -> Int {
         value += 1
         return value
-    }
-}
-
-actor AsyncGate {
-    private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func open() {
-        guard !isOpen else { return }
-        isOpen = true
-        let pending = waiters
-        waiters.removeAll()
-        for waiter in pending {
-            waiter.resume()
-        }
-    }
-
-    func wait() async {
-        guard !isOpen else { return }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
-        }
     }
 }

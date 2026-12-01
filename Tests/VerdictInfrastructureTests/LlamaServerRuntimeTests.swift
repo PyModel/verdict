@@ -9,8 +9,8 @@ struct LlamaServerRuntimeTests {
 
     @Test func argumentsReflectLoopbackNetworkProjectorAndKVCache() throws {
         let port = try #require(ServerPort(rawValue: 9001))
-        let base = ServerConfig(port: port, modelPath: "/m.gguf", mmprojPath: "/p.gguf")
-        let baseArgs = LlamaServerArguments.build(for: base, secretFile: Self.keyFile)
+        let base = ServerConfig(port: port, modelPath: "/m.gguf", mmprojPath: "/p.gguf", networkAuth: .apiKey)
+        let baseArgs = try LlamaServerArguments.build(for: base, secretFile: Self.keyFile)
         #expect(value(after: "--host", in: baseArgs) == "127.0.0.1")
         #expect(value(after: "--port", in: baseArgs) == "9001")
         #expect(value(after: "--model", in: baseArgs) == "/m.gguf")
@@ -20,36 +20,56 @@ struct LlamaServerRuntimeTests {
         #expect(!baseArgs.contains("--cache-type-k"))
 
         let shared = ServerConfig(port: port, modelPath: "/m.gguf", mmprojPath: nil, kvCacheType: .q8_0, shareOnNetwork: true, networkAuth: .apiKey)
-        let sharedArgs = LlamaServerArguments.build(for: shared, secretFile: Self.keyFile)
+        let sharedArgs = try LlamaServerArguments.build(for: shared, secretFile: Self.keyFile)
         #expect(value(after: "--host", in: sharedArgs) == "0.0.0.0")
         #expect(value(after: "--api-key-file", in: sharedArgs) == "/tmp/verdict/api-key")
         #expect(value(after: "--flash-attn", in: sharedArgs) == "on")
         #expect(value(after: "--cache-type-k", in: sharedArgs) == "q8_0")
         #expect(value(after: "--cache-type-v", in: sharedArgs) == "q8_0")
         #expect(!sharedArgs.contains("--mmproj"))
+
+        let open = ServerConfig(port: port, modelPath: "/m.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .none)
+        #expect(try !LlamaServerArguments.build(for: open, secretFile: Self.keyFile).contains("--api-key-file"))
+    }
+
+    @Test func aSharedServerWithSignInNeverStartsWithoutItsSecret() throws {
+        for auth in [NetworkAuth.apiKey, .password] {
+            let config = ServerConfig(port: .default, modelPath: "/m.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: auth)
+            #expect(throws: InferenceLaunchError.missingNetworkSecret) {
+                try LlamaServerArguments.build(for: config, secretFile: nil)
+            }
+        }
     }
 
     @Test func posixPortProbeSeesListenerAndNotClosedPort() throws {
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        try #require(fd >= 0)
-        var address = sockaddr_in()
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = 0
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-
-        let bound = withUnsafeMutablePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
-                bind(fd, pointer, length) == 0 && listen(fd, 1) == 0 && getsockname(fd, pointer, &length) == 0
-            }
-        }
-        try #require(bound)
-        let port = Int(UInt16(bigEndian: address.sin_port))
-
+        let (fd, port) = try Self.listen()
         #expect(POSIXPortProbe.hasListener(onLoopbackPort: port))
         close(fd)
         #expect(!POSIXPortProbe.hasListener(onLoopbackPort: port))
+    }
+
+    @Test func pidFileIsOnlyRemovedByTheProcessItRecords() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pidFile = ServerPIDFile(url: folder.appending(path: "server.pid"))
+        try pidFile.record(4242)
+
+        pidFile.remove(ifRecording: 1111)
+        #expect(pidFile.recordedPID() == 4242)
+
+        pidFile.remove(ifRecording: 4242)
+        #expect(pidFile.recordedPID() == nil)
+    }
+
+    @Test func aMovedOrUpdatedAppStillRecognisesItsOwnServer() {
+        let installed = URL(filePath: "/Applications/Verdict.app/Contents/MacOS/llama-server")
+        #expect(ProcessInspector.isSameServerBinary(runningAt: "/Users/me/Downloads/Verdict.app/Contents/MacOS/llama-server", as: installed))
+        #expect(!ProcessInspector.isSameServerBinary(runningAt: "/opt/homebrew/bin/llama-server", as: installed))
+        #expect(!ProcessInspector.isSameServerBinary(runningAt: "/Applications/Other.app/Contents/MacOS/llama-server", as: installed))
+
+        let unbundled = URL(filePath: "/tmp/build/llama-server")
+        #expect(ProcessInspector.isSameServerBinary(runningAt: "/tmp/build/llama-server", as: unbundled))
+        #expect(!ProcessInspector.isSameServerBinary(runningAt: "/elsewhere/llama-server", as: unbundled))
     }
 
     @Test func logFileRotatorRotatesPastLimitAndKeepsSmaller() throws {
@@ -80,13 +100,13 @@ struct LlamaServerRuntimeTests {
         try Data().write(to: model)
 
         let runtime = LlamaServerRuntime(executableURL: script, pidFileURL: pidFile, logURL: logFile)
-        let config = ServerConfig(port: .default, modelPath: model.path(percentEncoded: false), mmprojPath: nil)
+        let config = ServerConfig(port: try Self.freePort(), modelPath: model.path(percentEncoded: false), mmprojPath: nil)
         let launched = try runtime.start(config: config, secretFile: nil, stopGracePeriod: .milliseconds(200)) { _ in }
         let managed = try #require(launched.process as? LlamaManagedProcess)
         let pid = managed.processIdentifier
 
         #expect(FileManager.default.fileExists(atPath: logFile.path(percentEncoded: false)))
-        #expect(FileManager.default.fileExists(atPath: pidFile.path(percentEncoded: false)))
+        #expect(ServerPIDFile(url: pidFile).recordedPID() == pid)
 
         managed.stopSynchronously(gracePeriod: .milliseconds(250))
 
@@ -94,42 +114,79 @@ struct LlamaServerRuntimeTests {
         #expect(!FileManager.default.fileExists(atPath: pidFile.path(percentEncoded: false)))
     }
 
-    @Test(.timeLimit(.minutes(1))) func processInspectorStopsOnlyOrphanedOwnedServer() async throws {
+    @Test(.timeLimit(.minutes(1))) func runtimeReclaimsAnOrphanedServerHoldingThePortBeforeLaunching() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let server = try copyOfSleep(in: folder)
-
-        let orphanPID = try await launchOrphan(server)
-        let pidFile = folder.appending(path: "server.pid")
-        try Data("\(orphanPID)\n".utf8).write(to: pidFile)
-        ProcessInspector.stopLeftoverServer(recordedIn: pidFile, executable: server, gracePeriod: .seconds(2))
+        let server = try compileListener(named: "llama-server", in: folder)
+        let port = try Self.freePort()
+        let orphanPID = try await launchOrphan(server, arguments: [String(port.rawValue)])
+        defer { kill(orphanPID, SIGKILL) }
         var polls = 0
-        while kill(orphanPID, 0) == 0, polls < 200 {
+        while !POSIXPortProbe.hasListener(onLoopbackPort: port), polls < 500 {
             try await Task.sleep(for: .milliseconds(10))
             polls += 1
         }
+        try #require(POSIXPortProbe.hasListener(onLoopbackPort: port))
+        let pidFile = folder.appending(path: "server.pid")
+        try ServerPIDFile(url: pidFile).record(orphanPID)
+        let model = folder.appending(path: "model.gguf")
+        try Data().write(to: model)
+
+        let runtime = LlamaServerRuntime(executableURL: server, pidFileURL: pidFile, logURL: folder.appending(path: "server.log"))
+        let config = ServerConfig(port: port, modelPath: model.path(percentEncoded: false), mmprojPath: nil)
+        let launched = try runtime.start(config: config, secretFile: nil, stopGracePeriod: .seconds(2)) { _ in }
+        launched.process.stopSynchronously(gracePeriod: .milliseconds(200))
+
         #expect(kill(orphanPID, 0) != 0)
-        #expect(!FileManager.default.fileExists(atPath: pidFile.path(percentEncoded: false)))
+    }
+
+    @Test func runtimeRefusesAPortHeldByAnotherApp() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (fd, port) = try Self.listen()
+        defer { close(fd) }
+        let runtime = LlamaServerRuntime(
+            executableURL: URL(filePath: "/usr/bin/true"),
+            pidFileURL: folder.appending(path: "server.pid"),
+            logURL: folder.appending(path: "server.log")
+        )
+        let config = ServerConfig(port: port, modelPath: "/m.gguf", mmprojPath: nil)
+        #expect(throws: InferenceLaunchError.portInUse(port)) {
+            try runtime.start(config: config, secretFile: nil, stopGracePeriod: .milliseconds(50)) { _ in }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func leftoverReclaimStopsOnlyOrphanedOwnedServers() async throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let server = try signedCopy(of: URL(filePath: "/bin/sleep"), named: "llama-server", in: folder)
+        let pidFile = ServerPIDFile(url: folder.appending(path: "server.pid"))
+
+        let orphanPID = try await launchOrphan(server, arguments: ["30"])
+        try pidFile.record(orphanPID)
+        pidFile.reclaimLeftoverServer(executable: server, gracePeriod: .seconds(2))
+        #expect(kill(orphanPID, 0) != 0)
+        #expect(pidFile.recordedPID() == nil)
 
         let owned = try Process.run(server, arguments: ["30"])
         defer {
             owned.terminate()
             owned.waitUntilExit()
         }
-        try Data("\(owned.processIdentifier)\n".utf8).write(to: pidFile)
-        ProcessInspector.stopLeftoverServer(recordedIn: pidFile, executable: server, gracePeriod: .milliseconds(100))
+        try pidFile.record(owned.processIdentifier)
+        pidFile.reclaimLeftoverServer(executable: server, gracePeriod: .milliseconds(100))
         #expect(owned.isRunning)
-        #expect(FileManager.default.fileExists(atPath: pidFile.path(percentEncoded: false)))
+        #expect(pidFile.recordedPID() == owned.processIdentifier)
 
         let foreign = try Process.run(URL(filePath: "/bin/sleep"), arguments: ["30"])
         defer {
             foreign.terminate()
             foreign.waitUntilExit()
         }
-        try Data("\(foreign.processIdentifier)\n".utf8).write(to: pidFile)
-        ProcessInspector.stopLeftoverServer(recordedIn: pidFile, executable: folder.appending(path: "other-server"), gracePeriod: .milliseconds(100))
+        try pidFile.record(foreign.processIdentifier)
+        pidFile.reclaimLeftoverServer(executable: folder.appending(path: "other-server"), gracePeriod: .milliseconds(100))
         #expect(foreign.isRunning)
-        #expect(!FileManager.default.fileExists(atPath: pidFile.path(percentEncoded: false)))
+        #expect(pidFile.recordedPID() == nil)
     }
 
     private func value(after flag: String, in arguments: [String]) -> String? {
@@ -137,23 +194,71 @@ struct LlamaServerRuntimeTests {
         return arguments[index + 1]
     }
 
-    private func copyOfSleep(in folder: URL) throws -> URL {
-        let server = folder.appending(path: "llama-server")
-        try FileManager.default.copyItem(at: URL(filePath: "/bin/sleep"), to: server)
+    private func signedCopy(of tool: URL, named name: String, in folder: URL) throws -> URL {
+        let server = folder.appending(path: name)
+        try FileManager.default.copyItem(at: tool, to: server)
         let codesign = try Process.run(URL(filePath: "/usr/bin/codesign"), arguments: ["--force", "--sign", "-", server.path(percentEncoded: false)])
         codesign.waitUntilExit()
         try #require(codesign.terminationStatus == 0)
-        let probe = try Process.run(server, arguments: ["0"])
-        probe.waitUntilExit()
-        try #require(probe.terminationStatus == 0)
         return server
     }
 
-    private func launchOrphan(_ executable: URL) async throws -> pid_t {
+    private func compileListener(named name: String, in folder: URL) throws -> URL {
+        let source = folder.appending(path: "listener.c")
+        let binary = folder.appending(path: name)
+        try Data("""
+        #include <arpa/inet.h>
+        #include <stdlib.h>
+        #include <sys/socket.h>
+        #include <unistd.h>
+        int main(int argc, char **argv) {
+            int fd = socket(AF_INET, SOCK_STREAM, 0);
+            int on = 1;
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+            struct sockaddr_in address = {0};
+            address.sin_family = AF_INET;
+            address.sin_port = htons(atoi(argv[1]));
+            address.sin_addr.s_addr = inet_addr("127.0.0.1");
+            if (bind(fd, (struct sockaddr *)&address, sizeof address) != 0 || listen(fd, 64) != 0) return 1;
+            for (;;) pause();
+        }
+        """.utf8).write(to: source)
+        let clang = try Process.run(URL(filePath: "/usr/bin/clang"), arguments: ["-o", binary.path(percentEncoded: false), source.path(percentEncoded: false)])
+        clang.waitUntilExit()
+        try #require(clang.terminationStatus == 0)
+        return binary
+    }
+
+    private static func listen() throws -> (Int32, ServerPort) {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        try #require(fd >= 0)
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = 0
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
+                bind(fd, pointer, length) == 0 && Darwin.listen(fd, 1) == 0 && getsockname(fd, pointer, &length) == 0
+            }
+        }
+        try #require(bound)
+        let port = try #require(ServerPort(rawValue: Int(UInt16(bigEndian: address.sin_port))))
+        return (fd, port)
+    }
+
+    private static func freePort() throws -> ServerPort {
+        let (fd, port) = try listen()
+        close(fd)
+        return port
+    }
+
+    private func launchOrphan(_ executable: URL, arguments: [String]) async throws -> pid_t {
         let output = Pipe()
         let shell = Process()
         shell.executableURL = URL(filePath: "/bin/sh")
-        shell.arguments = ["-c", "\"$0\" 30 >/dev/null 2>&1 & echo $!", executable.path(percentEncoded: false)]
+        shell.arguments = ["-c", "\"$0\" \"$@\" >/dev/null 2>&1 & echo $!", executable.path(percentEncoded: false)] + arguments
         shell.standardOutput = output
         try shell.run()
         shell.waitUntilExit()

@@ -60,4 +60,21 @@ struct ServerDomainTests {
         #expect(valid.rawValue == "correct-horse")
         #expect(String(describing: valid) == "<redacted>")
     }
+
+    @Test func secretsNeverAppearInDescriptionsDumpsOrMirrors() throws {
+        let secrets: [any RedactedSecret] = [
+            try NetworkPassword("correct-horse"),
+            try #require(HuggingFaceToken("hf_SecretValue123")),
+            try #require(NetworkSecret("vk_secretvalue")),
+        ]
+        for secret in secrets {
+            var dumped = ""
+            dump(secret, to: &dumped)
+            let endpoint = DecisionEndpoint(url: URL(filePath: "/"), bearerToken: NetworkSecret(secret.rawValue))
+            for rendered in [String(describing: secret), String(reflecting: secret), dumped, "\(endpoint)", String(reflecting: endpoint)] {
+                #expect(!rendered.contains(secret.rawValue), "\(rendered)")
+            }
+            #expect(Mirror(reflecting: secret).children.isEmpty)
+        }
+    }
 }

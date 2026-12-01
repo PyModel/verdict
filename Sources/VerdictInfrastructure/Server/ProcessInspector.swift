@@ -12,14 +12,14 @@ public enum ProcessInspector {
         return status == 0 ? usage.ri_phys_footprint : nil
     }
 
-    public static func parentPID(of pid: pid_t) -> pid_t? {
+    static func parentPID(of pid: pid_t) -> pid_t? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
         return pid_t(info.pbi_ppid)
     }
 
-    public static func executablePath(of pid: pid_t) -> String? {
+    static func executablePath(of pid: pid_t) -> String? {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         guard length > 0 else { return nil }
@@ -27,22 +27,27 @@ public enum ProcessInspector {
         return URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false)
     }
 
-    public static func stopLeftoverServer(recordedIn pidFile: URL, executable: URL, gracePeriod: Duration) {
-        guard let text = try? String(contentsOf: pidFile, encoding: .utf8),
-              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0
-        else { return }
-        guard executablePath(of: pid) == executable.resolvingSymlinksInPath().path(percentEncoded: false) else {
-            try? FileManager.default.removeItem(at: pidFile)
-            return
+    static func isSameServerBinary(runningAt path: String, as executable: URL) -> Bool {
+        let expected = executable.resolvingSymlinksInPath().pathComponents
+        let running = URL(filePath: path).pathComponents
+        guard let bundleIndex = expected.lastIndex(where: { $0.hasSuffix(".app") }) else {
+            return running == expected
         }
-        guard parentPID(of: pid) == 1 else { return }
-        try? FileManager.default.removeItem(at: pidFile)
+        let bundleRelative = Array(expected[bundleIndex...])
+        return running.count >= bundleRelative.count && Array(running.suffix(bundleRelative.count)) == bundleRelative
+    }
+
+    static func isAlive(_ pid: pid_t) -> Bool {
+        kill(pid, 0) == 0
+    }
+
+    static func terminate(_ pid: pid_t, gracePeriod: Duration, isRunning: () -> Bool) {
         kill(pid, SIGTERM)
         let deadline = ContinuousClock.now + gracePeriod
-        while kill(pid, 0) == 0, ContinuousClock.now < deadline {
+        while isRunning(), ContinuousClock.now < deadline {
             Thread.sleep(forTimeInterval: 0.05)
         }
-        if kill(pid, 0) == 0 {
+        if isRunning() {
             kill(pid, SIGKILL)
         }
     }

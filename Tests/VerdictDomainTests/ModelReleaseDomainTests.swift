@@ -51,13 +51,13 @@ struct ModelReleaseDomainTests {
         #expect(ModelRelease.deciderFlash.runtimeDefaults(forPhysicalMemory: 8 * giB)
             == ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0))
         #expect(ModelRelease.deciderFlash.runtimeDefaults(forPhysicalMemory: 16 * giB)
-            == ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: nil))
+            == ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16))
         #expect(ModelRelease.decider27BQ4.runtimeDefaults(forPhysicalMemory: 32 * giB)
             == ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0))
         #expect(ModelRelease.decider27BQ4.runtimeDefaults(forPhysicalMemory: 64 * giB)
-            == ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384, kvCacheType: nil))
+            == ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384, kvCacheType: .f16))
         #expect(ModelRelease.decider27BQ8.runtimeDefaults(forPhysicalMemory: 128 * giB)
-            == ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: nil))
+            == ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16))
     }
 
     @Test func matchingFindsTheConfiguredReleaseInCatalog() {

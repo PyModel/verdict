@@ -2,15 +2,15 @@ import Darwin
 import Foundation
 import VerdictDomain
 
-public final class LlamaManagedProcess: ManagedProcess, @unchecked Sendable {
+public final class LlamaManagedProcess: ManagedProcess {
     public let processIdentifier: pid_t
     private let process: Process
-    private let pidFileURL: URL
+    private let pidFile: ServerPIDFile
 
-    init(process: Process, pidFileURL: URL) {
+    init(process: Process, pidFile: ServerPIDFile) {
         self.process = process
         self.processIdentifier = process.processIdentifier
-        self.pidFileURL = pidFileURL
+        self.pidFile = pidFile
     }
 
     public var memoryBytes: UInt64? {
@@ -19,16 +19,9 @@ public final class LlamaManagedProcess: ManagedProcess, @unchecked Sendable {
     }
 
     public func stopSynchronously(gracePeriod: Duration) {
-        process.terminate()
-        let deadline = ContinuousClock.now + gracePeriod
-        while process.isRunning, ContinuousClock.now < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        if process.isRunning {
-            kill(processIdentifier, SIGKILL)
-        }
+        ProcessInspector.terminate(processIdentifier, gracePeriod: gracePeriod) { process.isRunning }
         process.waitUntilExit()
-        try? FileManager.default.removeItem(at: pidFileURL)
+        pidFile.remove(ifRecording: processIdentifier)
     }
 
     public func stop(gracePeriod: Duration) async {
@@ -38,7 +31,7 @@ public final class LlamaManagedProcess: ManagedProcess, @unchecked Sendable {
             _ = await exited(within: .seconds(5))
         }
         guard !Task.isCancelled else { return }
-        try? FileManager.default.removeItem(at: pidFileURL)
+        pidFile.remove(ifRecording: processIdentifier)
     }
 
     private func exited(within limit: Duration) async -> Bool {
@@ -52,24 +45,15 @@ public final class LlamaManagedProcess: ManagedProcess, @unchecked Sendable {
 
 public struct LlamaServerRuntime: InferenceRuntime {
     public let executableURL: URL?
-    public let pidFileURL: URL
-    public let logURL: URL
+    private let pidFile: ServerPIDFile
+    private let logURL: URL
     private let session: URLSession
 
-    public init(
-        executableURL: URL?,
-        pidFileURL: URL = AppPaths.standard.pidFileURL,
-        logURL: URL = AppPaths.standard.serverLogURL,
-        session: URLSession = .shared
-    ) {
+    public init(executableURL: URL?, pidFileURL: URL, logURL: URL, session: URLSession = .shared) {
         self.executableURL = executableURL
-        self.pidFileURL = pidFileURL
+        self.pidFile = ServerPIDFile(url: pidFileURL)
         self.logURL = logURL
         self.session = session
-    }
-
-    public var isExecutableAvailable: Bool {
-        executableURL != nil
     }
 
     public func hasListener(onLoopbackPort port: ServerPort) -> Bool {
@@ -85,12 +69,16 @@ public struct LlamaServerRuntime: InferenceRuntime {
         guard let executableURL else {
             throw InferenceLaunchError.executableMissing
         }
-        ProcessInspector.stopLeftoverServer(recordedIn: pidFileURL, executable: executableURL, gracePeriod: stopGracePeriod)
+        pidFile.reclaimLeftoverServer(executable: executableURL, gracePeriod: stopGracePeriod)
+        guard !POSIXPortProbe.hasListener(onLoopbackPort: config.port) else {
+            throw InferenceLaunchError.portInUse(config.port)
+        }
 
         var runConfig = config
         if let mmproj = runConfig.mmprojPath, !FileManager.default.fileExists(atPath: mmproj) {
             runConfig.mmprojPath = nil
         }
+        let arguments = try LlamaServerArguments.build(for: runConfig, secretFile: secretFile)
 
         let log: FileHandle
         do {
@@ -98,15 +86,20 @@ public struct LlamaServerRuntime: InferenceRuntime {
         } catch {
             throw InferenceLaunchError.logUnavailable(error.localizedDescription)
         }
+        do {
+            try pidFile.prepareDirectory()
+        } catch {
+            throw InferenceLaunchError.pidUnrecorded(error.localizedDescription)
+        }
 
         let child = Process()
         child.executableURL = executableURL
-        child.arguments = LlamaServerArguments.build(for: runConfig, secretFile: secretFile)
+        child.arguments = arguments
         child.standardOutput = log
         child.standardError = log
-        let pidURL = pidFileURL
+        let pidFile = pidFile
         child.terminationHandler = { finished in
-            try? FileManager.default.removeItem(at: pidURL)
+            pidFile.remove(ifRecording: finished.processIdentifier)
             onExit(finished.terminationStatus)
         }
 
@@ -116,10 +109,13 @@ public struct LlamaServerRuntime: InferenceRuntime {
             throw InferenceLaunchError.launchFailed(error.localizedDescription)
         }
 
-        try? FileManager.default.createDirectory(at: pidFileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data("\(child.processIdentifier)\n".utf8).write(to: pidFileURL, options: .atomic)
-
-        let managed = LlamaManagedProcess(process: child, pidFileURL: pidFileURL)
+        let managed = LlamaManagedProcess(process: child, pidFile: pidFile)
+        do {
+            try pidFile.record(child.processIdentifier)
+        } catch {
+            managed.stopSynchronously(gracePeriod: stopGracePeriod)
+            throw InferenceLaunchError.pidUnrecorded(error.localizedDescription)
+        }
         return ServerLaunchResult(process: managed, imagesEnabled: runConfig.mmprojPath != nil)
     }
 

@@ -45,6 +45,10 @@ final class InMemoryConfigStore: ServerConfigStore, @unchecked Sendable {
         lock.withLock { $0.loadError = error }
     }
 
+    func setSaveError(_ error: (any Error)?) {
+        lock.withLock { $0.saveError = error }
+    }
+
     func loadOrCreate() throws -> ServerConfig {
         try lock.withLock { state in
             if let error = state.loadError { throw error }
@@ -68,34 +72,45 @@ final class InMemorySecretStore: NetworkSecretStore, @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock<State>(initialState: State())
 
     private struct State {
-        var apiKey: String?
-        var password: String?
+        var apiKey: NetworkSecret?
+        var password: NetworkSecret?
+        var readError: NetworkSecretError?
     }
 
     let apiKeyURL = URL(filePath: "/secrets/api-key")
     let passwordURL = URL(filePath: "/secrets/network-password")
 
-    func secretLocation(for kind: NetworkSecretKind) -> URL {
-        switch kind {
-        case .apiKey: apiKeyURL
-        case .password: passwordURL
-        }
+    func setReadError(_ error: NetworkSecretError?) {
+        lock.withLock { $0.readError = error }
     }
 
-    func readAPIKey() throws -> String {
+    func prepareLaunchSecret(_ kind: NetworkSecretKind) throws -> URL {
         try lock.withLock { state in
-            guard let key = state.apiKey else { throw NetworkSecretError.missing }
-            return key
+            if let error = state.readError { throw error }
+            switch kind {
+            case .apiKey:
+                if state.apiKey == nil {
+                    state.apiKey = NetworkSecret("vk_testkey000000000000000000000000000000000000000000000000000000")
+                }
+                return apiKeyURL
+            case .password:
+                guard state.password != nil else { throw NetworkSecretError.passwordNotSet }
+                return passwordURL
+            }
         }
     }
 
-    @discardableResult
-    func ensureAPIKey() throws -> String {
-        lock.withLock { state in
-            if let key = state.apiKey { return key }
-            let key = "vk_testkey000000000000000000000000000000000000000000000000000000"
-            state.apiKey = key
-            return key
+    func readSecret(_ kind: NetworkSecretKind) throws -> NetworkSecret {
+        try lock.withLock { state in
+            if let error = state.readError { throw error }
+            switch kind {
+            case .apiKey:
+                guard let key = state.apiKey else { throw NetworkSecretError.missing }
+                return key
+            case .password:
+                guard let password = state.password else { throw NetworkSecretError.passwordNotSet }
+                return password
+            }
         }
     }
 
@@ -103,21 +118,44 @@ final class InMemorySecretStore: NetworkSecretStore, @unchecked Sendable {
         lock.withLock { $0.password != nil }
     }
 
-    func readPassword() throws -> String {
-        try lock.withLock { state in
-            guard let password = state.password else { throw NetworkSecretError.missing }
-            return password
+    func savePassword(_ password: NetworkPassword) throws {
+        lock.withLock { $0.password = NetworkSecret(password.rawValue) }
+    }
+}
+
+actor AsyncGate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func open() {
+        guard !isOpen else { return }
+        isOpen = true
+        let pending = waiters
+        waiters.removeAll()
+        for waiter in pending {
+            waiter.resume()
         }
     }
 
-    func savePassword(_ password: NetworkPassword) throws {
-        lock.withLock { $0.password = password.rawValue }
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
     }
+}
+
+@MainActor
+func eventually(_ condition: () -> Bool) async -> Bool {
+    for _ in 0..<20_000 where !condition() {
+        await Task.yield()
+    }
+    return condition()
 }
 
 final class FakeManagedProcess: ManagedProcess, @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock<State>(initialState: State())
-    private let stopDelay: Duration
+    private let stopGate: AsyncGate?
     private let onExit: @Sendable (Int32) -> Void
 
     private struct State {
@@ -127,8 +165,8 @@ final class FakeManagedProcess: ManagedProcess, @unchecked Sendable {
         var exited = false
     }
 
-    init(memoryBytes: UInt64? = 4_000_000_000, stopDelay: Duration = .zero, onExit: @escaping @Sendable (Int32) -> Void) {
-        self.stopDelay = stopDelay
+    init(memoryBytes: UInt64? = 4_000_000_000, stopGate: AsyncGate?, onExit: @escaping @Sendable (Int32) -> Void) {
+        self.stopGate = stopGate
         self.onExit = onExit
         lock.withLock { $0.memoryBytes = memoryBytes }
     }
@@ -139,25 +177,25 @@ final class FakeManagedProcess: ManagedProcess, @unchecked Sendable {
 
     var syncStopCount: Int { lock.withLock { $0.syncStopCount } }
     var asyncStopCount: Int { lock.withLock { $0.asyncStopCount } }
+    var hasExited: Bool { lock.withLock { $0.exited } }
 
     func stopSynchronously(gracePeriod: Duration) {
-        lock.withLock {
-            $0.syncStopCount += 1
-            $0.exited = true
-        }
+        lock.withLock { $0.syncStopCount += 1 }
+        exit(status: 15)
     }
 
     func stop(gracePeriod: Duration) async {
-        if stopDelay > .zero {
-            try? await Task.sleep(for: stopDelay)
-        }
-        lock.withLock {
-            $0.asyncStopCount += 1
-            $0.exited = true
-        }
+        await stopGate?.wait()
+        guard !Task.isCancelled else { return }
+        lock.withLock { $0.asyncStopCount += 1 }
+        exit(status: 15)
     }
 
     func simulateCrash(status: Int32 = 3) {
+        exit(status: status)
+    }
+
+    private func exit(status: Int32) {
         let shouldFire = lock.withLock { state -> Bool in
             guard !state.exited else { return false }
             state.exited = true
@@ -179,18 +217,19 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock<State>(initialState: State())
 
     private struct State {
-        var isExecutableAvailable = true
+        var launchError: InferenceLaunchError?
         var busyPorts: Set<ServerPort> = []
+        var leftoverServerPorts: Set<ServerPort> = []
         var healthy = false
-        var imagesEnabled = true
-        var stopDelay: Duration = .zero
-        var autoCrashStatus: Int32?
+        var healthCheckGate: AsyncGate?
+        var stopGate: AsyncGate?
+        var crashOnLaunch: Int32?
         var launches: [LaunchRecord] = []
     }
 
-    var isExecutableAvailable: Bool {
-        get { lock.withLock { $0.isExecutableAvailable } }
-        set { lock.withLock { $0.isExecutableAvailable = newValue } }
+    var launchError: InferenceLaunchError? {
+        get { lock.withLock { $0.launchError } }
+        set { lock.withLock { $0.launchError = newValue } }
     }
 
     var healthy: Bool {
@@ -198,19 +237,29 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         set { lock.withLock { $0.healthy = newValue } }
     }
 
+    var healthCheckGate: AsyncGate? {
+        get { lock.withLock { $0.healthCheckGate } }
+        set { lock.withLock { $0.healthCheckGate = newValue } }
+    }
+
     var busyPorts: Set<ServerPort> {
         get { lock.withLock { $0.busyPorts } }
         set { lock.withLock { $0.busyPorts = newValue } }
     }
 
-    var stopDelay: Duration {
-        get { lock.withLock { $0.stopDelay } }
-        set { lock.withLock { $0.stopDelay = newValue } }
+    var leftoverServerPorts: Set<ServerPort> {
+        get { lock.withLock { $0.leftoverServerPorts } }
+        set { lock.withLock { $0.leftoverServerPorts = newValue } }
     }
 
-    var autoCrashStatus: Int32? {
-        get { lock.withLock { $0.autoCrashStatus } }
-        set { lock.withLock { $0.autoCrashStatus = newValue } }
+    var stopGate: AsyncGate? {
+        get { lock.withLock { $0.stopGate } }
+        set { lock.withLock { $0.stopGate = newValue } }
+    }
+
+    var crashOnLaunch: Int32? {
+        get { lock.withLock { $0.crashOnLaunch } }
+        set { lock.withLock { $0.crashOnLaunch = newValue } }
     }
 
     var launches: [LaunchRecord] {
@@ -218,7 +267,7 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
     }
 
     func hasListener(onLoopbackPort port: ServerPort) -> Bool {
-        lock.withLock { $0.busyPorts.contains(port) }
+        lock.withLock { $0.busyPorts.contains(port) || $0.leftoverServerPorts.contains(port) }
     }
 
     func start(
@@ -227,25 +276,26 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         stopGracePeriod: Duration,
         onExit: @escaping @Sendable (Int32) -> Void
     ) throws -> ServerLaunchResult {
-        let (available, images, delay, crashStatus) = lock.withLock {
-            ($0.isExecutableAvailable, $0.imagesEnabled, $0.stopDelay, $0.autoCrashStatus)
+        let (stopGate, crashStatus) = try lock.withLock { state -> (AsyncGate?, Int32?) in
+            if let error = state.launchError { throw error }
+            state.leftoverServerPorts.remove(config.port)
+            if state.busyPorts.contains(config.port) { throw InferenceLaunchError.portInUse(config.port) }
+            if config.networkBinding.secretKind != nil, secretFile == nil { throw InferenceLaunchError.missingNetworkSecret }
+            return (state.stopGate, state.crashOnLaunch)
         }
-        guard available else { throw InferenceLaunchError.executableMissing }
-        let process = FakeManagedProcess(stopDelay: delay, onExit: onExit)
+        let process = FakeManagedProcess(stopGate: stopGate, onExit: onExit)
         lock.withLock {
             $0.launches.append(LaunchRecord(config: config, secretFile: secretFile, process: process))
         }
         if let crashStatus {
-            Task {
-                try? await Task.sleep(for: .milliseconds(5))
-                process.simulateCrash(status: crashStatus)
-            }
+            Task { process.simulateCrash(status: crashStatus) }
         }
-        return ServerLaunchResult(process: process, imagesEnabled: images && config.mmprojPath != nil)
+        return ServerLaunchResult(process: process, imagesEnabled: config.mmprojPath != nil)
     }
 
     func isHealthy(at url: URL) async -> Bool {
-        lock.withLock { $0.healthy }
+        await healthCheckGate?.wait()
+        return healthy
     }
 }
 

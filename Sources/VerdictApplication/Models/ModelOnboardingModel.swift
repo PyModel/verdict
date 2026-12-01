@@ -102,7 +102,7 @@ public final class ModelOnboardingModel {
         let needsSwitch = supervisor.needsModel || !downloader.matches(release, config: supervisor.config)
         downloader.download(release, token: token) { [supervisor, release] in
             if needsSwitch {
-                supervisor.useModel(release, applyRuntimeDefaults: true)
+                supervisor.useModel(release)
             } else {
                 supervisor.start()
             }

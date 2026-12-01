@@ -61,7 +61,7 @@ struct URLSessionDecisionsClientTests {
 
     @Test func bearerTokenIsSentInAuthorizationHeader() async throws {
         let (session, url) = StubProtocol.session(replying: 200, body: Self.contradicted)
-        _ = try await URLSessionDecisionsClient(session: session).send(Self.verifyRequest, to: DecisionEndpoint(url: url, bearerToken: "vk_secret"))
+        _ = try await URLSessionDecisionsClient(session: session).send(Self.verifyRequest, to: DecisionEndpoint(url: url, bearerToken: NetworkSecret("vk_secret")))
         #expect(StubProtocol.lastRequest(to: url)?.value(forHTTPHeaderField: "Authorization") == "Bearer vk_secret")
     }
 

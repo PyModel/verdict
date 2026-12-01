@@ -11,7 +11,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public var contextSize: Int
     public var parallelSlots: Int
     public var batchSize: Int
-    public var kvCacheType: KVCacheType?
+    public var kvCacheType: KVCacheType
     public var shareOnNetwork: Bool
     public var networkAuth: NetworkAuth
 
@@ -23,7 +23,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         contextSize: Int = 65_536,
         parallelSlots: Int = 2,
         batchSize: Int = 32_768,
-        kvCacheType: KVCacheType? = nil,
+        kvCacheType: KVCacheType = .f16,
         shareOnNetwork: Bool = false,
         networkAuth: NetworkAuth = .none
     ) {
@@ -48,7 +48,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         contextSize = try container.decode(Int.self, forKey: .contextSize)
         parallelSlots = try container.decode(Int.self, forKey: .parallelSlots)
         batchSize = try container.decode(Int.self, forKey: .batchSize)
-        kvCacheType = try container.decodeIfPresent(KVCacheType.self, forKey: .kvCacheType)
+        kvCacheType = try container.decodeIfPresent(KVCacheType.self, forKey: .kvCacheType) ?? .f16
         shareOnNetwork = try container.decodeIfPresent(Bool.self, forKey: .shareOnNetwork) ?? false
         networkAuth = try container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth) ?? .none
     }
@@ -90,7 +90,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         case .loopbackOnly: "off"
         case .shared(let auth): "on, sign-in \(auth.title)"
         }
-        let kv = kvCacheType.map { ", KV \($0.title)" } ?? ""
+        let kv = kvCacheType == .f16 ? "" : ", KV \(kvCacheType.title)"
         return [
             "Verdict \(appVersion)",
             "macOS \(systemVersion)",

@@ -34,7 +34,7 @@ struct NetworkSettingsRows: View {
 
     private func copyAPIKey() {
         do {
-            copyFeedback.copy(try supervisor.readAPIKey(), using: desktop)
+            copyFeedback.copy(try supervisor.readAPIKey().rawValue, using: desktop)
             keyError = nil
         } catch {
             keyError = error.localizedDescription

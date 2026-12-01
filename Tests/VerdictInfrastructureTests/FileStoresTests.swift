@@ -26,28 +26,48 @@ struct FileStoresTests {
     @Test func secretStoreCreatesPrivateKeysAndValidatesPasswords() throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = FileNetworkSecretStore(directory: folder)
+        let store = Self.secretStore(in: folder)
 
-        #expect(throws: NetworkSecretError.missing) { try store.readAPIKey() }
-        let key = try store.ensureAPIKey()
+        #expect(throws: NetworkSecretError.missing) { try store.readSecret(.apiKey) }
+        #expect(try store.prepareLaunchSecret(.apiKey) == store.apiKeyURL)
+        let key = try store.readSecret(.apiKey)
         let keyPerms = try FileManager.default.attributesOfItem(atPath: store.apiKeyURL.path(percentEncoded: false))[.posixPermissions] as? Int
-        #expect(key.hasPrefix("vk_") && key.count == 67)
+        #expect(key.rawValue.hasPrefix("vk_") && key.rawValue.count == 67)
         #expect(keyPerms == 0o600)
-        #expect(try store.ensureAPIKey() == key)
-        #expect(try store.readAPIKey() == key)
+        _ = try store.prepareLaunchSecret(.apiKey)
+        #expect(try store.readSecret(.apiKey) == key)
 
         try Data("\n".utf8).write(to: store.apiKeyURL)
-        #expect(throws: NetworkSecretError.missing) { try store.readAPIKey() }
-        #expect(try store.ensureAPIKey().hasPrefix("vk_"))
+        #expect(throws: NetworkSecretError.missing) { try store.readSecret(.apiKey) }
+        _ = try store.prepareLaunchSecret(.apiKey)
+        #expect(try store.readSecret(.apiKey).rawValue.hasPrefix("vk_"))
 
-        for weak in ["short", "has space1", "#comment1", ""] {
-            #expect(throws: NetworkSecretError.weakPassword) { try store.savePassword(NetworkPassword(weak)) }
-        }
+        #expect(throws: NetworkSecretError.passwordNotSet) { try store.prepareLaunchSecret(.password) }
         try store.savePassword(NetworkPassword("correct-horse"))
         let pwPerms = try FileManager.default.attributesOfItem(atPath: store.passwordURL.path(percentEncoded: false))[.posixPermissions] as? Int
         #expect(store.hasPassword())
-        #expect(try store.readPassword() == "correct-horse")
+        #expect(try store.readSecret(.password).rawValue == "correct-horse")
+        #expect(try store.prepareLaunchSecret(.password) == store.passwordURL)
         #expect(pwPerms == 0o600)
+    }
+
+    @Test func anUnreadableAPIKeyIsReportedInsteadOfReplaced() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = Self.secretStore(in: folder)
+        _ = try store.prepareLaunchSecret(.apiKey)
+        let original = try Data(contentsOf: store.apiKeyURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: store.apiKeyURL.path(percentEncoded: false))
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: store.apiKeyURL.path(percentEncoded: false)) }
+
+        #expect(throws: NetworkSecretError.self) { try store.prepareLaunchSecret(.apiKey) }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: store.apiKeyURL.path(percentEncoded: false))
+        #expect(try Data(contentsOf: store.apiKeyURL) == original)
+    }
+
+    private static func secretStore(in folder: URL) -> FileNetworkSecretStore {
+        FileNetworkSecretStore(apiKeyURL: folder.appending(path: "api-key"), passwordURL: folder.appending(path: "network-password"))
     }
 
     @Test func usageStoreCopiesImportedFileAndLeavesValidCopyOnBadImport() throws {

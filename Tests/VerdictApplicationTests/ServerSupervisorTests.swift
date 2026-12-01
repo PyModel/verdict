@@ -5,88 +5,120 @@ import VerdictDomain
 
 @MainActor
 struct ServerSupervisorTests {
+    private struct Fixture {
+        let supervisor: ServerSupervisor
+        let configStore: InMemoryConfigStore
+        let secretStore: InMemorySecretStore
+        let runtime: FakeInferenceRuntime
+        let storage: InMemoryModelStorage
+    }
+
     private func makeFixture(
         config: ServerConfig? = nil,
-        executableAvailable: Bool = true,
         modelPresent: Bool = true,
+        projectorPresent: Bool = true,
         physicalMemory: UInt64 = 64 * ModelRelease.gibibyte
-    ) -> (ServerSupervisor, InMemoryConfigStore, InMemorySecretStore, FakeInferenceRuntime, InMemoryModelStorage) {
+    ) -> Fixture {
         let initial = config ?? ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: "/models/mmproj.gguf")
         let configStore = InMemoryConfigStore(initial: initial)
         let secretStore = InMemorySecretStore()
         let runtime = FakeInferenceRuntime()
-        runtime.isExecutableAvailable = executableAvailable
         let storage = InMemoryModelStorage()
         if modelPresent {
             storage.setFile(atPath: initial.modelPath, size: 1024)
         }
-        let system = FakeSystemEnvironment(physicalMemoryBytes: physicalMemory)
+        if projectorPresent, let projector = initial.mmprojPath {
+            storage.setFile(atPath: projector, size: 512)
+        }
         let supervisor = ServerSupervisor(
             configStore: configStore,
             secretStore: secretStore,
             runtime: runtime,
             modelStorage: storage,
-            system: system,
+            system: FakeSystemEnvironment(physicalMemoryBytes: physicalMemory),
             stopGracePeriod: .milliseconds(50),
-            crashRestartDelay: .milliseconds(5),
-            healthPollInterval: .milliseconds(5),
-            healthPollAttempts: 20
+            crashRestartDelay: .zero,
+            healthPollInterval: .milliseconds(1)
         )
-        return (supervisor, configStore, secretStore, runtime, storage)
+        return Fixture(supervisor: supervisor, configStore: configStore, secretStore: secretStore, runtime: runtime, storage: storage)
     }
 
     @Test func changingThePortKeepsExternalEditsToConfigStore() async throws {
-        let (supervisor, configStore, _, _, _) = makeFixture()
-        var edited = try configStore.loadOrCreate()
+        let fixture = makeFixture()
+        var edited = try fixture.configStore.loadOrCreate()
         edited.contextSize = 4096
-        try configStore.save(edited)
+        try fixture.configStore.save(edited)
 
         let port = try #require(ServerPort(rawValue: 9200))
-        supervisor.port = port
-        await supervisor.waitForPendingRestart()
+        fixture.supervisor.port = port
+        await fixture.supervisor.waitForPendingRestart()
 
-        let saved = try configStore.loadOrCreate()
+        let saved = try fixture.configStore.loadOrCreate()
         #expect(saved.port == port)
         #expect(saved.contextSize == 4096)
-        #expect(supervisor.config == saved)
+        #expect(fixture.supervisor.config == saved)
     }
 
     @Test func unreadableConfigStoreFailsWithoutOverwriting() throws {
-        let (supervisor, configStore, _, _, _) = makeFixture()
-        configStore.setLoadError(CocoaError(.fileReadCorruptFile))
+        let fixture = makeFixture()
+        fixture.configStore.setLoadError(CocoaError(.fileReadCorruptFile))
 
-        supervisor.port = try #require(ServerPort(rawValue: 9200))
+        fixture.supervisor.port = try #require(ServerPort(rawValue: 9200))
 
-        #expect(configStore.saveCount == 0)
-        guard case .failed = supervisor.state else {
-            Issue.record("expected failed state, got \(supervisor.state)")
-            return
-        }
+        #expect(fixture.configStore.saveCount == 0)
+        #expect(fixture.supervisor.configError != nil)
     }
 
-    @Test func missingExecutableAndMissingModelAndBusyPortAreRejected() {
-        let (noBin, _, _, _, _) = makeFixture(executableAvailable: false)
-        noBin.start()
-        #expect(noBin.state == .failed("llama-server is missing from the app bundle"))
+    @Test func failedConfigSaveLeavesTheRunningServerAlone() async throws {
+        let fixture = makeFixture()
+        fixture.runtime.healthy = true
+        fixture.supervisor.start()
+        #expect(await eventually { fixture.supervisor.state.isReady })
+        fixture.configStore.setSaveError(CocoaError(.fileWriteNoPermission))
 
-        let (noModel, _, _, _, _) = makeFixture(modelPresent: false)
-        noModel.start()
-        #expect(noModel.state == .failed("Model not found"))
+        fixture.supervisor.port = try #require(ServerPort(rawValue: 9300))
 
-        let (busy, _, _, runtime, _) = makeFixture()
-        runtime.busyPorts = [.default]
-        busy.start()
-        #expect(busy.state == .failed("Port 8012 is in use"))
+        #expect(fixture.supervisor.state.isReady)
+        #expect(fixture.supervisor.config.port == .default)
+        #expect(fixture.supervisor.configError != nil)
+        #expect(fixture.runtime.launches.count == 1)
+    }
+
+    @Test func launchFailuresAreReportedAndForeignListenersBlockThePort() {
+        let noBinary = makeFixture()
+        noBinary.runtime.launchError = .executableMissing
+        noBinary.supervisor.start()
+        #expect(noBinary.supervisor.state == .failed("llama-server is missing from the app bundle"))
+
+        let noModel = makeFixture(modelPresent: false)
+        noModel.supervisor.start()
+        #expect(noModel.supervisor.state == .failed("Model not found"))
+        #expect(noModel.runtime.launches.isEmpty)
+
+        let busy = makeFixture()
+        busy.runtime.busyPorts = [.default]
+        busy.supervisor.start()
+        #expect(busy.supervisor.state == .failed("Port 8012 is in use"))
+    }
+
+    @Test func leftoverServerFromACrashedSessionIsReclaimedInsteadOfBlockingThePort() {
+        let fixture = makeFixture()
+        fixture.runtime.leftoverServerPorts = [.default]
+
+        fixture.supervisor.start()
+
+        #expect(fixture.runtime.launches.count == 1)
+        #expect(fixture.supervisor.state == .loading)
     }
 
     @Test func validatePortInputChecksFormatAndActiveListeners() throws {
-        let (supervisor, _, _, runtime, _) = makeFixture()
+        let fixture = makeFixture()
         let busyPort = try #require(ServerPort(rawValue: 9000))
         let freePort = try #require(ServerPort(rawValue: 9001))
-        runtime.busyPorts = [busyPort]
-        #expect(supervisor.validatePortInput("8012") == .valid(.default))
-        #expect(supervisor.validatePortInput("9001") == .valid(freePort))
-        guard case .invalid(let message) = supervisor.validatePortInput("9000") else {
+        fixture.runtime.busyPorts = [busyPort]
+        #expect(fixture.supervisor.validatePortInput("8012") == .valid(.default))
+        #expect(fixture.supervisor.validatePortInput("9001") == .valid(freePort))
+        guard case .invalid(let message) = fixture.supervisor.validatePortInput("9000") else {
             Issue.record("expected busy port rejection")
             return
         }
@@ -95,96 +127,193 @@ struct ServerSupervisorTests {
 
     @Test func networkAPIKeyIsCreatedBeforeLaunchAndPasswordIsRequired() throws {
         var config = ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey)
-        let (supervisor, _, secretStore, runtime, _) = makeFixture(config: config)
-        supervisor.start()
-        #expect(try supervisor.readAPIKey().hasPrefix("vk_"))
-        #expect(runtime.launches.first?.secretFile == secretStore.apiKeyURL)
+        let apiKey = makeFixture(config: config)
+        apiKey.supervisor.start()
+        #expect(try apiKey.supervisor.readAPIKey().rawValue.hasPrefix("vk_"))
+        #expect(apiKey.runtime.launches.first?.secretFile == apiKey.secretStore.apiKeyURL)
 
         config.networkAuth = .password
-        let (pwSupervisor, _, _, pwRuntime, _) = makeFixture(config: config)
-        pwSupervisor.start()
-        #expect(pwSupervisor.state == .failed("Set a network password, or turn off network access"))
-        #expect(pwRuntime.launches.isEmpty)
+        let password = makeFixture(config: config)
+        password.supervisor.start()
+        #expect(password.supervisor.state == .failed(NetworkSecretError.passwordNotSet.localizedDescription))
+        #expect(password.runtime.launches.isEmpty)
+
+        config.shareOnNetwork = false
+        let loopback = makeFixture(config: config)
+        loopback.supervisor.start()
+        #expect(loopback.runtime.launches.first?.secretFile == nil)
+    }
+
+    @Test func savingANetworkPasswordRestartsOnlyAPasswordProtectedServer() async throws {
+        let config = ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .password)
+        let fixture = makeFixture(config: config)
+        fixture.supervisor.start()
+        #expect(fixture.runtime.launches.isEmpty)
+
+        try fixture.supervisor.setNetworkPassword(NetworkPassword("correct-horse"))
+        await fixture.supervisor.waitForPendingRestart()
+
+        #expect(fixture.runtime.launches.first?.secretFile == fixture.secretStore.passwordURL)
     }
 
     @Test func switchingTo27BWithRuntimeDefaultsTunesContextAndKVCache() async throws {
-        let (supervisor, configStore, _, _, _) = makeFixture(physicalMemory: 32 * ModelRelease.gibibyte)
-        supervisor.useModel(.decider27BQ4, applyRuntimeDefaults: true)
-        await supervisor.waitForPendingRestart()
+        let fixture = makeFixture(physicalMemory: 32 * ModelRelease.gibibyte)
+        fixture.supervisor.useModel(.decider27BQ4)
+        await fixture.supervisor.waitForPendingRestart()
 
-        let saved = try configStore.loadOrCreate()
+        let saved = try fixture.configStore.loadOrCreate()
         #expect(saved.modelAlias == "pplx-decider-v1.3")
         #expect(saved.contextSize == 16_384)
         #expect(saved.parallelSlots == 1)
         #expect(saved.batchSize == 16_384)
         #expect(saved.kvCacheType == .q8_0)
 
-        supervisor.kvCacheType = .f16
-        await supervisor.waitForPendingRestart()
-        #expect(try configStore.loadOrCreate().kvCacheType == nil)
+        fixture.supervisor.kvCacheType = .f16
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(try fixture.configStore.loadOrCreate().kvCacheType == .f16)
     }
 
-    @Test func useLocalModelAttachesSiblingProjectorAndInfersAlias() async throws {
-        let (supervisor, configStore, _, _, storage) = makeFixture()
-        let modelURL = URL(filePath: "/custom/pplx-decider-v1.3-Q4_K_M.gguf")
-        let projectorURL = URL(filePath: "/custom/mmproj-pplx-decider-v1.3-BF16.gguf")
-        storage.setSiblingProjector(projectorURL, for: modelURL)
+    @Test func restartReturnsWhileTheOldServerStopsAndStopCancelsIt() async throws {
+        let fixture = makeFixture()
+        let firstStop = AsyncGate()
+        fixture.runtime.stopGate = firstStop
+        fixture.supervisor.start()
 
-        supervisor.useLocalModel(at: modelURL)
-        await supervisor.waitForPendingRestart()
+        fixture.supervisor.restart()
+        #expect(fixture.runtime.launches.count == 1)
+        #expect(fixture.supervisor.state == .loading)
+        await firstStop.open()
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(fixture.runtime.launches.count == 2)
+        #expect(fixture.runtime.launches[0].process.asyncStopCount == 1)
 
-        let saved = try configStore.loadOrCreate()
-        #expect(saved.modelPath == modelURL.path(percentEncoded: false))
-        #expect(saved.mmprojPath == projectorURL.path(percentEncoded: false))
-        #expect(saved.modelAlias == "pplx-decider-v1.3")
+        fixture.runtime.stopGate = AsyncGate()
+        let blocked = fixture.runtime.launches.count
+        fixture.supervisor.restart()
+        fixture.supervisor.stop()
+        await fixture.supervisor.waitForPendingRestart()
+
+        #expect(fixture.runtime.launches.count == blocked)
+        #expect(fixture.runtime.launches[1].process.syncStopCount == 1)
+        #expect(fixture.supervisor.state == .stopped)
     }
 
-    @Test func restartReturnsImmediatelyWhileStubbornProcessStopsAndStopCancelsIt() async throws {
-        let (supervisor, _, _, runtime, _) = makeFixture()
-        runtime.stopDelay = .milliseconds(80)
-        supervisor.start()
-        #expect(runtime.launches.count == 1)
+    @Test func overlappingRestartsLaunchExactlyOneNewServer() async {
+        let fixture = makeFixture()
+        fixture.supervisor.start()
 
-        let started = ContinuousClock.now
-        supervisor.restart()
-        #expect(ContinuousClock.now - started < .milliseconds(40))
-        await supervisor.waitForPendingRestart()
-        #expect(runtime.launches.count == 2)
-        #expect(runtime.launches[0].process.asyncStopCount == 1)
+        fixture.supervisor.restart()
+        fixture.supervisor.restart()
+        fixture.supervisor.restart()
+        await fixture.supervisor.waitForPendingRestart()
 
-        supervisor.restart()
-        try await Task.sleep(for: .milliseconds(10))
-        supervisor.stop()
-        await supervisor.waitForPendingRestart()
-        #expect(runtime.launches.count == 2)
-        #expect(runtime.launches[1].process.syncStopCount == 1)
-        #expect(supervisor.state == .stopped)
+        #expect(fixture.runtime.launches.count == 2)
+        #expect(fixture.runtime.launches[0].process.hasExited)
+        #expect(!fixture.runtime.launches[1].process.hasExited)
     }
 
-    @Test func healthyServerTransitionsToReadyAndCrashingServerStopsAfterThreeRestarts() async throws {
-        let (readySupervisor, _, _, readyRuntime, _) = makeFixture()
-        readyRuntime.healthy = true
-        readySupervisor.start()
-        for _ in 0..<40 where !readySupervisor.state.isReady {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(readySupervisor.state == .ready(images: true))
-        #expect(readySupervisor.supportsImages)
-        readySupervisor.stop()
-        #expect(readySupervisor.supportsImages)
+    @Test func aConfigChangeShowsLoadingUntilTheNewServerIsHealthy() async throws {
+        let fixture = makeFixture()
+        fixture.runtime.healthy = true
+        fixture.supervisor.start()
+        #expect(await eventually { fixture.supervisor.state.isReady })
 
-        let textOnlyConfig = ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: nil)
-        let (textOnlySupervisor, _, _, _, _) = makeFixture(config: textOnlyConfig)
-        #expect(!textOnlySupervisor.supportsImages)
+        let stopGate = AsyncGate()
+        fixture.runtime.stopGate = stopGate
+        fixture.supervisor.port = try #require(ServerPort(rawValue: 9400))
 
-        let (crashSupervisor, _, _, crashRuntime, _) = makeFixture()
-        crashRuntime.autoCrashStatus = 3
-        crashSupervisor.start()
-        let expected = ServerState.failed("Server stopped (exit 3) after 3 restarts, see log")
-        for _ in 0..<200 where crashSupervisor.state != expected {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(crashSupervisor.state == expected)
-        #expect(crashRuntime.launches.count == 1 + ServerSupervisor.maxCrashRestarts)
+        #expect(fixture.supervisor.state == .loading)
+        await stopGate.open()
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(await eventually { fixture.supervisor.state.isReady })
+        #expect(fixture.runtime.launches.last?.config.port.rawValue == 9400)
+        #expect(fixture.runtime.launches.count == 2)
+    }
+
+    @Test func aHealthCheckStillInFlightCannotMarkAStoppedServerReady() async {
+        let fixture = makeFixture()
+        let gate = AsyncGate()
+        fixture.runtime.healthCheckGate = gate
+        fixture.supervisor.start()
+        await Task.yield()
+
+        fixture.supervisor.stop()
+        fixture.runtime.healthy = true
+        await gate.open()
+        for _ in 0..<100 { await Task.yield() }
+
+        #expect(fixture.supervisor.state == .stopped)
+    }
+
+    @Test func aHealthCheckFromTheOldServerCannotMarkTheRestartedServerReady() async {
+        let fixture = makeFixture()
+        let oldCheck = AsyncGate()
+        fixture.runtime.healthCheckGate = oldCheck
+        fixture.supervisor.start()
+        await Task.yield()
+
+        fixture.runtime.healthCheckGate = AsyncGate()
+        fixture.supervisor.restart()
+        await fixture.supervisor.waitForPendingRestart()
+        fixture.runtime.healthy = true
+        await oldCheck.open()
+        for _ in 0..<100 { await Task.yield() }
+
+        #expect(fixture.runtime.launches.count == 2)
+        #expect(fixture.supervisor.state == .loading)
+    }
+
+    @Test func aSlowLoadingServerKeepsLoadingAndStartDoesNotLaunchASecondOne() async {
+        let fixture = makeFixture()
+        fixture.supervisor.start()
+        for _ in 0..<500 { await Task.yield() }
+
+        #expect(fixture.supervisor.state == .loading)
+        fixture.supervisor.start()
+        #expect(fixture.runtime.launches.count == 1)
+
+        fixture.runtime.healthy = true
+        #expect(await eventually { fixture.supervisor.state == .ready(images: true) })
+    }
+
+    @Test func crashingServerStopsAfterThreeRestartsAndAManualStartGetsFreshRetries() async {
+        let fixture = makeFixture()
+        fixture.runtime.crashOnLaunch = 3
+        fixture.supervisor.start()
+        let exhausted = ServerState.failed("Server stopped (exit 3) after 3 restarts, see log")
+        #expect(await eventually { fixture.supervisor.state == exhausted })
+        #expect(fixture.runtime.launches.count == 1 + ServerSupervisor.maxCrashRestarts)
+
+        fixture.supervisor.start()
+        #expect(await eventually { fixture.supervisor.state == exhausted && fixture.runtime.launches.count == 2 * (1 + ServerSupervisor.maxCrashRestarts) })
+    }
+
+    @Test func theOldServerExitingAfterARestartDoesNotCountAsACrash() async {
+        let fixture = makeFixture()
+        fixture.runtime.healthy = true
+        fixture.supervisor.start()
+        #expect(await eventually { fixture.supervisor.state.isReady })
+
+        fixture.supervisor.restart()
+        await fixture.supervisor.waitForPendingRestart()
+
+        #expect(await eventually { fixture.supervisor.state.isReady })
+        #expect(fixture.runtime.launches.count == 2)
+    }
+
+    @Test func imageSupportComesFromTheRunningServerOrTheProjectorOnDisk() async {
+        let ready = makeFixture()
+        ready.runtime.healthy = true
+        ready.supervisor.start()
+        #expect(await eventually { ready.supervisor.state == .ready(images: true) })
+        #expect(ready.supervisor.supportsImages)
+        ready.supervisor.stop()
+        #expect(ready.supervisor.supportsImages)
+
+        let missingProjector = makeFixture(projectorPresent: false)
+        #expect(!missingProjector.supervisor.supportsImages)
+
+        let textOnly = makeFixture(config: ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: nil))
+        #expect(!textOnly.supervisor.supportsImages)
     }
 }

@@ -18,7 +18,7 @@ public struct URLSessionDecisionsClient: DecisionsTransport {
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.httpBody = try JSONEncoder().encode(request)
         if let token = endpoint.bearerToken {
-            urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            urlRequest.setValue("Bearer \(token.rawValue)", forHTTPHeaderField: "Authorization")
         }
 
         let start = ContinuousClock.now

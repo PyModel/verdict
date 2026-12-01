@@ -2,9 +2,9 @@ import Foundation
 
 public struct DecisionEndpoint: Equatable, Sendable {
     public let url: URL
-    public let bearerToken: String?
+    public let bearerToken: NetworkSecret?
 
-    public init(url: URL, bearerToken: String? = nil) {
+    public init(url: URL, bearerToken: NetworkSecret? = nil) {
         self.url = url
         self.bearerToken = bearerToken
     }

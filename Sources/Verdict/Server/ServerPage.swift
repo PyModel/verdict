@@ -17,7 +17,7 @@ struct ServerPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: DashboardMetrics.inset) {
                 PageHeader(title: "Server", subtitle: "Manage your local inference service and connectivity.")
-                ServerStatusCard(state: supervisor.state, restart: supervisor.restart)
+                ServerStatusCard(state: supervisor.state, configError: supervisor.configError, restart: supervisor.restart)
                 ControlCard("Connection") {
                     VStack(alignment: .leading, spacing: DashboardMetrics.small) {
                         Text("API endpoint")

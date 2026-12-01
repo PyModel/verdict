@@ -3,10 +3,6 @@ import VerdictDomain
 
 public enum POSIXPortProbe {
     public static func hasListener(onLoopbackPort port: ServerPort) -> Bool {
-        hasListener(onLoopbackPort: port.rawValue)
-    }
-
-    public static func hasListener(onLoopbackPort port: Int) -> Bool {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }
         defer { close(fd) }
@@ -14,7 +10,7 @@ public enum POSIXPortProbe {
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = in_port_t(UInt16(port).bigEndian)
+        address.sin_port = in_port_t(UInt16(port.rawValue).bigEndian)
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
 
         let result = withUnsafePointer(to: &address) {

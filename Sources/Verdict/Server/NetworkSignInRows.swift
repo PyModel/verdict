@@ -45,7 +45,7 @@ struct NetworkSignInRows: View {
 
     private func copyAPIKey() {
         do {
-            copy(try supervisor.readAPIKey(), "key")
+            copy(try supervisor.readAPIKey().rawValue, "key")
             keyError = nil
         } catch {
             keyError = error.localizedDescription
