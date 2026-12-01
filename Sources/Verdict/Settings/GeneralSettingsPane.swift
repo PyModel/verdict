@@ -1,0 +1,53 @@
+import SwiftUI
+import VerdictApplication
+import VerdictDomain
+
+struct GeneralSettingsPane: View {
+    @Bindable var supervisor: ServerSupervisor
+    let showOnboarding: () -> Void
+
+    @Environment(\.desktopServices) private var desktop
+    @State private var copyFeedback = CopyFeedback()
+
+    var body: some View {
+        Form {
+            Section {
+                LocalServerRow(state: supervisor.state, restart: supervisor.restart)
+            }
+
+            Section {
+                LabeledContent("Port") {
+                    PortField(supervisor: supervisor)
+                }
+                Toggle(isOn: $supervisor.shareOnNetwork) {
+                    Text("Allow network access")
+                    Text(supervisor.shareOnNetwork ? "Other devices on your network can reach the server." : "Only apps on this Mac can reach the server.")
+                }
+                if supervisor.shareOnNetwork {
+                    NetworkSettingsRows(supervisor: supervisor)
+                }
+                AddressRow(title: "Server address", url: supervisor.config.baseURL)
+            } header: {
+                Text("Connection")
+            } footer: {
+                Text("Press Return to apply a new port. Changing the port or network access restarts the server.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Model") {
+                CurrentModelRows(supervisor: supervisor, showOnboarding: showOnboarding)
+            }
+
+            Section("Diagnostics") {
+                DiagnosticRow(title: "Configuration file", systemImage: "doc.badge.gearshape", actionTitle: "Open", action: desktop.openConfigFile)
+                DiagnosticRow(title: "Server logs", systemImage: "doc.text", actionTitle: "Open", action: desktop.openServerLog)
+                DiagnosticRow(title: "Diagnostic information", systemImage: "stethoscope", actionTitle: copyFeedback.isCopied ? "Copied" : "Copy", action: copyDiagnostics)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func copyDiagnostics() {
+        copyFeedback.copy(supervisor.diagnosticSummary(appVersion: AppBuild.versionLine), using: desktop)
+    }
+}

@@ -3,13 +3,24 @@ THIRD-PARTY NOTICES FOR VERDICT
 Verdict itself is licensed under the MIT License (see LICENSE).
 
 Verdict.app bundles llama-server, built from llama.cpp
-(https://github.com/ggml-org/llama.cpp) with the pplx-decider-v4 changes from
-https://github.com/vblanco20-1/llama.cpp (branch pplx-decider-v4-macaq) and the
-patch in patches/. llama-server includes the components below, each under its
-own license.
+(https://github.com/ggml-org/llama.cpp, commit 9d6f04fa99) with vendored MIT
+patches in patches/:
+- pplx-decider-v4 and MACaQ support from https://github.com/vblanco20-1/llama.cpp
+  (branch pplx-decider-v4-macaq, MIT)
+- /v1/decisions route alias (PyModel LLC, MIT)
+- non-causal ubatch sizing fix from ggml-org/llama.cpp#32713 (MIT)
+- shared image feature caching across SystemOne questions from
+  ggml-org/llama.cpp#31382 (MIT)
+- Metal M5 NAX prefill and fast buffer startup optimizations from
+  https://github.com/LXD-8/llama.cpp (branch metal-m5, commit c64ae212, MIT),
+  whose attention kernel layout follows MLX (see below)
+Each patch is copyright its respective authors and licensed under the MIT
+License terms reproduced below for llama.cpp.
+llama-server includes the components below, each under its own license.
 
-The Decider model weights are not bundled. They are downloaded separately and
-are licensed by Perplexity AI under the Apache License 2.0.
+The Decider Flash v1.3 and Decider v1.3 (27B) model weights are not bundled.
+They are downloaded separately and are licensed by Perplexity AI under the
+Apache License 2.0.
 
 ------------------------------------------------------------------------------
 llama.cpp and ggml
@@ -494,3 +505,30 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
 STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
 IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+------------------------------------------------------------------------------
+MLX
+https://github.com/ml-explore/mlx
+------------------------------------------------------------------------------
+
+MIT License
+
+Copyright © 2023 Apple Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
