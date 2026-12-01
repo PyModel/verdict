@@ -9,18 +9,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let (url, secretFile) = await MainActor.run { (supervisor.config.decisionsURL, supervisor.requestSecretURL) }
         return try await DecisionsClient().send(request, to: url, secretFile: secretFile)
     }
-    let updates = UpdateModel(currentVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0")
+    let updater = SoftwareUpdater()
     private let onboarding = OnboardingWindow()
-    private var updateTask: Task<Void, Never>?
     private var openDashboard: (() -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        updateTask = Task { [updates] in
-            while !Task.isCancelled {
-                await updates.checkIfDue()
-                try? await Task.sleep(for: .seconds(3600))
-            }
-        }
+        updater.start()
         if supervisor.needsModel {
             showOnboarding()
         } else {
@@ -29,7 +23,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        updateTask?.cancel()
         downloader.cancel()
         supervisor.stop()
     }
