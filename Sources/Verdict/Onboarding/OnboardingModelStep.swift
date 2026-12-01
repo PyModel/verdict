@@ -60,7 +60,7 @@ struct OnboardingModelStep: View {
             }
             .padding(.top, DashboardMetrics.medium)
 
-            if let tokenError = model.tokenError {
+            if let tokenError = model.tokenError ?? model.configError {
                 Label(tokenError, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                     .padding(.top, DashboardMetrics.small)

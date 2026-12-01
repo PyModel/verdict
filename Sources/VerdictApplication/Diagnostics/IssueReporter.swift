@@ -44,7 +44,7 @@ public final class IssueReporter {
         let found = try await Self.findReports(using: crashStore, after: cutoff)
         guard !found.isEmpty else { return false }
         guard sendsCrashReports else {
-            crashes = found
+            crashes = Self.oldestFirst(found)
             kind = .crash
             return true
         }
@@ -61,7 +61,7 @@ public final class IssueReporter {
             markSeen(through: newest)
             return false
         }
-        crashes = unsent
+        crashes = Self.oldestFirst(unsent)
         pendingSeenCutoff = newest
         kind = .crash
         return true
@@ -69,12 +69,26 @@ public final class IssueReporter {
 
     public func send(_ crash: CrashReport) async throws -> URL? {
         let issue = try await telemetry.send(crash)
-        markCrashesSeen()
+        markHandled(crash)
         return issue
     }
 
+    public func markHandled(_ crash: CrashReport) {
+        crashes.removeAll { $0.fileName == crash.fileName }
+        if crashes.isEmpty {
+            markSeen(through: [pendingSeenCutoff, crash.modified].compactMap(\.self).max())
+        } else if crashes.allSatisfy({ $0.modified > crash.modified }) {
+            preferences.set(crash.modified, forKey: Self.seenKey)
+        }
+    }
+
     public func markCrashesSeen() {
+        guard !crashes.isEmpty || pendingSeenCutoff != nil else { return }
         markSeen(through: [pendingSeenCutoff, crashes.map(\.modified).max()].compactMap(\.self).max())
+    }
+
+    private static func oldestFirst(_ reports: [CrashReport]) -> [CrashReport] {
+        reports.sorted { $0.modified < $1.modified }
     }
 
     private func markSeen(through date: Date?) {

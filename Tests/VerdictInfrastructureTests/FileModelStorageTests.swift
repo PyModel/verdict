@@ -144,4 +144,21 @@ struct FileModelStorageTests {
         try FileModelStorage.requireFreeSpace(0, at: root)
         try FileModelStorage.requireFreeSpace(1_000, at: root)
     }
+
+    @Test func preparingAFolderRemovesPartialFilesLeftByAnEarlierRun() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = FileModelStorage(root: root, verificationDirectory: root.appending(path: ".verified"))
+        let release = Self.tinyRelease(model: Data("model-bytes".utf8), projector: Data("proj".utf8))
+        let folder = try storage.prepareFolder(for: release)
+        let leftover = release.location(of: release.model, in: root).appendingPathExtension("part")
+        let unrelated = folder.appending(path: "notes.txt")
+        try Data("half".utf8).write(to: leftover)
+        try Data("keep".utf8).write(to: unrelated)
+
+        _ = try storage.prepareFolder(for: release)
+
+        #expect(!FileManager.default.fileExists(atPath: leftover.path(percentEncoded: false)))
+        #expect(FileManager.default.fileExists(atPath: unrelated.path(percentEncoded: false)))
+    }
 }

@@ -43,7 +43,7 @@ struct ModelPickerSheet: View {
     @ViewBuilder
     private var footer: some View {
         VStack(alignment: .leading, spacing: DashboardMetrics.small) {
-            if let message = fileError ?? model.tokenError {
+            if let message = fileError ?? model.tokenError ?? model.configError {
                 Label(message, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)

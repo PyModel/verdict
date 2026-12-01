@@ -51,6 +51,9 @@ public struct FileModelStorage: ModelStorage {
     public func prepareFolder(for release: ModelRelease) throws -> URL {
         let folder = release.folder(in: root)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for file in release.files {
+            try? FileManager.default.removeItem(at: release.location(of: file, in: root).appendingPathExtension("part"))
+        }
         return folder
     }
 

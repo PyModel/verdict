@@ -146,4 +146,24 @@ struct ModelDownloaderTests {
         #expect(downloader.isDownloaded(.decider27BQ4))
         #expect(!downloader.isDownloaded(.decider27BQ8))
     }
+
+    @Test func aCancelThatLandsDuringTheLastFileStillStopsTheSwitch() async {
+        let storage = InMemoryModelStorage()
+        let release = ModelRelease.deciderFlash
+        storage.setFile(atPath: release.location(of: release.model, in: storage.root).path(percentEncoded: false), size: release.model.size)
+        let transfer = FakeArtifactTransfer()
+        let gate = AsyncGate()
+        storage.setInstallGate(gate)
+        let downloader = ModelDownloader(storage: storage, transfer: transfer)
+        var switched = false
+
+        downloader.download(release, token: nil) { switched = true }
+        #expect(await eventually { downloader.phase == .verifying(releaseID: release.id, file: release.projector.name) })
+        downloader.cancel()
+        await gate.open()
+        await downloader.waitForCurrentDownload()
+
+        #expect(!switched)
+        #expect(downloader.phase == .idle)
+    }
 }

@@ -46,12 +46,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
 
-    func showOnboarding(selecting release: ModelRelease?) {
-        showOnboarding(from: .model, selecting: release)
+    func showOnboarding() {
+        showOnboarding(from: .model)
     }
 
-    private func showOnboarding(from step: OnboardingStep, selecting release: ModelRelease? = nil) {
-        container.onboarding.prepare(selecting: release)
+    private func showOnboarding(from step: OnboardingStep) {
+        container.onboarding.prepare(selecting: nil)
         onboarding.show(
             supervisor: container.supervisor,
             onboardingModel: container.onboarding,

@@ -92,4 +92,59 @@ struct IssueReporterTests {
         #expect(try await relaunched.processNewCrashes())
         #expect(relaunched.crashes == [older])
     }
+
+    @Test func sendingOneOfSeveralCrashesKeepsTheOthersForTheNextReport() async throws {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let older = sampleCrash(name: "Verdict-1.ips", modified: Date(timeIntervalSince1970: 2_000))
+        let newer = sampleCrash(name: "Verdict-2.ips", modified: Date(timeIntervalSince1970: 3_000))
+        let preferences = InMemoryPreferencesStore()
+        preferences.set(cutoff, forKey: IssueReporter.seenKey)
+        let store = FakeCrashReportStore(reports: [newer, older])
+        let reporter = IssueReporter(crashStore: store, telemetry: FakeCrashTelemetryGateway(), preferences: preferences)
+
+        #expect(try await reporter.processNewCrashes())
+        #expect(reporter.crashes == [older, newer])
+        _ = try await reporter.send(older)
+
+        #expect(reporter.crashes == [newer])
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == older.modified)
+        let relaunched = IssueReporter(crashStore: store, telemetry: FakeCrashTelemetryGateway(), preferences: preferences)
+        #expect(try await relaunched.processNewCrashes())
+        #expect(relaunched.crashes == [newer])
+
+        _ = try await reporter.send(newer)
+        #expect(reporter.crashes.isEmpty)
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == newer.modified)
+    }
+
+    @Test func handlingANewerCrashFirstKeepsTheOlderOneFindable() async throws {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let older = sampleCrash(name: "Verdict-1.ips", modified: Date(timeIntervalSince1970: 2_000))
+        let newer = sampleCrash(name: "Verdict-2.ips", modified: Date(timeIntervalSince1970: 3_000))
+        let preferences = InMemoryPreferencesStore()
+        preferences.set(cutoff, forKey: IssueReporter.seenKey)
+        let reporter = IssueReporter(crashStore: FakeCrashReportStore(reports: [older, newer]), telemetry: FakeCrashTelemetryGateway(), preferences: preferences)
+        #expect(try await reporter.processNewCrashes())
+
+        reporter.markHandled(newer)
+
+        #expect(reporter.crashes == [older])
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == cutoff)
+    }
+
+    @Test func closingTheReportWithNoCrashPendingKeepsTheCutoff() {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let preferences = InMemoryPreferencesStore()
+        preferences.set(cutoff, forKey: IssueReporter.seenKey)
+        let reporter = IssueReporter(
+            crashStore: FakeCrashReportStore(reports: []),
+            telemetry: FakeCrashTelemetryGateway(),
+            preferences: preferences,
+            now: { Date(timeIntervalSince1970: 9_000) }
+        )
+
+        reporter.markCrashesSeen()
+
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == cutoff)
+    }
 }

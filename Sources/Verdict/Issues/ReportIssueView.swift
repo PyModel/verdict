@@ -83,10 +83,18 @@ struct ReportIssueView: View {
         .background(InitialFocusClearer(onClose: reporter.markCrashesSeen))
         .onAppear(perform: prefill)
         .onChange(of: reporter.kind, prefill)
+        .onChange(of: crash?.fileName) {
+            title = ""
+            prefillTitle()
+        }
     }
 
     private func prefill() {
         status = nil
+        prefillTitle()
+    }
+
+    private func prefillTitle() {
         guard let crash, title.isEmpty else { return }
         title = "\(crash.process) quit with \(crash.exception.components(separatedBy: " · ").first ?? "a crash")"
     }
@@ -97,8 +105,12 @@ struct ReportIssueView: View {
 
     private func openOnGitHub() {
         openURL(report.newIssueURL(repository: AppBuild.repositoryURL))
-        reporter.markCrashesSeen()
-        close()
+        if let crash {
+            reporter.markHandled(crash)
+        }
+        if crash == nil {
+            close()
+        }
     }
 
     private func sendCrash() {

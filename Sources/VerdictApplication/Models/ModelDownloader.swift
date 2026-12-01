@@ -79,6 +79,7 @@ public final class ModelDownloader {
         job = Task {
             do {
                 try await installMissingFiles(of: release, token: token, job: id)
+                try Task.checkCancellation()
                 guard jobID == id else { return }
                 downloadedReleaseIDs.insert(release.id)
                 phase = .finished(releaseID: release.id)

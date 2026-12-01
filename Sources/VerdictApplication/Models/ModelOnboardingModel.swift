@@ -86,6 +86,10 @@ public final class ModelOnboardingModel {
         pendingStartID = nil
     }
 
+    public var configError: String? {
+        supervisor.configError
+    }
+
     public var hasSwitchedToSelection: Bool {
         pendingStartID == selectedRelease.id && selectedIsActive
     }

@@ -331,6 +331,7 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
         var siblingProjectors: [URL: URL] = [:]
         var freeSpaceError: (any Error)?
         var installError: (any Error)?
+        var installGate: AsyncGate?
         var installedFiles: [String] = []
         var verified: Set<String> = []
         var verifyError: (any Error)?
@@ -425,7 +426,12 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
         }
     }
 
+    func setInstallGate(_ gate: AsyncGate?) {
+        lock.withLock { $0.installGate = gate }
+    }
+
     func installVerifiedFile(from temporaryURL: URL, file: ModelFile, of release: ModelRelease) async throws {
+        await lock.withLock { $0.installGate }?.wait()
         try lock.withLock { state in
             if let error = state.installError { throw error }
             let path = release.location(of: file, in: root).path(percentEncoded: false)
