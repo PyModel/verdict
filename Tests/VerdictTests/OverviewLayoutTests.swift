@@ -59,28 +59,61 @@ struct OverviewLayoutTests {
 extension OverviewLayoutTests {
     static let plot = CGRect(x: 40, y: 0, width: 600, height: 180)
     static let size = CGSize(width: 180, height: 120)
+    static let inner = plot.insetBy(dx: TooltipPlacement.inset, dy: TooltipPlacement.inset)
 
-    @Test func tooltipSitsRightOfAColumnWithRoomAndTopAligned() {
-        let column = CGRect(x: 100, y: 60, width: 30, height: 120)
-        #expect(TooltipPlacement.origin(column: column, size: Self.size, bounds: Self.plot) == CGPoint(x: 144, y: 60))
+    static func inside(_ origin: CGPoint, _ size: CGSize, _ bounds: CGRect = inner) -> Bool {
+        origin.x >= bounds.minX && origin.y >= bounds.minY && origin.x + size.width <= bounds.maxX && origin.y + size.height <= bounds.maxY
     }
 
-    @Test func tooltipFlipsLeftNearTheRightEdge() {
-        let column = CGRect(x: 580, y: 20, width: 30, height: 160)
-        let origin = TooltipPlacement.origin(column: column, size: Self.size, bounds: Self.plot)
-        #expect(origin.x == CGFloat(386))
-        #expect(origin.x + Self.size.width < column.minX)
+    @Test func aLeftOrCenterColumnGetsTheTooltipOnItsRightAlignedToItsTop() {
+        for x: CGFloat in [60, 300] {
+            let column = CGRect(x: x, y: 60, width: 30, height: 120)
+            let size = CGSize(width: 180, height: 90)
+            let origin = TooltipPlacement.origin(column: column, size: size, plot: Self.plot)
+            #expect(origin == CGPoint(x: column.maxX + TooltipPlacement.gap, y: 60))
+            #expect(Self.inside(origin, size))
+        }
     }
 
-    @Test func aShortColumnKeepsTheTooltipInsideThePlot() {
+    @Test func theRightmostColumnFlipsTheTooltipLeftWithoutCoveringIt() {
+        let column = CGRect(x: 590, y: 20, width: 30, height: 160)
+        let origin = TooltipPlacement.origin(column: column, size: Self.size, plot: Self.plot)
+        #expect(origin.x == column.minX - TooltipPlacement.gap - Self.size.width)
+        #expect(origin.x + Self.size.width <= column.minX)
+        #expect(Self.inside(origin, Self.size))
+    }
+
+    @Test func aShortColumnClampsTheTooltipInsideThePlot() {
         let column = CGRect(x: 100, y: 170, width: 30, height: 10)
-        #expect(TooltipPlacement.origin(column: column, size: Self.size, bounds: Self.plot).y == 60)
+        let origin = TooltipPlacement.origin(column: column, size: Self.size, plot: Self.plot)
+        #expect(origin.y == Self.inner.maxY - Self.size.height)
+        #expect(Self.inside(origin, Self.size))
     }
 
-    @Test func withoutRoomOnEitherSideItTakesTheRoomierSideInsideTheBounds() {
-        let narrow = CGRect(x: 0, y: 0, width: 300, height: 180)
-        let origin = TooltipPlacement.origin(column: CGRect(x: 100, y: 40, width: 30, height: 140), size: Self.size, bounds: narrow)
-        #expect(origin.x >= narrow.minX)
-        #expect(origin.x + Self.size.width <= narrow.maxX)
+    @Test func aTallColumnNeverPushesTheTooltipAboveThePlot() {
+        let column = CGRect(x: 100, y: 0, width: 30, height: 180)
+        #expect(TooltipPlacement.origin(column: column, size: Self.size, plot: Self.plot).y == Self.inner.minY)
+    }
+
+    @Test func roomIsTheWiderSideSoTheTooltipShrinksToFitThere() {
+        let narrow = CGRect(x: 0, y: 0, width: 360, height: 180)
+        let column = CGRect(x: 140, y: 40, width: 30, height: 140)
+        let room = TooltipPlacement.room(column: column, plot: narrow)
+        #expect(room.width == CGFloat(168))
+        #expect(room.height == CGFloat(164))
+        let shrunk = CGSize(width: room.width, height: 100)
+        let origin = TooltipPlacement.origin(column: column, size: shrunk, plot: narrow)
+        #expect(origin.x == column.maxX + TooltipPlacement.gap)
+        #expect(origin.x >= column.maxX)
+        #expect(Self.inside(origin, shrunk, narrow.insetBy(dx: 8, dy: 8)))
+    }
+
+    @Test func aVeryNarrowChartKeepsTheTooltipInsideIt() {
+        let tiny = CGRect(x: 0, y: 0, width: 200, height: 180)
+        let column = CGRect(x: 85, y: 40, width: 30, height: 140)
+        let room = TooltipPlacement.room(column: column, plot: tiny)
+        #expect(room.width == CGFloat(184))
+        let origin = TooltipPlacement.origin(column: column, size: CGSize(width: 184, height: 90), plot: tiny)
+        #expect(Self.inside(origin, CGSize(width: 184, height: 90), tiny.insetBy(dx: 8, dy: 8)))
     }
 }

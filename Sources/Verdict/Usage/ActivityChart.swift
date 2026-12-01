@@ -11,6 +11,8 @@ struct ActivitySegment: Identifiable, Equatable {
 
     var id: String { "\(start.timeIntervalSinceReferenceDate)|\(agent)" }
 
+    static let barRatio: CGFloat = 0.55
+
     static func stack(_ buckets: [UsageBucket], order: [String], metric: UsageMetric) -> [ActivitySegment] {
         let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         let columns = Dictionary(grouping: buckets.filter { metric.value($0) > 0 }, by: \.start)
@@ -43,8 +45,17 @@ struct ActivityChart: View {
     let metric: UsageMetric
     let highlighted: String?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: Date?
-    @State private var tooltipSize = CGSize(width: 180, height: 120)
+    @State private var tooltipSize: CGSize = .zero
+
+    init(snapshot: UsageSnapshot, order: [String], metric: UsageMetric, highlighted: String?, selection: Date? = nil) {
+        self.snapshot = snapshot
+        self.order = order
+        self.metric = metric
+        self.highlighted = highlighted
+        _selection = State(initialValue: selection)
+    }
 
     private var visibleAgents: [String] {
         order.filter { agent in snapshot.agents.contains { $0.agent == agent } }
@@ -64,15 +75,18 @@ struct ActivityChart: View {
         Chart {
             if let start = selectedStart {
                 RectangleMark(x: .value("Selected", start, unit: snapshot.range.bucket))
-                    .foregroundStyle(.primary.opacity(0.05))
+                    .foregroundStyle(Color.accentColor.opacity(0.07))
                     .clipShape(.rect(cornerRadius: 6))
+                RuleMark(x: .value("Selected", start, unit: snapshot.range.bucket))
+                    .foregroundStyle(Color.accentColor.opacity(0.35))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             }
             ForEach(segments) { segment in
                 BarMark(
                     x: .value("Time", segment.start, unit: snapshot.range.bucket),
                     yStart: .value(metric.axisLabel, segment.low),
                     yEnd: .value(metric.axisLabel, segment.high),
-                    width: .ratio(0.55)
+                    width: .ratio(ActivitySegment.barRatio)
                 )
                 .foregroundStyle(by: .value("Agent", segment.agent))
                 .cornerRadius(3)
@@ -103,17 +117,18 @@ struct ActivityChart: View {
                 if let start = selectedStart, let anchor = proxy.plotFrame,
                    let column = columnRect(start: start, proxy: proxy, plot: geometry[anchor]) {
                     let plot = geometry[anchor]
-                    let bounds = CGRect(x: plot.minX, y: plot.minY, width: plot.width, height: geometry.size.height - plot.minY)
-                    let origin = TooltipPlacement.origin(column: column, size: tooltipSize, bounds: bounds)
+                    let room = TooltipPlacement.room(column: column, plot: plot)
+                    let origin = TooltipPlacement.origin(column: column, size: tooltipSize, plot: plot)
                     ActivityTooltip(
                         start: start,
                         range: snapshot.range,
-                        segments: segments.filter { $0.start == start }.reversed(),
+                        segments: segments.filter { $0.start == start },
                         order: order,
                         metric: metric
                     )
-                    .fixedSize()
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { tooltipSize = $0 }
+                    .frame(maxWidth: room.width, maxHeight: room.height, alignment: .topLeading)
+                    .opacity(tooltipSize == .zero ? 0 : 1)
                     .offset(x: origin.x, y: origin.y)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .id(start)
@@ -121,7 +136,8 @@ struct ActivityChart: View {
                 }
             }
             .allowsHitTesting(false)
-            .animation(.easeOut(duration: 0.12), value: selectedStart)
+            .accessibilityHidden(true)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: selectedStart)
         }
         .animation(.smooth(duration: 0.25), value: highlighted)
         .animation(.smooth(duration: 0.25), value: metric)
@@ -134,7 +150,7 @@ struct ActivityChart: View {
               let right = proxy.position(forX: end),
               let total = segments.last(where: { $0.start == start })?.high,
               let top = proxy.position(forY: total) else { return nil }
-        let half = abs(right - left) * 0.55 / 2
+        let half = abs(right - left) * ActivitySegment.barRatio / 2
         let center = plot.minX + (left + right) / 2
         let topY = plot.minY + top
         return CGRect(x: center - half, y: topY, width: half * 2, height: max(plot.maxY - topY, 0))
@@ -152,22 +168,42 @@ struct ActivityChart: View {
 
 enum TooltipPlacement {
     static let gap: CGFloat = 14
+    static let inset: CGFloat = 8
+    static let minimumWidth: CGFloat = 140
 
-    static func origin(column: CGRect, size: CGSize, bounds: CGRect) -> CGPoint {
-        let rightRoom = bounds.maxX - column.maxX - gap
-        let leftRoom = column.minX - bounds.minX - gap
-        let x: CGFloat = if rightRoom >= size.width {
+    static func room(column: CGRect, plot: CGRect) -> CGSize {
+        let bounds = plot.insetBy(dx: inset, dy: inset)
+        let side = max(rightRoom(column, bounds), leftRoom(column, bounds))
+        return CGSize(width: max(side >= minimumWidth ? side : bounds.width, 0), height: max(bounds.height, 0))
+    }
+
+    static func origin(column: CGRect, size: CGSize, plot: CGRect) -> CGPoint {
+        let bounds = plot.insetBy(dx: inset, dy: inset)
+        let right = rightRoom(column, bounds)
+        let left = leftRoom(column, bounds)
+        let x: CGFloat = if size.width <= right {
             column.maxX + gap
-        } else if leftRoom >= size.width {
+        } else if size.width <= left {
             column.minX - gap - size.width
-        } else if rightRoom >= leftRoom {
-            max(bounds.minX, bounds.maxX - size.width)
+        } else if max(right, left) >= minimumWidth {
+            right >= left ? column.maxX + gap : column.minX - gap - size.width
         } else {
-            bounds.minX
+            column.maxX + gap
         }
-        let lowest = max(bounds.minY, bounds.maxY - size.height)
-        let y = min(max(column.minY, bounds.minY), lowest)
-        return CGPoint(x: x, y: y)
+        let y = min(max(column.minY, bounds.minY), max(bounds.minY, bounds.maxY - size.height))
+        return CGPoint(x: clamp(x, bounds.minX, bounds.maxX - size.width), y: y)
+    }
+
+    private static func rightRoom(_ column: CGRect, _ bounds: CGRect) -> CGFloat {
+        bounds.maxX - column.maxX - gap
+    }
+
+    private static func leftRoom(_ column: CGRect, _ bounds: CGRect) -> CGFloat {
+        column.minX - gap - bounds.minX
+    }
+
+    private static func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+        min(max(value, low), max(low, high))
     }
 }
 
@@ -181,40 +217,59 @@ private struct ActivityTooltip: View {
     private var total: Int { segments.reduce(0) { $0 + $1.value } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: DashboardMetrics.medium) {
+        ViewThatFits(in: [.horizontal, .vertical]) {
+            card(rows: segments, compact: false).fixedSize()
+            card(rows: segments, compact: true).fixedSize()
+            ForEach(Array(stride(from: segments.count - 1, through: 1, by: -1)), id: \.self) { shown in
+                card(rows: Array(segments.prefix(shown)), compact: true, hidden: segments.count - shown).fixedSize()
+            }
+            card(rows: Array(segments.prefix(1)), compact: true, hidden: segments.count - 1)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func card(rows: [ActivitySegment], compact: Bool, hidden: Int = 0) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 3 : 5) {
+            HStack(alignment: .firstTextBaseline, spacing: DashboardMetrics.medium) {
                 Text(start, format: range == .day ? .dateTime.month(.abbreviated).day().hour() : .dateTime.weekday(.abbreviated).month(.abbreviated).day())
                     .font(.caption.weight(.semibold))
+                    .lineLimit(1)
                 Spacer(minLength: 0)
                 Text("\(total.formatted()) \(metric.axisLabel.lowercased())")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Divider()
-            ForEach(segments) { segment in
+                .padding(.vertical, compact ? 0 : 1)
+            ForEach(rows) { segment in
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(UsagePalette.color(for: segment.agent, in: order))
                         .frame(width: 8, height: 8)
                     Text(segment.agent)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                     Spacer(minLength: DashboardMetrics.medium)
                     Text(segment.value, format: .number)
                         .fontWeight(.semibold)
                 }
-                .font(.caption)
+                .font(compact ? .caption2 : .caption)
+            }
+            if hidden > 0 {
+                Text("+\(hidden) more")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
         .monospacedDigit()
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(minWidth: 180)
-        .background(.regularMaterial, in: .rect(cornerRadius: 11))
+        .padding(compact ? 10 : 12)
+        .background(Color(nsColor: .controlBackgroundColor), in: .rect(cornerRadius: 11))
         .overlay {
-            RoundedRectangle(cornerRadius: 11).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 11).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+        .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
     }
 }
 
