@@ -43,7 +43,7 @@ test("a new crash becomes one labelled issue with a signature", async () => {
   assert.deepEqual(await response.json(), { issue: "https://github.com/PyModel/verdict/issues/12" });
   const create = JSON.parse(calls.at(-1).init.body);
   assert.equal(create.title, "Crash: Verdict EXC_BAD_ACCESS in swift_conformsToProtocol2");
-  assert.deepEqual(create.labels, ["crash"]);
+  assert.deepEqual(create.labels, ["crash", "needs-triage"]);
   assert.match(create.body, new RegExp(`crash-signature ${await signatureOf(report)}`));
   assert.equal(calls.at(-1).init.headers.authorization, "Bearer t");
 });
@@ -114,4 +114,38 @@ test("a missing release feed is a 404, other paths too", async () => {
   assert.equal((await worker.fetch(new Request("https://verdict.pymodel.com/appcast.xml"), {})).status, 404);
   assert.equal((await worker.fetch(new Request("https://verdict.pymodel.com/admin"), {})).status, 404);
   assert.equal((await worker.fetch(new Request("https://verdict.pymodel.com/v1/crashes"), {})).status, 405);
+});
+
+function memoryStore(entries = {}) {
+  const data = new Map(Object.entries(entries));
+  return {
+    data,
+    async get(key, type) {
+      const value = data.get(key);
+      if (value === undefined) return null;
+      return type === "json" ? JSON.parse(value) : value;
+    },
+    async put(key, value) {
+      data.set(key, value);
+    },
+  };
+}
+
+test("a crash filed moments ago is found without waiting for GitHub search", async () => {
+  const store = memoryStore();
+  const calls = stubGitHub([]);
+  assert.equal((await worker.fetch(post(report), { GITHUB_TOKEN: "t", CRASHES: store })).status, 201);
+  const again = await worker.fetch(post(report), { GITHUB_TOKEN: "t", CRASHES: store });
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).issue, "https://github.com/PyModel/verdict/issues/12");
+  assert.equal(calls.filter((call) => call.url.endsWith("/repos/PyModel/verdict/issues")).length, 1);
+  assert.equal(calls.filter((call) => call.url.includes("/search/issues")).length, 1);
+});
+
+test("the daily cap stops GitHub writes once reached", async () => {
+  const day = `day:${new Date().toISOString().slice(0, 10)}`;
+  const calls = stubGitHub([]);
+  const response = await worker.fetch(post(report), { GITHUB_TOKEN: "t", CRASHES: memoryStore({ [day]: "100" }) });
+  assert.equal(response.status, 429);
+  assert.equal(calls.length, 0);
 });
