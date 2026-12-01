@@ -3,6 +3,9 @@
 </p>
 
 [![CI](https://github.com/PyModel/verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/PyModel/verdict/actions/workflows/ci.yml)
+[![Downloads](https://img.shields.io/github/downloads/PyModel/verdict/total?label=downloads&color=1f6feb)](https://github.com/PyModel/verdict/releases)
+[![Latest release downloads](https://img.shields.io/github/downloads/PyModel/verdict/latest/total?label=latest%20release)](https://github.com/PyModel/verdict/releases/latest)
+[![Visitors](https://hits.sh/github.com/PyModel/verdict.svg?label=visitors&color=1f6feb)](https://hits.sh/github.com/PyModel/verdict/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](#requirements)
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
