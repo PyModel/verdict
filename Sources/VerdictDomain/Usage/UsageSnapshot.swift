@@ -37,9 +37,9 @@ public struct UsageSnapshot: Equatable, Sendable {
     public let buckets: [UsageBucket]
     public let agents: [AgentUsage]
 
-    public init(requests all: [AgentRequest], range: UsageRange, now: Date = .now, calendar: Calendar = .current) {
+    public init(requests all: [AgentRequest], range: UsageRange, agent: String? = nil, now: Date = .now, calendar: Calendar = .current) {
         let domain = range.domain(now: now, earliest: all.first?.time, calendar: calendar)
-        let requests = all.filter { domain.contains($0.time) }
+        let requests = all.filter { domain.contains($0.time) && (agent == nil || $0.agent == agent) }
         self.range = range
         self.domain = domain
         self.summary = UsageSummary(requests: requests)

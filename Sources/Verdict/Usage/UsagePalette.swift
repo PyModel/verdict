@@ -32,7 +32,7 @@ enum UsagePalette {
         "goose": (0x8B5E3C, 0xB07A52),
         "trae": (0xE11D48, 0xF43F5E),
         "junie": (0x16A34A, 0x22C55E),
-        "pi": (0x64748B, 0x94A3B8),
+        "pi": (0x0E7490, 0x22B8CF),
         "kimi": (0x0EA5E9, 0x38BDF8),
         "grok": (0x111827, 0xE5E7EB),
         "codebuddy": (0x6366F1, 0x818CF8),

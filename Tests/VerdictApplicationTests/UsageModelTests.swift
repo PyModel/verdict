@@ -55,6 +55,26 @@ struct UsageModelTests {
         #expect(model.snapshot.summary.requests == 2)
     }
 
+    @Test func selectingAnAgentFocusesTheNumbersButKeepsEveryAgentListed() async {
+        let reader = FakeRequestLogReader()
+        let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 10) }
+        reader.append(row(1_000, "codex"))
+        reader.append(row(2_000, "claude-code"))
+        reader.append(row(3_000, "claude-code"))
+        await model.refresh()
+        #expect(model.focus == model.snapshot)
+
+        model.selectedAgent = "Claude Code"
+        #expect(model.focus.summary.requests == 2)
+        #expect(model.focus.domain == model.snapshot.domain)
+        #expect(model.snapshot.agents.count == 2)
+        #expect(model.focusedRecent.map(\.agent) == ["Claude Code", "Claude Code"])
+
+        model.selectedAgent = "Gone"
+        #expect(model.selectedAgent == nil)
+        #expect(model.focus.summary.requests == 3)
+    }
+
     @Test func aReadFailureKeepsTheLastNumbers() async {
         let reader = FakeRequestLogReader()
         let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 10) }

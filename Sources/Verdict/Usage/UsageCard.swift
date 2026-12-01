@@ -1,29 +1,47 @@
+import AppKit
 import SwiftUI
 
 struct UsageCard<Accessory: View, Content: View>: View {
     let title: LocalizedStringKey
+    var detail: String?
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
-            HStack {
+            HStack(alignment: .firstTextBaseline, spacing: DashboardMetrics.small) {
                 Text(title)
                     .font(.headline)
-                Spacer()
+                if let detail {
+                    Text(detail)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Spacer(minLength: DashboardMetrics.small)
                 accessory
             }
             content
         }
         .padding(DashboardMetrics.large)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: .rect(cornerRadius: DashboardMetrics.cornerRadius))
+        .usageSurface()
     }
 }
 
 extension UsageCard where Accessory == EmptyView {
-    init(title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
-        self.init(title: title, accessory: { EmptyView() }, content: content)
+    init(title: LocalizedStringKey, detail: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, detail: detail, accessory: { EmptyView() }, content: content)
+    }
+}
+
+extension View {
+    func usageSurface() -> some View {
+        background(.background.secondary, in: .rect(cornerRadius: DashboardMetrics.cornerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: DashboardMetrics.cornerRadius)
+                    .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
+            }
     }
 }
 

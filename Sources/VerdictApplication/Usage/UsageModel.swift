@@ -11,7 +11,12 @@ public final class UsageModel {
         didSet { rebuild() }
     }
 
+    public var selectedAgent: String? {
+        didSet { rebuild() }
+    }
+
     public private(set) var snapshot = UsageSnapshot(requests: [], range: .week)
+    public private(set) var focus = UsageSnapshot(requests: [], range: .week)
     public private(set) var recent: [AgentRequest] = []
     public private(set) var agentOrder: [String] = []
     public private(set) var hasRequests = false
@@ -29,6 +34,11 @@ public final class UsageModel {
     }
 
     public var lastRequest: Date? { requests.last?.time }
+
+    public var focusedRecent: [AgentRequest] {
+        guard let selectedAgent else { return recent }
+        return recent.filter { $0.agent == selectedAgent }
+    }
 
     public func refresh() async {
         defer { hasLoaded = true }
@@ -50,8 +60,15 @@ public final class UsageModel {
     }
 
     private func rebuild() {
-        let next = UsageSnapshot(requests: requests, range: range, now: now())
+        if let selectedAgent, !agentOrder.contains(selectedAgent) {
+            self.selectedAgent = nil
+            return
+        }
+        let date = now()
+        let next = UsageSnapshot(requests: requests, range: range, now: date)
         if next != snapshot { snapshot = next }
+        let focused = selectedAgent.map { UsageSnapshot(requests: requests, range: range, agent: $0, now: date) } ?? next
+        if focused != focus { focus = focused }
     }
 
     @concurrent
