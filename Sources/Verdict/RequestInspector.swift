@@ -7,13 +7,7 @@ struct RequestInspector: View {
     let endpoint: URL
     let run: RunState
 
-    private var requestBody: String? {
-        guard let request = mode.request(from: draft) else { return nil }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(request) else { return nil }
-        return String(decoding: data, as: UTF8.self)
-    }
+    @State private var requestBody: String?
 
     private var rawResponse: String? {
         if case .finished(let completed) = run { completed.response.rawJSON } else { nil }
@@ -38,39 +32,31 @@ struct RequestInspector: View {
             CodeSection(title: "Raw Response", code: rawResponse, placeholder: "Run a request to see the server's reply.")
         }
         .formStyle(.grouped)
-    }
-}
-
-private struct CodeSection: View {
-    let title: LocalizedStringKey
-    let code: String?
-    let placeholder: LocalizedStringKey
-
-    var body: some View {
-        Section {
-            if let code {
-                Text(code)
-                    .font(.caption.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Text(placeholder)
-                    .foregroundStyle(.secondary)
-            }
-        } header: {
-            HStack {
-                Text(title)
-                Spacer()
-                if code != nil {
-                    Button("Copy", action: copy)
-                        .buttonStyle(.link)
-                }
-            }
+        .task(id: RequestKey(mode: mode, draft: draft)) {
+            await encodeRequest()
         }
     }
 
-    private func copy() {
-        guard let code else { return }
-        ServerActions.copy(code)
+    private func encodeRequest() async {
+        if requestBody != nil {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        }
+        let (mode, draft) = (mode, draft)
+        let encoded = await Task.detached { Self.encode(mode.request(from: draft)) }.value
+        guard !Task.isCancelled else { return }
+        requestBody = encoded
+    }
+
+    private nonisolated static func encode(_ request: DecisionRequest?) -> String? {
+        guard let request else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(request) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private struct RequestKey: Equatable {
+        let mode: VerificationMode
+        let draft: VerificationDraft
     }
 }
