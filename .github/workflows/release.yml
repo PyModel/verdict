@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: write
       pull-requests: write
     outputs:
@@ -25,6 +26,16 @@ jobs:
     steps:
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - name: Check the release pull request
+        if: steps.release.outputs.release_created != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branches=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" --json headRefName --jq '.[].headRefName')
+          for branch in $branches; do
+            gh workflow run ci.yml --ref "$branch" --repo "$GITHUB_REPOSITORY"
+            echo "Started ci on $branch"
+          done
 
   publish:
     needs: release-please
