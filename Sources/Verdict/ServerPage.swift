@@ -23,10 +23,8 @@ struct ServerPage: View {
                     }
                     .padding(DashboardMetrics.large)
                     Divider()
-                    ControlRow("Port", detail: "Changing it restarts the server") {
-                        PortPicker(supervisor: supervisor)
-                            .labelsHidden()
-                            .fixedSize()
+                    ControlRow("Port", detail: "Press Return to apply; the server restarts") {
+                        PortField(supervisor: supervisor)
                     }
                     Divider()
                     ControlRow("Network access", detail: networkDetail) {
