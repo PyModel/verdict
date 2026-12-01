@@ -30,7 +30,7 @@ struct VerdictApp: App {
                 model: container.dashboard,
                 usage: container.usage,
                 serverLog: container.serverLog,
-                showOnboarding: { appDelegate.showOnboarding(selecting: $0) }
+                modelPicker: container.onboarding
             )
             .environment(\.desktopServices, container.desktop)
         }

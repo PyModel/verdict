@@ -26,7 +26,7 @@ struct OnboardingModelStep: View {
                 }
                 Divider()
                 OnboardingStatusView(
-                    phase: model.phase,
+                    phase: model.selectedPhase,
                     serverState: model.selectedServerState,
                     isDownloaded: model.selectedIsDownloaded
                 )
@@ -77,7 +77,9 @@ struct OnboardingModelStep: View {
             }
         }
         .onChange(of: model.shouldAdvance) { _, advance in
-            if advance { next() }
+            guard advance else { return }
+            model.acknowledgeStart()
+            next()
         }
     }
 }

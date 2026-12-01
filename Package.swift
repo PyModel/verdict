@@ -45,7 +45,7 @@ let package = Package(
         ),
         .testTarget(
             name: "VerdictTests",
-            dependencies: ["Verdict", "VerdictDomain"]
+            dependencies: ["Verdict", "VerdictDomain", "VerdictApplication", "VerdictInfrastructure"]
         ),
     ]
 )

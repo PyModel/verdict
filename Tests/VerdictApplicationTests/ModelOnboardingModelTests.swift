@@ -141,4 +141,111 @@ struct ModelOnboardingModelTests {
         model.loadState()
         #expect(model.rowStatus(for: .decider27BQ4) == .onDisk)
     }
+
+    @Test func choosingAHandPlacedCatalogFileVerifiesItBeforeSwitching() async throws {
+        let (model, supervisor, downloader, _, storage, transfer, _) = makeFixture()
+        let release = ModelRelease.decider27BQ4
+        storage.markPresent(release)
+        model.loadState()
+
+        let finished = try model.useLocalFile(at: release.location(of: release.model, in: storage.root))
+        #expect(!finished)
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        #expect(Set(storage.verifiedFiles) == Set(release.files.map(\.name)))
+        #expect(transfer.requests.isEmpty)
+        #expect(supervisor.config.modelAlias == release.alias)
+        #expect(model.hasSwitchedToSelection)
+    }
+
+    @Test func aCorruptHandPlacedCatalogFileIsNotUsed() async throws {
+        let (model, supervisor, downloader, _, storage, _, _) = makeFixture()
+        let release = ModelRelease.decider27BQ4
+        storage.markPresent(release)
+        storage.setVerifyError(ModelDownloadError(message: "checksum mismatch"))
+        model.loadState()
+        let before = supervisor.config
+
+        _ = try model.useLocalFile(at: release.location(of: release.model, in: storage.root))
+        await downloader.waitForCurrentDownload()
+
+        #expect(supervisor.config == before)
+        #expect(!model.hasSwitchedToSelection)
+        #expect(model.phase.failure(for: release.id) != nil)
+    }
+
+    @Test func choosingAnUnlistedFileSwitchesAtOnceAndShowsAsCustom() async throws {
+        let (model, supervisor, _, _, _, _, _) = makeFixture()
+
+        let finished = try model.useLocalFile(at: URL(filePath: "/custom/Qwen3-VL-8B-Q4_K_M.gguf"))
+        #expect(finished)
+        await supervisor.waitForPendingRestart()
+
+        #expect(model.customModelName == "Qwen3-VL-8B")
+        #expect(model.releases(in: [.inUse]).isEmpty)
+    }
+
+    @Test func pickerSectionsSplitReleasesByWhereTheyAre() {
+        let (model, _, _, _, storage, _, _) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        model.loadState()
+
+        #expect(model.releases(in: [.inUse, .onDisk]) == [.deciderFlash])
+        #expect(model.releases(in: [.notDownloaded]).allSatisfy { $0.isDownloadable })
+        #expect(model.releases(in: [.localOnly]).allSatisfy { !$0.isDownloadable })
+        #expect(model.customModelName == nil)
+    }
+
+    @Test func choosingAFileOfAHostedModelWithPartsMissingSelectsItWithoutDownloading() throws {
+        let (model, _, downloader, _, storage, transfer, _) = makeFixture()
+        let release = ModelRelease.deciderFlash
+        storage.setFile(atPath: release.location(of: release.model, in: storage.root).path(percentEncoded: false), size: release.model.size)
+
+        #expect(try !model.useLocalFile(at: release.location(of: release.model, in: storage.root)))
+
+        #expect(model.selectedRelease == release)
+        #expect(model.selectedNeedsDownload)
+        #expect(!downloader.isBusy)
+        #expect(transfer.requests.isEmpty)
+    }
+
+    @Test func anotherModelsFailureIsNotShownForTheSelection() async throws {
+        let (model, _, downloader, _, _, transfer, _) = makeFixture()
+        transfer.setError(ModelDownloadError(message: "offline"))
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        #expect(model.selectedPhase.failure(for: model.selectedRelease.id) != nil)
+
+        transfer.setError(nil)
+        model.select(.decider27BQ4)
+        #expect(model.selectedPhase == .idle)
+    }
+
+    @Test func reopeningAfterAStartDoesNotAdvanceOnTheNextReadyServer() async {
+        let (model, supervisor, downloader, _, storage, _, runtime) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        runtime.healthy = true
+        model.prepare(selecting: nil)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        #expect(await eventually { model.shouldAdvance })
+
+        model.prepare(selecting: nil)
+        supervisor.restart()
+        await supervisor.waitForPendingRestart()
+        #expect(await eventually { supervisor.state.isReady })
+        #expect(!model.shouldAdvance)
+    }
+
+    @Test func theConfiguredModelIsNotInUseUntilItsFilesAreOnDisk() {
+        let (model, _, _, _, storage, _, _) = makeFixture()
+        model.loadState()
+        #expect(model.rowStatus(for: .deciderFlash) == .notDownloaded)
+        #expect(model.releases(in: [.inUse, .onDisk]).isEmpty)
+
+        storage.markPresent(.deciderFlash)
+        model.loadState()
+        #expect(model.rowStatus(for: .deciderFlash) == .inUse)
+    }
 }

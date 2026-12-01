@@ -12,6 +12,7 @@ protocol DesktopServices: Sendable {
     @MainActor func openConfigFile()
     @MainActor func openServerLog()
     @MainActor func revealModelFiles(at modelPath: String)
+    @MainActor func openFolder(_ folder: URL)
     @MainActor func openRepository()
     @MainActor func chooseLocalModelURL() -> URL?
 }
@@ -51,6 +52,16 @@ struct MacDesktopServices: DesktopServices {
     @MainActor
     func revealModelFiles(at modelPath: String) {
         NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: modelPath)])
+    }
+
+    @MainActor
+    func openFolder(_ folder: URL) {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(folder)
+        } catch {
+            NSWorkspace.shared.open(folder.deletingLastPathComponent())
+        }
     }
 
     @MainActor

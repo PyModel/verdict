@@ -310,16 +310,15 @@ struct LlamaServerRuntimeTests {
         address.sin6_addr = in6addr_loopback
         var on: Int32 = 1
         setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, socklen_t(MemoryLayout<Int32>.size))
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
+        let candidates = (20_000..<40_000).shuffled().prefix(50)
+        let chosen = candidates.first { candidate in
+            address.sin6_port = in_port_t(UInt16(candidate).bigEndian)
+            return withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
+            } == 0
         }
-        try #require(bound == 0 && Darwin.listen(fd, 1) == 0)
-        var assigned = sockaddr_in6()
-        var length = socklen_t(MemoryLayout<sockaddr_in6>.size)
-        _ = withUnsafeMutablePointer(to: &assigned) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
-        }
-        let port = try #require(ServerPort(rawValue: Int(UInt16(bigEndian: assigned.sin6_port))))
+        let port = try #require(chosen.flatMap(ServerPort.init(rawValue:)), "no free IPv6 port below the ephemeral range")
+        try #require(Darwin.listen(fd, 1) == 0)
 
         #expect(POSIXPortProbe.hasListener(onLoopbackPort: port))
     }

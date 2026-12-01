@@ -5,7 +5,7 @@ import VerdictDomain
 @MainActor
 @Observable
 public final class ModelOnboardingModel {
-    public enum RowStatus: Equatable, Sendable {
+    public enum RowStatus: Hashable, Sendable {
         case inUse
         case onDisk
         case localOnly
@@ -73,13 +73,61 @@ public final class ModelOnboardingModel {
         return "Download and Start"
     }
 
+    public var selectedPhase: ModelDownloader.Phase {
+        switch phase {
+        case .idle:
+            .idle
+        case .downloading(let id, _, _), .verifying(let id, _), .finished(let id), .failed(let id, _):
+            id == selectedRelease.id ? phase : .idle
+        }
+    }
+
+    public func acknowledgeStart() {
+        pendingStartID = nil
+    }
+
+    public var hasSwitchedToSelection: Bool {
+        pendingStartID == selectedRelease.id && selectedIsActive
+    }
+
+    public var selectedNeedsDownload: Bool {
+        !selectedIsDownloaded && selectedRelease.isDownloadable
+    }
+
+    public var customModelName: String? {
+        let config = supervisor.config
+        guard !config.modelPath.isEmpty, downloader.matchingRelease(for: config) == nil else { return nil }
+        return config.modelAlias
+    }
+
+    public func releases(in statuses: Set<RowStatus>) -> [ModelRelease] {
+        releases.filter { statuses.contains(rowStatus(for: $0)) }
+    }
+
+    public func folder(for release: ModelRelease) -> URL {
+        downloader.folder(for: release)
+    }
+
+    public func useLocalFile(at url: URL) throws -> Bool {
+        guard !downloader.isBusy else { return false }
+        guard let release = try supervisor.useLocalModel(at: url) else { return true }
+        selectedRelease = release
+        pendingStartID = nil
+        if downloader.isDownloaded(release) {
+            startSelected()
+        }
+        return false
+    }
+
     public func rowStatus(for release: ModelRelease) -> RowStatus {
-        if isInUse(release) { return .inUse }
-        if downloader.isDownloaded(release) { return .onDisk }
+        if downloader.isDownloaded(release) {
+            return isInUse(release) ? .inUse : .onDisk
+        }
         return release.isDownloadable ? .notDownloaded : .localOnly
     }
 
     public func prepare(selecting release: ModelRelease?) {
+        pendingStartID = nil
         loadState()
         if let activeID = downloader.activeReleaseID, let active = downloader.release(withID: activeID) {
             selectedRelease = active

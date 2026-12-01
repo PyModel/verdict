@@ -10,7 +10,7 @@ struct DashboardView: View {
     let model: DashboardModel
     let usage: UsageModel
     let serverLog: ServerLogModel
-    let showOnboarding: (ModelRelease?) -> Void
+    let modelPicker: ModelOnboardingModel
 
     var body: some View {
         NavigationSplitView {
@@ -24,7 +24,7 @@ struct DashboardView: View {
                 case .server:
                     ServerPage(supervisor: supervisor)
                 case .model:
-                    ModelPage(supervisor: supervisor, downloader: downloader, showOnboarding: showOnboarding)
+                    ModelPage(supervisor: supervisor, downloader: downloader, picker: modelPicker)
                 case .serverLog:
                     ServerLogPage(model: serverLog)
                 case .usage:
