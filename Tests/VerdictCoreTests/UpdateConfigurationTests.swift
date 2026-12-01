@@ -4,9 +4,9 @@ import Testing
 
 @Suite struct UpdateConfigurationTests {
     private static let app = URL(filePath: "/Applications/Verdict.app")
-    private static let feed = "https://github.com/PyModel/verdict/releases/latest/download/appcast.xml"
+    private static let feed = "https://verdict.pymodel.com/appcast.xml"
 
-    @Test func aSignedReleaseBuildChecksTheGitHubFeed() {
+    @Test func aSignedReleaseBuildChecksTheVerdictFeed() {
         let configuration = UpdateConfiguration(info: ["SUPublicEDKey": "key", "SUFeedURL": Self.feed], bundleURL: Self.app)
         #expect(configuration?.feedURL == UpdateConfiguration.feedURL)
     }
@@ -19,7 +19,9 @@ import Testing
     }
 
     @Test func anyOtherFeedIsRefused() {
-        for feed in ["http://github.com/PyModel/verdict/releases/latest/download/appcast.xml",
+        for feed in ["http://verdict.pymodel.com/appcast.xml",
+                     "https://verdict.pymodel.com.evil.example/appcast.xml",
+                     "https://github.com/PyModel/verdict/releases/latest/download/appcast.xml",
                      "https://evil.example/PyModel/verdict/releases/latest/download/appcast.xml",
                      "https://github.com/someone/verdict/releases/latest/download/appcast.xml"] {
             #expect(UpdateConfiguration(info: ["SUPublicEDKey": "key", "SUFeedURL": feed], bundleURL: Self.app) == nil, "\(feed)")
