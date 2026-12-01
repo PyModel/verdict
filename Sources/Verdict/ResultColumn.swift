@@ -64,10 +64,6 @@ struct ResultColumn: View {
         copied = true
     }
 
-    private func inspectRawResponse() {
-        showsRawResponse = true
-    }
-
     private func resetCopied() async {
         guard copied else { return }
         try? await Task.sleep(for: .seconds(1.5))
@@ -121,11 +117,7 @@ private struct FinishedRunView: View {
                 AnswerSection(answer: answer)
             }
             ExecutionDetails(mode: mode, response: completed.response, completedAt: completed.completedAt)
-            Button(action: inspect) {
-                Text("Inspect Raw Response")
-                    .frame(maxWidth: .infinity)
-            }
-            .controlSize(.large)
+            Button("Show Raw Response", systemImage: "sidebar.trailing", action: inspect)
             Text("Model probabilities, not a policy decision. verdict-mcp turns these into auto, review or escalate.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -191,18 +183,29 @@ private struct ExecutionDetails: View {
         VStack(alignment: .leading, spacing: DashboardMetrics.small) {
             Text("Execution Details")
                 .font(.headline)
-            Group {
-                LabeledContent("Mode", value: mode.title)
-                Divider()
-                LabeledContent("Engine", value: response.model ?? "Local model")
-                Divider()
-                LabeledContent("Request time", value: RuntimeFormat.milliseconds(response.requestTime))
-                Divider()
-                LabeledContent("Input tokens", value: response.inputTokens.map(String.init) ?? "Not reported")
-                Divider()
-                LabeledContent("Completed", value: completedAt.formatted(date: .omitted, time: .standard))
+            Grid(alignment: .leading, horizontalSpacing: DashboardMetrics.large, verticalSpacing: DashboardMetrics.tight) {
+                DetailRow(title: "Mode", value: mode.title)
+                DetailRow(title: "Engine", value: response.model ?? "Local model")
+                DetailRow(title: "Request time", value: RuntimeFormat.milliseconds(response.requestTime))
+                DetailRow(title: "Input tokens", value: response.inputTokens.map(String.init) ?? "Not reported")
+                DetailRow(title: "Completed", value: completedAt.formatted(date: .omitted, time: .standard))
             }
+            .font(.callout)
             .monospacedDigit()
+        }
+    }
+}
+
+private struct DetailRow: View {
+    let title: LocalizedStringKey
+    let value: String
+
+    var body: some View {
+        GridRow {
+            Text(title)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .textSelection(.enabled)
         }
     }
 }
