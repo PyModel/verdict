@@ -47,6 +47,7 @@ struct DecisionsClientTests {
         #expect(relation.rows.map(\.probability) == [0.94, 0.04, 0.02])
         #expect(response.inputTokens == 316)
         #expect(response.model == "pplx-decider-flash-v1.3")
+        #expect(response.rawJSON.contains("\"choice\" : \"contradicts\""))
         #expect(StubProtocol.lastRequest(to: url)?.value(forHTTPHeaderField: "Authorization") == nil)
     }
 
