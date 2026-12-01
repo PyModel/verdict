@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from find_comments import markup_comments, python_comments, script_comments
+from find_comments import html_comments, python_comments, script_comments, xml_comments
 
 
 class ScriptComments(unittest.TestCase):
@@ -17,6 +17,18 @@ class ScriptComments(unittest.TestCase):
     def test_template_literals_and_their_expressions(self):
         self.assertEqual(script_comments("const u = `http://a/${ {a: 1}.a }//b`;\n"), [])
         self.assertEqual(script_comments("const u = `${f(x) // c\n}`;\n"), [1])
+
+    def test_regex_after_a_keyword_and_whitespace(self):
+        self.assertEqual(script_comments("function f(s) { return /[//]/.test(s); }\n"), [])
+
+    def test_regex_at_the_start_of_a_template_substitution(self):
+        self.assertEqual(script_comments("const t = `${/[//]/.test(s)}`;\n"), [])
+
+    def test_division_after_postfix_operators(self):
+        self.assertEqual(script_comments("const y = x++ / 2; // c\nconst z = x-- / 2; // d\nconst w = ++/a/.source;\n"), [1, 2])
+
+    def test_line_continuations_are_counted(self):
+        self.assertEqual(script_comments("const s = 'a\\\nb'; // c\nconst t = `a\\\nb`; // d\n"), [2, 4])
 
     def test_regex_literals_are_not_comments(self):
         self.assertEqual(script_comments("const r = /\\/\\//g;\nconst q = x.replace(/[/]/, '');\nreturn /a/.test(s);\n"), [])
@@ -47,10 +59,20 @@ class PythonComments(unittest.TestCase):
 
 class MarkupComments(unittest.TestCase):
     def test_cdata_text_is_not_a_comment(self):
-        self.assertEqual(markup_comments("<svg><text><![CDATA[<!--]]></text></svg>\n"), [])
+        self.assertEqual(xml_comments("<svg><text><![CDATA[<!--]]></text></svg>\n"), [])
 
     def test_real_comments_are_found_with_their_line(self):
-        self.assertEqual(markup_comments("<svg>\n<![CDATA[\n]]>\n<!-- c -->\n</svg>\n"), [4])
+        self.assertEqual(xml_comments("<svg>\n<text><![CDATA[\n]]></text>\n<!-- c -->\n</svg>\n"), [4])
+
+    def test_malformed_xml_fails_closed(self):
+        self.assertEqual(len(xml_comments("<svg><g></svg>")), 1)
+
+    def test_html_attribute_values_are_text(self):
+        self.assertEqual(html_comments('<div title="<!--">text</div>\n'), [])
+
+    def test_html_comments_between_cdata_like_script_strings_are_found(self):
+        page = '<script>const start = "<![CDATA[";</script>\n<!-- c -->\n<script>const end = "]]>";</script>\n'
+        self.assertEqual(html_comments(page), [2])
 
 
 if __name__ == "__main__":
