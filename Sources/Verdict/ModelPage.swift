@@ -9,33 +9,50 @@ struct ModelPage: View {
 
     private var config: ServerConfig { supervisor.config }
 
+    private var supportsImages: Bool {
+        if case .ready(let images) = supervisor.state { images } else { config.mmprojPath != nil }
+    }
+
+    private var metadata: String {
+        let size = modelFileSize.map { $0.formatted(.byteCount(style: .file)) } ?? (supervisor.needsModel ? "Not downloaded" : nil)
+        return ["GGUF", config.modelVariant, size].compactMap(\.self).joined(separator: " · ")
+    }
+
     var body: some View {
-        Form {
-            Section("Model") {
-                LabeledContent("Name", value: config.modelAlias)
-                LabeledContent("Quantization", value: config.modelVariant ?? "Unknown")
-                LabeledContent("File") {
-                    Text(URL(filePath: config.modelPath).lastPathComponent)
-                        .font(.callout.monospaced())
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(config.modelPath)
+        ScrollView {
+            VStack(alignment: .leading, spacing: DashboardMetrics.inset) {
+                PageHeader(title: "Model", subtitle: "Manage your local inference model and runtime.")
+                ModelIdentityCard(
+                    name: config.modelAlias,
+                    metadata: metadata,
+                    supportsImages: supportsImages,
+                    actionTitle: supervisor.needsModel ? "Download Model…" : "Change Model…",
+                    action: showOnboarding
+                )
+                ControlCard("Runtime configuration") {
+                    HStack(spacing: 0) {
+                        RuntimeMetric(title: "Context size", value: config.contextSize)
+                        Divider()
+                        RuntimeMetric(title: "Parallel slots", value: config.parallelSlots)
+                        Divider()
+                        RuntimeMetric(title: "Batch size", value: config.batchSize)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                LabeledContent("File size", value: modelFileSize.map { $0.formatted(.byteCount(style: .file)) } ?? (supervisor.needsModel ? "Not downloaded" : "Unknown"))
-                LabeledContent("Vision projector", value: config.mmprojPath.map { URL(filePath: $0).lastPathComponent } ?? "None, text only")
+                ControlCard("Model files") {
+                    ModelFileDetails(modelPath: config.modelPath, projectorPath: config.mmprojPath)
+                    Divider()
+                        .padding(.horizontal, DashboardMetrics.large)
+                    Button("Show Model Files in Finder", systemImage: "folder", action: showModelFiles)
+                        .buttonStyle(.link)
+                        .padding(.horizontal, DashboardMetrics.large)
+                        .padding(.vertical, DashboardMetrics.medium)
+                }
             }
-            Section("Runtime") {
-                LabeledContent("State", value: supervisor.state.summary)
-                LabeledContent("Context size", value: config.contextSize.formatted())
-                LabeledContent("Parallel slots", value: config.parallelSlots.formatted())
-                LabeledContent("Batch size", value: config.batchSize.formatted())
-            }
-            Section {
-                Button(supervisor.needsModel ? "Download Model…" : "Change Model…", systemImage: "arrow.down.circle", action: showOnboarding)
-                Button("Show Model Files in Finder", systemImage: "folder", action: showModelFiles)
-            }
+            .padding(DashboardMetrics.inset)
+            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
         .navigationTitle("Model")
         .task(id: config.modelPath) {
             await loadFileSize()
