@@ -38,12 +38,14 @@ public struct FileLogReader: LogReader {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let size = try handle.seekToEnd()
-        let start = size > UInt64(limit) ? size - UInt64(limit) : 0
+        guard size > UInt64(limit) else {
+            try handle.seek(toOffset: 0)
+            return LogLine.parse(try handle.readToEnd() ?? Data(), startingAt: 0)
+        }
+        let start = size - UInt64(limit) - 1
         try handle.seek(toOffset: start)
         let data = try handle.readToEnd() ?? Data()
-        guard start > 0, let firstBreak = data.firstIndex(of: 0x0A) else {
-            return LogLine.parse(data, startingAt: Int(start))
-        }
+        guard let firstBreak = data.firstIndex(of: 0x0A) else { return [] }
         let skipped = data.index(after: firstBreak)
         return LogLine.parse(data[skipped...], startingAt: Int(start) + (skipped - data.startIndex))
     }

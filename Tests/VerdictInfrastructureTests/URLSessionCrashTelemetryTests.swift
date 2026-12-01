@@ -35,4 +35,15 @@ struct URLSessionCrashTelemetryTests {
             try await URLSessionCrashTelemetry(session: session, endpoint: url).send(try Self.crash())
         }
     }
+
+    @Test(arguments: [
+        "file:///Applications/Terminal.app",
+        "http://github.com/PyModel/verdict/issues/9",
+        "https://example.com/issues/9",
+        "x-custom://open",
+    ])
+    func anIssueLinkOutsideGitHubIsDropped(link: String) async throws {
+        let (session, url) = StubProtocol.session(replying: 201, body: #"{"issue":"\#(link)"}"#)
+        #expect(try await URLSessionCrashTelemetry(session: session, endpoint: url).send(try Self.crash()) == nil)
+    }
 }

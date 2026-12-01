@@ -22,10 +22,16 @@ public struct URLSessionDecisionsClient: DecisionsTransport {
         }
 
         let start = ContinuousClock.now
-        let data: Data
+        var data = Data()
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: urlRequest)
+            let (bytes, reply) = try await session.bytes(for: urlRequest)
+            response = reply
+            guard reply.expectedContentLength <= Int64(Self.maxResponseBytes) else { throw DecisionsError.tooLarge }
+            for try await byte in bytes {
+                guard data.count < Self.maxResponseBytes else { throw DecisionsError.tooLarge }
+                data.append(byte)
+            }
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch let error as URLError where error.code == .timedOut {
@@ -35,7 +41,6 @@ public struct URLSessionDecisionsClient: DecisionsTransport {
         }
         let requestTime = ContinuousClock.now - start
 
-        guard data.count <= Self.maxResponseBytes else { throw DecisionsError.tooLarge }
         guard let http = response as? HTTPURLResponse else {
             throw DecisionsError.invalidResponse("The reply is not HTTP.")
         }

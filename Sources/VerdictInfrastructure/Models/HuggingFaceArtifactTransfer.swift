@@ -4,7 +4,7 @@ import VerdictDomain
 
 public final class HuggingFaceArtifactTransfer: ArtifactTransfer, Sendable {
     public static let stallTimeout: TimeInterval = 60
-    public static let maxDownloadTime: TimeInterval = 12 * 60 * 60
+    public static let maxDownloadTime: TimeInterval = 7 * 24 * 60 * 60
 
     private let session: URLSession
 

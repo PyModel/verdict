@@ -42,10 +42,11 @@ public struct KeychainTokenStore: TokenStore {
         var item: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &item)
         guard status != errSecItemNotFound else { return nil }
-        guard status == errSecSuccess, let data = item as? Data, let raw = String(data: data, encoding: .utf8) else {
-            throw KeychainError(status: status)
-        }
-        guard let token = HuggingFaceToken(raw) else { throw HuggingFaceTokenError.storedTokenInvalid }
+        guard status == errSecSuccess else { throw KeychainError(status: status) }
+        guard let data = item as? Data,
+              let raw = String(data: data, encoding: .utf8),
+              let token = HuggingFaceToken(raw)
+        else { throw HuggingFaceTokenError.storedTokenInvalid }
         return token
     }
 

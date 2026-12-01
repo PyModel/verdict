@@ -8,6 +8,7 @@ struct LocalServerRow: View {
     var body: some View {
         LabeledContent {
             Button("Restart", action: restart)
+                .fixedSize()
                 .help("Stop and start the server again")
         } label: {
             HStack(spacing: DashboardMetrics.medium) {

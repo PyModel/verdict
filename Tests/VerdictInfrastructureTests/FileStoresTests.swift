@@ -175,4 +175,17 @@ struct FileStoresTests {
         let reader = FileLogReader(fileURL: folder.appending(path: "server.log"))
         #expect(throws: LogReadError.notWrittenYet) { try reader.readLinesIfChanged(since: nil) }
     }
+
+    @Test(arguments: [true, false])
+    func aWindowStartingOnALineBoundaryKeepsThatLine(cutOnBoundary: Bool) throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "server.log")
+        let text = "first line\nsecond\nthird\n"
+        try Data(text.utf8).write(to: file)
+        let limit = cutOnBoundary ? "second\nthird\n".utf8.count : "econd\nthird\n".utf8.count
+        let lines = try FileLogReader.lines(of: file, limit: limit)
+        #expect(lines.map(\.message) == (cutOnBoundary ? ["second", "third"] : ["third"]))
+        #expect(lines.last?.id == "first line\nsecond\n".utf8.count)
+    }
 }

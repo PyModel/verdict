@@ -299,4 +299,28 @@ struct LlamaServerRuntimeTests {
         let url = try #require(URL(string: "http://127.0.0.1:\(port.rawValue)/health"))
         #expect(await runtime.health(at: url) == .unreachable)
     }
+
+    @Test func aListenerOnlyOnIPv6LoopbackCountsAsBusy() throws {
+        let fd = socket(AF_INET6, SOCK_STREAM, 0)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        var address = sockaddr_in6()
+        address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+        address.sin6_family = sa_family_t(AF_INET6)
+        address.sin6_addr = in6addr_loopback
+        var on: Int32 = 1
+        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, socklen_t(MemoryLayout<Int32>.size))
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
+        }
+        try #require(bound == 0 && Darwin.listen(fd, 1) == 0)
+        var assigned = sockaddr_in6()
+        var length = socklen_t(MemoryLayout<sockaddr_in6>.size)
+        _ = withUnsafeMutablePointer(to: &assigned) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+        }
+        let port = try #require(ServerPort(rawValue: Int(UInt16(bigEndian: assigned.sin6_port))))
+
+        #expect(POSIXPortProbe.hasListener(onLoopbackPort: port))
+    }
 }

@@ -20,10 +20,10 @@ enum LogFileRotator {
     }
 
     static func rotate(at url: URL, beyond limit: Int64) -> String? {
-        let path = url.path(percentEncoded: false)
+        let path = url.resolvingSymlinksInPath().path(percentEncoded: false)
         let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber
         guard let size, size.int64Value > limit else { return nil }
-        let previous = url.appendingPathExtension("1").path(percentEncoded: false)
+        let previous = path + ".1"
         guard rename(path, previous) == 0 else {
             return "could not rotate the log (errno \(errno)), it keeps growing"
         }

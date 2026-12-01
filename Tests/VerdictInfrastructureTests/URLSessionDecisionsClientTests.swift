@@ -75,4 +75,12 @@ struct URLSessionDecisionsClientTests {
             try await URLSessionDecisionsClient(session: failing).send(Self.verifyRequest, to: DecisionEndpoint(url: failingURL))
         }
     }
+
+    @Test func aReplyLargerThanTheCapIsRefused() async throws {
+        let body = String(repeating: "x", count: URLSessionDecisionsClient.maxResponseBytes + 1)
+        let (session, url) = StubProtocol.session(replying: 200, body: body)
+        await #expect(throws: DecisionsError.tooLarge) {
+            try await URLSessionDecisionsClient(session: session).send(Self.verifyRequest, to: DecisionEndpoint(url: url))
+        }
+    }
 }

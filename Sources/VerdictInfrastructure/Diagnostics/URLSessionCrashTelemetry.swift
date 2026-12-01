@@ -21,7 +21,12 @@ public struct URLSessionCrashTelemetry: CrashTelemetryGateway {
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw CrashTelemetryError.rejected((response as? HTTPURLResponse)?.statusCode ?? 0)
         }
-        return (try? JSONDecoder().decode(Receipt.self, from: data))?.issue.flatMap(URL.init(string:))
+        guard let issue = (try? JSONDecoder().decode(Receipt.self, from: data))?.issue,
+              let url = URL(string: issue),
+              url.scheme == "https",
+              url.host() == "github.com"
+        else { return nil }
+        return url
     }
 
     private struct Receipt: Decodable {
