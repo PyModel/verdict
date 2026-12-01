@@ -256,9 +256,24 @@ struct LlamaServerRuntimeTests {
     }
 
     private static func freePort() throws -> ServerPort {
-        let (fd, port) = try listen()
-        close(fd)
-        return port
+        let free = (20_000..<40_000).shuffled().prefix(200).lazy
+            .compactMap(ServerPort.init(rawValue:))
+            .first { !POSIXPortProbe.hasListener(onLoopbackPort: $0) && canBindIPv4(to: $0) }
+        return try #require(free, "no port below the ephemeral range is free on 127.0.0.1 and ::1")
+    }
+
+    private static func canBindIPv4(to port: ServerPort) -> Bool {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = in_port_t(UInt16(port.rawValue).bigEndian)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        } == 0
     }
 
     private func launchOrphan(_ executable: URL, arguments: [String]) async throws -> pid_t {
