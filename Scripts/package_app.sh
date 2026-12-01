@@ -27,7 +27,7 @@ LINK_FLAGS=(-Xlinker -platform_version -Xlinker macos -Xlinker "$MACOS_MIN_VERSI
 swift build -c "$CONF" "${LINK_FLAGS[@]}"
 BIN_DIR=$(swift build -c "$CONF" "${LINK_FLAGS[@]}" --show-bin-path)
 
-FEED_URL="https://github.com/PyModel/verdict/releases/latest/download/appcast.xml"
+FEED_URL="https://verdict.pymodel.com/appcast.xml"
 SPARKLE_PUBLIC_KEY=${SPARKLE_PUBLIC_KEY:-$(tr -d '[:space:]' < "$ROOT/Resources/sparkle-public-ed-key" 2>/dev/null || true)}
 if [[ -n "$SPARKLE_PUBLIC_KEY" ]]; then
   UPDATE_KEYS="    <key>SUFeedURL</key><string>${FEED_URL}</string>
