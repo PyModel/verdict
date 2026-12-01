@@ -82,6 +82,13 @@ test("without a token the service says it is not configured", async () => {
   assert.equal((await worker.fetch(post(report), {})).status, 503);
 });
 
+test("the shared limit turns away a flood from many addresses", async () => {
+  const calls = stubGitHub([]);
+  const env = { GITHUB_TOKEN: "t", CRASH_LIMITER: { limit: async () => ({ success: true }) }, CRASH_GLOBAL_LIMITER: { limit: async ({ key }) => ({ success: key !== "all" }) } };
+  assert.equal((await worker.fetch(post(report), env)).status, 429);
+  assert.equal(calls.length, 0);
+});
+
 test("the rate limiter turns away a flood", async () => {
   const calls = stubGitHub([]);
   const env = { GITHUB_TOKEN: "t", CRASH_LIMITER: { limit: async () => ({ success: false }) } };
