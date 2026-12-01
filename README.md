@@ -93,6 +93,10 @@ and fails if that binary links anything outside macOS. To build from a llama.cpp
 `package_app.sh` signs the app ad hoc. To sign with a Developer ID, set `APP_IDENTITY="Developer ID Application: …"`,
 which also turns on the hardened runtime. `Scripts/make_dmg.sh build/Verdict.app build/Verdict.dmg` wraps the app in a
 disk image, signed with the same identity, and `Scripts/notarize.sh build/Verdict.dmg` notarizes and staples it.
+The disk image carries the app icon and a drag-to-Applications window, built with
+[dmgbuild](https://github.com/dmgbuild/dmgbuild): install it with
+`python3 -m pip install --require-hashes -r Scripts/dmg/requirements.txt`. The window background is drawn in
+`Scripts/dmg/background.svg`; after editing it, run `Scripts/dmg/render_background.sh`.
 
 ## Usage
 

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8FAFD"/>
+      <stop offset="1" stop-color="#E9EFF8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="160" cy="200" r="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#007BFF" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#007BFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trail" x1="250" y1="0" x2="390" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#007BFF" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#007BFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#sky)"/>
+  <rect width="640" height="400" fill="url(#glow)"/>
+  <text x="320" y="72" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="22" font-weight="600" fill="#203F6C">Drag Verdict to Applications</text>
+  <text x="320" y="98" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="13" fill="#5B6B82">Then open it from Applications or Spotlight</text>
+  <path d="M 252 200 H 382" fill="none" stroke="url(#trail)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 370 186 L 388 200 L 370 214" fill="none" stroke="#007BFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

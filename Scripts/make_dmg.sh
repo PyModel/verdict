@@ -15,6 +15,11 @@ identity=${APP_IDENTITY:-}
 [[ "$output_path" == *.dmg ]] || fail "the output must end in .dmg: $output_path"
 [[ ! -e "$output_path" ]] || fail "the output already exists: $output_path"
 app_name=$(basename "$app_path" .app)
+settings_dir=$(cd "$(dirname "$0")/dmg" && pwd)
+dmgbuild=${DMGBUILD:-dmgbuild}
+command -v "$dmgbuild" > /dev/null || fail "dmgbuild is missing: python3 -m pip install --require-hashes -r Scripts/dmg/requirements.txt"
+[[ -f "$app_path/Contents/Resources/AppIcon.icns" ]] || fail "the app has no AppIcon.icns to use as the volume icon"
+[[ -f "$settings_dir/background.png" && -f "$settings_dir/background@2x.png" ]] || fail "the window background is missing: run Scripts/dmg/render_background.sh"
 
 codesign --verify --deep --strict "$app_path"
 if [[ -n "$identity" ]]; then
@@ -34,11 +39,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "$work/staging" "$mount_path" "$(dirname "$output_path")"
-ditto "$app_path" "$work/staging/$app_name.app"
-ln -s /Applications "$work/staging/Applications"
+mkdir -p "$mount_path" "$(dirname "$output_path")"
 image="$work/$app_name.dmg"
-hdiutil create -quiet -volname "$app_name" -srcfolder "$work/staging" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$image"
+"$dmgbuild" -s "$settings_dir/settings.py" -D "app=$app_path" -D "settings_dir=$settings_dir" "$app_name" "$image" > /dev/null
 
 if [[ -n "$identity" ]]; then
   codesign --force --timestamp --sign "$identity" "$image"
@@ -55,6 +58,10 @@ is_mounted=true
 [[ -d "$mount_path/$app_name.app" ]] || fail "the disk image does not contain $app_name.app"
 [[ -L "$mount_path/Applications" && "$(readlink "$mount_path/Applications")" == /Applications ]] || fail "the disk image has no Applications link"
 codesign --verify --deep --strict "$mount_path/$app_name.app"
+cmp -s "$mount_path/.VolumeIcon.icns" "$app_path/Contents/Resources/AppIcon.icns" || fail "the disk image does not carry the app icon as its volume icon"
+finder_flags=$(xattr -px com.apple.FinderInfo "$mount_path" | tr -d ' \n' | cut -c17-20)
+(( (16#$finder_flags & 16#0400) != 0 )) || fail "the volume icon is not switched on"
+[[ -f "$mount_path/.background.tiff" && -f "$mount_path/.DS_Store" ]] || fail "the disk image has no window layout"
 hdiutil detach "$mount_path" -quiet
 is_mounted=false
 
