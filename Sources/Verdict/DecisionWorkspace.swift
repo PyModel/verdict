@@ -5,29 +5,44 @@ struct DecisionWorkspace: View {
     let supervisor: ServerSupervisor
     @Bindable var model: DashboardModel
 
+    @State private var showsInspector = false
+
     private var mode: VerificationMode { model.mode }
     private var run: RunState { model.run(for: mode) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            WorkspaceHeader(
+        HSplitView {
+            RequestColumn(
                 mode: mode,
-                endpoint: supervisor.config.decisionsURL,
+                draft: $model[draft: mode],
                 serverReady: supervisor.state.isReady,
                 canRun: model.canRun(mode),
                 isRunning: run.isRunning,
                 start: start,
                 cancel: cancel
             )
-            Divider()
-            HSplitView {
-                RequestColumn(mode: mode, draft: $model[draft: mode])
-                    .frame(minWidth: 320, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
-                ResultColumn(mode: mode, run: run, isStale: model.isStale(mode))
-                    .frame(minWidth: 280, idealWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
-            }
+            .frame(minWidth: 340, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+            ResultColumn(mode: mode, run: run, isStale: model.isStale(mode), inspect: showInspector)
+                .frame(minWidth: 300, idealWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle(mode.title)
+        .navigationSubtitle(mode.summary)
+        .inspector(isPresented: $showsInspector) {
+            RequestInspector(
+                mode: mode,
+                draft: model.draft(for: mode),
+                endpoint: supervisor.config.decisionsURL,
+                run: run
+            )
+            .inspectorColumnWidth(min: 260, ideal: 320, max: 480)
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Request Details", systemImage: "sidebar.trailing", action: toggleInspector)
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .help("Show the endpoint, request body and raw response (⌥⌘I)")
+            }
+        }
     }
 
     private func start() {
@@ -36,5 +51,13 @@ struct DecisionWorkspace: View {
 
     private func cancel() {
         model.cancel(mode)
+    }
+
+    private func showInspector() {
+        showsInspector = true
+    }
+
+    private func toggleInspector() {
+        showsInspector.toggle()
     }
 }
