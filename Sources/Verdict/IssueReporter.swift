@@ -29,16 +29,25 @@ final class IssueReporter {
         }
         let found = await Task.detached { CrashReport.find(after: cutoff) }.value
         guard !found.isEmpty else { return false }
-        crashes = found
         guard sendsCrashReports else {
+            crashes = found
             kind = .crash
             return true
         }
+        var unsent: [CrashReport] = []
         for crash in found {
-            _ = try? await telemetry.send(crash)
+            do {
+                _ = try await telemetry.send(crash)
+            } catch {
+                unsent.append(crash)
+            }
         }
+        crashes = found
         markCrashesSeen()
-        return false
+        guard !unsent.isEmpty else { return false }
+        crashes = unsent
+        kind = .crash
+        return true
     }
 
     func send(_ crash: CrashReport) async throws -> URL? {
