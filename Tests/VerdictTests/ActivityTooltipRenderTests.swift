@@ -27,10 +27,27 @@ struct ActivityTooltipRenderTests {
         return UsageSnapshot(requests: requests, range: .week, now: now)
     }
 
-    private func render(_ selection: Date, scheme: ColorScheme, named name: String) throws -> CGImage {
-        let snapshot = Self.snapshot
-        let chart = ActivityChart(snapshot: snapshot, order: snapshot.agents.map(\.agent), metric: .requests, highlighted: nil, selection: selection)
-            .frame(width: 760)
+    static func crowdedSnapshot(range: UsageRange) -> UsageSnapshot {
+        var lines: [Substring] = []
+        for index in 0..<12 {
+            for repeat_ in 0...index {
+                let ms = Int((now.addingTimeInterval(-3600).timeIntervalSince1970 + Double(index * 20 + repeat_)) * 1000)
+                lines.append(Substring(#"{"time_ms":\#(ms),"client":"agent-with-a-rather-long-name-\#(index)","status":\#(index == 3 ? 500 : 200),"duration_ms":40,"input_tokens":\#(1200 * (index + 1)),"questions":1}"#))
+            }
+        }
+        return UsageSnapshot(requests: AgentRequest.parse(lines: lines).sorted { $0.time < $1.time }, range: range, now: now)
+    }
+
+    private func render(
+        _ selection: Date,
+        scheme: ColorScheme,
+        named name: String,
+        snapshot: UsageSnapshot = ActivityTooltipRenderTests.snapshot,
+        metric: UsageMetric = .requests,
+        width: CGFloat = 760
+    ) throws -> CGImage {
+        let chart = ActivityChart(snapshot: snapshot, order: snapshot.agents.map(\.agent), metric: metric, highlighted: nil, selection: selection)
+            .frame(width: width)
             .padding(16)
             .background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, scheme)
@@ -42,6 +59,19 @@ struct ActivityTooltipRenderTests {
             try data.write(to: URL(filePath: folder).appending(path: "\(name).png"))
         }
         return image
+    }
+
+    @Test func crowdedNarrowAndOtherRangesAndMetricsRender() throws {
+        let last = Self.now.addingTimeInterval(-3600)
+        for width: CGFloat in [420, 560, 760] {
+            _ = try render(last, scheme: .light, named: "tooltip-crowded-\(Int(width))", snapshot: Self.crowdedSnapshot(range: .week), width: width)
+        }
+        for range in [UsageRange.month, .all] {
+            _ = try render(last, scheme: .dark, named: "tooltip-range-\(range.rawValue)", snapshot: Self.crowdedSnapshot(range: range))
+        }
+        for metric in [UsageMetric.tokens, .failures] {
+            _ = try render(last, scheme: .light, named: "tooltip-metric-\(metric.rawValue)", snapshot: Self.crowdedSnapshot(range: .week), metric: metric)
+        }
     }
 
     @Test func theTooltipRendersForTheLastAndAMiddleColumnInBothAppearances() throws {

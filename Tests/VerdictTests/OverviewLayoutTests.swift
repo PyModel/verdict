@@ -116,4 +116,25 @@ extension OverviewLayoutTests {
         let origin = TooltipPlacement.origin(column: column, size: CGSize(width: 184, height: 90), plot: tiny)
         #expect(Self.inside(origin, CGSize(width: 184, height: 90), tiny.insetBy(dx: 8, dy: 8)))
     }
+
+    @Test func acrossWidthsAndColumnsTheCardStaysInsideAndOffTheColumnWhenItFits() {
+        for width: CGFloat in [300, 420, 560, 760, 1200] {
+            let plot = CGRect(x: 36, y: 0, width: width, height: 170)
+            let inner = plot.insetBy(dx: TooltipPlacement.inset, dy: TooltipPlacement.inset)
+            for step in stride(from: plot.minX + 4, to: plot.maxX - 30, by: 17) {
+                for top: CGFloat in [0, 40, 120, 165] {
+                    let column = CGRect(x: step, y: top, width: 26, height: plot.maxY - top)
+                    let room = TooltipPlacement.room(column: column, plot: plot)
+                    let size = CGSize(width: min(190, room.width), height: min(150, room.height))
+                    let origin = TooltipPlacement.origin(column: column, size: size, plot: plot)
+                    let card = CGRect(origin: origin, size: size)
+                    #expect(inner.insetBy(dx: -0.5, dy: -0.5).contains(card), "width \(width) column \(column) card \(card)")
+                    if room.width < inner.width {
+                        #expect(!card.intersects(column), "width \(width) column \(column) card \(card)")
+                    }
+                }
+            }
+        }
+    }
 }
+

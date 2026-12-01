@@ -47,7 +47,7 @@ struct ActivityChart: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: Date?
-    @State private var tooltipSize: CGSize = .zero
+    @State private var measuredTooltip: MeasuredTooltip?
 
     init(snapshot: UsageSnapshot, order: [String], metric: UsageMetric, highlighted: String?, selection: Date? = nil) {
         self.snapshot = snapshot
@@ -118,7 +118,8 @@ struct ActivityChart: View {
                    let column = columnRect(start: start, proxy: proxy, plot: geometry[anchor]) {
                     let plot = geometry[anchor]
                     let room = TooltipPlacement.room(column: column, plot: plot)
-                    let origin = TooltipPlacement.origin(column: column, size: tooltipSize, plot: plot)
+                    let size = measuredTooltip?.start == start ? measuredTooltip?.size : nil
+                    let origin = TooltipPlacement.origin(column: column, size: size ?? .zero, plot: plot)
                     ActivityTooltip(
                         start: start,
                         range: snapshot.range,
@@ -126,9 +127,9 @@ struct ActivityChart: View {
                         order: order,
                         metric: metric
                     )
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { tooltipSize = $0 }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { measuredTooltip = MeasuredTooltip(start: start, size: $0) }
                     .frame(maxWidth: room.width, maxHeight: room.height, alignment: .topLeading)
-                    .opacity(tooltipSize == .zero ? 0 : 1)
+                    .opacity(size == nil ? 0 : 1)
                     .offset(x: origin.x, y: origin.y)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .id(start)
@@ -164,6 +165,11 @@ struct ActivityChart: View {
         case .all: max(1, Calendar.current.dateComponents([.day], from: snapshot.domain.lowerBound, to: snapshot.domain.upperBound).day.map { $0 / 7 } ?? 1)
         }
     }
+}
+
+private struct MeasuredTooltip: Equatable {
+    let start: Date
+    let size: CGSize
 }
 
 enum TooltipPlacement {
