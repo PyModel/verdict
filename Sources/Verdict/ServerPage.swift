@@ -49,7 +49,6 @@ struct ServerPage: View {
             .frame(maxWidth: 860, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
         .navigationTitle("Server")
         .task(id: copied) {
             await resetCopied()
@@ -57,13 +56,17 @@ struct ServerPage: View {
     }
 
     private func copyAPIURL() {
-        ServerActions.copy(supervisor.config.decisionsURL.absoluteString)
-        copied = true
+        copy(supervisor.config.decisionsURL.absoluteString, "url")
+    }
+
+    private func copy(_ text: String, _ id: String) {
+        ServerActions.copy(text)
+        copied = id
     }
 
     private func resetCopied() async {
-        guard copied else { return }
+        guard copied != nil else { return }
         try? await Task.sleep(for: .seconds(1.5))
-        copied = false
+        copied = nil
     }
 }
