@@ -97,6 +97,8 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: Scripts/build_server.sh
       - run: Scripts/check_server.sh build/llama-server
+      - name: Resolve packages
+        run: Scripts/resolve_packages.sh
       - run: swift test
       - name: Import the PyModel Developer ID certificate
         env:

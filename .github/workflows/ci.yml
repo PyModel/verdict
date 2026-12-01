@@ -70,6 +70,8 @@ jobs:
           path: .build
           key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
           restore-keys: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Package.resolved') }}-
+      - name: Resolve packages
+        run: Scripts/resolve_packages.sh
       - name: Build
         run: swift build -Xswiftc -warnings-as-errors
       - name: Test
