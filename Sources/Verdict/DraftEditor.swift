@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VerdictCore
 
@@ -6,37 +7,96 @@ struct DraftEditor: View {
     @Binding var draft: VerificationDraft
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
+        VStack(alignment: .leading, spacing: DashboardMetrics.large) {
             ForEach(mode.fields) { field in
-                VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
-                    Text(field.isRequired ? field.title : "\(field.title) (optional)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if field.isMultiline {
-                        TextEditor(text: $draft[field])
-                            .font(.body.monospaced())
-                            .scrollContentBackground(.hidden)
-                            .scrollIndicators(.hidden)
-                            .frame(minHeight: 88, maxHeight: 200)
-                            .overlay(alignment: .topLeading) {
-                                if draft[field].isEmpty {
-                                    Text(field.prompt)
-                                        .foregroundStyle(.tertiary)
-                                        .padding(.leading, 5)
-                                        .allowsHitTesting(false)
-                                }
-                            }
-                            .inputBox()
-                            .accessibilityLabel(field.title)
-                    } else {
-                        TextField(field.title, text: $draft[field], prompt: Text(field.prompt), axis: .vertical)
-                            .textFieldStyle(.plain)
-                            .lineLimit(1...3)
-                            .inputBox()
-                    }
-                }
+                DraftFieldEditor(field: field, text: $draft[field])
             }
         }
+    }
+}
+
+private struct DraftFieldEditor: View {
+    let field: DraftField
+    @Binding var text: String
+
+    private var title: String {
+        field.isRequired ? field.title : "\(field.title) (optional)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
+            HStack {
+                Text(title)
+                    .font(.subheadline.bold())
+                Spacer()
+                if field.isMultiline {
+                    EditorActions(text: $text)
+                }
+            }
+            if field.isMultiline {
+                TextEditor(text: $text)
+                    .font(.callout.monospaced())
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 120, idealHeight: 220, maxHeight: .infinity)
+                    .overlay(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text(field.prompt)
+                                .font(.callout)
+                                .foregroundStyle(.tertiary)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .inputBox()
+                    .accessibilityLabel(field.title)
+                Text(TextStats(text: text).summary)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            } else {
+                TextField(field.title, text: $text, prompt: Text(field.prompt), axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...4)
+                    .inputBox()
+            }
+        }
+    }
+}
+
+private struct EditorActions: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: DashboardMetrics.medium) {
+            Button("Paste", action: paste)
+            Button("Copy", action: copy)
+                .disabled(text.isEmpty)
+            Button("Clear", action: clear)
+                .disabled(text.isEmpty)
+        }
+        .buttonStyle(.link)
+        .font(.caption)
+    }
+
+    private func paste() {
+        guard let pasted = NSPasteboard.general.string(forType: .string) else { return }
+        text = pasted
+    }
+
+    private func copy() {
+        ServerActions.copy(text)
+    }
+
+    private func clear() {
+        text = ""
+    }
+}
+
+private struct TextStats {
+    let text: String
+
+    var summary: String {
+        let lines = text.isEmpty ? 0 : text.split(separator: "\n", omittingEmptySubsequences: false).count
+        return "\(lines) lines · \(text.count.formatted()) characters"
     }
 }
 
