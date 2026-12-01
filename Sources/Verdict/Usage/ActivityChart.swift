@@ -29,10 +29,6 @@ struct ActivitySegment: Identifiable, Equatable {
         }
     }
 
-    static func tooltipOpensLeading(at start: Date, in domain: ClosedRange<Date>) -> Bool {
-        start >= domain.lowerBound.addingTimeInterval(domain.upperBound.timeIntervalSince(domain.lowerBound) / 2)
-    }
-
     static func peak(_ buckets: [UsageBucket], metric: UsageMetric) -> (start: Date, total: Int)? {
         Dictionary(grouping: buckets, by: \.start)
             .map { (start: $0.key, total: $0.value.reduce(0) { $0 + metric.value($1) }) }
@@ -48,6 +44,7 @@ struct ActivityChart: View {
     let highlighted: String?
 
     @State private var selection: Date?
+    @State private var tooltipSize = CGSize(width: 180, height: 120)
 
     private var visibleAgents: [String] {
         order.filter { agent in snapshot.agents.contains { $0.agent == agent } }
@@ -81,29 +78,6 @@ struct ActivityChart: View {
                 .cornerRadius(3)
                 .opacity(highlighted == nil || highlighted == segment.agent ? 1 : 0.22)
             }
-            if let start = selectedStart, let top = segments.last(where: { $0.start == start }) {
-                BarMark(
-                    x: .value("Selected", start, unit: snapshot.range.bucket),
-                    yStart: .value(metric.axisLabel, top.low),
-                    yEnd: .value(metric.axisLabel, top.high),
-                    width: .ratio(0.55)
-                )
-                .foregroundStyle(.clear)
-                .annotation(
-                    position: ActivitySegment.tooltipOpensLeading(at: start, in: snapshot.domain) ? .leading : .trailing,
-                    alignment: .top,
-                    spacing: 8,
-                    overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
-                ) {
-                    ActivityTooltip(
-                        start: start,
-                        range: snapshot.range,
-                        segments: segments.filter { $0.start == start }.reversed(),
-                        order: order,
-                        metric: metric
-                    )
-                }
-            }
         }
         .chartForegroundStyleScale(domain: visibleAgents, range: visibleAgents.map { UsagePalette.color(for: $0, in: order) })
         .chartLegend(.hidden)
@@ -124,9 +98,46 @@ struct ActivityChart: View {
                 }
             }
         }
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                if let start = selectedStart, let anchor = proxy.plotFrame,
+                   let column = columnRect(start: start, proxy: proxy, plot: geometry[anchor]) {
+                    let plot = geometry[anchor]
+                    let bounds = CGRect(x: plot.minX, y: plot.minY, width: plot.width, height: geometry.size.height - plot.minY)
+                    let origin = TooltipPlacement.origin(column: column, size: tooltipSize, bounds: bounds)
+                    ActivityTooltip(
+                        start: start,
+                        range: snapshot.range,
+                        segments: segments.filter { $0.start == start }.reversed(),
+                        order: order,
+                        metric: metric
+                    )
+                    .fixedSize()
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { tooltipSize = $0 }
+                    .offset(x: origin.x, y: origin.y)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .id(start)
+                    .transition(.opacity)
+                }
+            }
+            .allowsHitTesting(false)
+            .animation(.easeOut(duration: 0.12), value: selectedStart)
+        }
         .animation(.smooth(duration: 0.25), value: highlighted)
         .animation(.smooth(duration: 0.25), value: metric)
         .frame(height: 200)
+    }
+
+    private func columnRect(start: Date, proxy: ChartProxy, plot: CGRect) -> CGRect? {
+        guard let end = Calendar.current.date(byAdding: snapshot.range.bucket, value: 1, to: start),
+              let left = proxy.position(forX: start),
+              let right = proxy.position(forX: end),
+              let total = segments.last(where: { $0.start == start })?.high,
+              let top = proxy.position(forY: total) else { return nil }
+        let half = abs(right - left) * 0.55 / 2
+        let center = plot.minX + (left + right) / 2
+        let topY = plot.minY + top
+        return CGRect(x: center - half, y: topY, width: half * 2, height: max(plot.maxY - topY, 0))
     }
 
     private var axisStride: Int {
@@ -136,6 +147,27 @@ struct ActivityChart: View {
         case .month: 5
         case .all: max(1, Calendar.current.dateComponents([.day], from: snapshot.domain.lowerBound, to: snapshot.domain.upperBound).day.map { $0 / 7 } ?? 1)
         }
+    }
+}
+
+enum TooltipPlacement {
+    static let gap: CGFloat = 14
+
+    static func origin(column: CGRect, size: CGSize, bounds: CGRect) -> CGPoint {
+        let rightRoom = bounds.maxX - column.maxX - gap
+        let leftRoom = column.minX - bounds.minX - gap
+        let x: CGFloat = if rightRoom >= size.width {
+            column.maxX + gap
+        } else if leftRoom >= size.width {
+            column.minX - gap - size.width
+        } else if rightRoom >= leftRoom {
+            max(bounds.minX, bounds.maxX - size.width)
+        } else {
+            bounds.minX
+        }
+        let lowest = max(bounds.minY, bounds.maxY - size.height)
+        let y = min(max(column.minY, bounds.minY), lowest)
+        return CGPoint(x: x, y: y)
     }
 }
 
@@ -156,16 +188,16 @@ private struct ActivityTooltip: View {
                 Spacer(minLength: 0)
                 Text("\(total.formatted()) \(metric.axisLabel.lowercased())")
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(.secondary)
             }
-            Divider().overlay(.white.opacity(0.12))
+            Divider()
             ForEach(segments) { segment in
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(UsagePalette.color(for: segment.agent, in: order))
                         .frame(width: 8, height: 8)
                     Text(segment.agent)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.secondary)
                     Spacer(minLength: DashboardMetrics.medium)
                     Text(segment.value, format: .number)
                         .fontWeight(.semibold)
@@ -174,16 +206,15 @@ private struct ActivityTooltip: View {
             }
         }
         .monospacedDigit()
-        .foregroundStyle(.white)
+        .foregroundStyle(.primary)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .frame(minWidth: 180)
-        .background(Color(white: 0.11).opacity(0.95), in: .rect(cornerRadius: 10))
+        .background(.regularMaterial, in: .rect(cornerRadius: 11))
         .overlay {
-            RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.1), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 11).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
         }
-        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
-        .environment(\.colorScheme, .dark)
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
     }
 }
 

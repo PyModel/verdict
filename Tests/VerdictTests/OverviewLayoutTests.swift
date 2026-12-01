@@ -57,9 +57,30 @@ struct OverviewLayoutTests {
 }
 
 extension OverviewLayoutTests {
-    @Test func tooltipOpensTowardTheMiddleOfTheChart() {
-        let domain = Self.day1...Self.day1.addingTimeInterval(7 * 86_400)
-        #expect(!ActivitySegment.tooltipOpensLeading(at: Self.day1, in: domain))
-        #expect(ActivitySegment.tooltipOpensLeading(at: Self.day1.addingTimeInterval(6 * 86_400), in: domain))
+    static let plot = CGRect(x: 40, y: 0, width: 600, height: 180)
+    static let size = CGSize(width: 180, height: 120)
+
+    @Test func tooltipSitsRightOfAColumnWithRoomAndTopAligned() {
+        let column = CGRect(x: 100, y: 60, width: 30, height: 120)
+        #expect(TooltipPlacement.origin(column: column, size: Self.size, bounds: Self.plot) == CGPoint(x: 144, y: 60))
+    }
+
+    @Test func tooltipFlipsLeftNearTheRightEdge() {
+        let column = CGRect(x: 580, y: 20, width: 30, height: 160)
+        let origin = TooltipPlacement.origin(column: column, size: Self.size, bounds: Self.plot)
+        #expect(origin.x == CGFloat(386))
+        #expect(origin.x + Self.size.width < column.minX)
+    }
+
+    @Test func aShortColumnKeepsTheTooltipInsideThePlot() {
+        let column = CGRect(x: 100, y: 170, width: 30, height: 10)
+        #expect(TooltipPlacement.origin(column: column, size: Self.size, bounds: Self.plot).y == 60)
+    }
+
+    @Test func withoutRoomOnEitherSideItTakesTheRoomierSideInsideTheBounds() {
+        let narrow = CGRect(x: 0, y: 0, width: 300, height: 180)
+        let origin = TooltipPlacement.origin(column: CGRect(x: 100, y: 40, width: 30, height: 140), size: Self.size, bounds: narrow)
+        #expect(origin.x >= narrow.minX)
+        #expect(origin.x + Self.size.width <= narrow.maxX)
     }
 }
