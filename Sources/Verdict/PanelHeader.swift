@@ -35,14 +35,3 @@ struct PanelHeader: View {
         .accessibilityElement(children: .combine)
     }
 }
-
-private extension ServerState {
-    var indicatorColor: Color {
-        switch self {
-        case .ready: .green
-        case .loading, .restarting: .yellow
-        case .failed: .red
-        case .stopped: .gray
-        }
-    }
-}
