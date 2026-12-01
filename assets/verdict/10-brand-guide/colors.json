@@ -1,0 +1,11 @@
+{
+  "colors": {
+    "badgeBlue": "#007BFF",
+    "backgroundNavy": "#203F6C",
+    "statusGreen": "#00FF8E",
+    "statusRing": "#62F8BA",
+    "white": "#FFFFFF",
+    "black": "#000000"
+  },
+  "notes": "Colors reconstructed from the provided compressed raster; not an official supplied palette."
+}
