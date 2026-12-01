@@ -9,33 +9,34 @@ struct RunControls: View {
     let start: () -> Void
     let cancel: () -> Void
 
-    private var hint: LocalizedStringKey? {
+    private var hint: LocalizedStringKey {
+        if isRunning { return "Asking the model…" }
         if !serverReady { return "Waiting for the server" }
         if !canRun { return "Fill in every required field" }
-        return nil
+        return "⌘↩ to run"
     }
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: DashboardMetrics.small) {
-            HStack(spacing: DashboardMetrics.small) {
-                if isRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                    Button("Cancel", action: cancel)
-                        .keyboardShortcut(.cancelAction)
-                }
-                Button("Run \(mode.title)", systemImage: "play.fill", action: start)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+        HStack(spacing: DashboardMetrics.small) {
+            if isRunning {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Text(hint)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Spacer()
+            if isRunning {
+                Button("Cancel", action: cancel)
+                    .keyboardShortcut(.cancelAction)
                     .controlSize(.large)
-                    .disabled(!serverReady || !canRun || isRunning)
-                    .help("Send this request to the local server (⌘↩)")
             }
-            if let hint {
-                Text(hint)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            Button("Run \(mode.title)", systemImage: "play.fill", action: start)
+                .keyboardShortcut(.return, modifiers: .command)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!serverReady || !canRun || isRunning)
+                .help("Send this request to the local server (⌘↩)")
         }
     }
 }
