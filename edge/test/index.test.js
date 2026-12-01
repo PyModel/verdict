@@ -217,6 +217,20 @@ test("the README badge reads the same count in the shields format", async () => 
   assert.deepEqual(badge, { schemaVersion: 1, label: "downloads", message: "1.2K", color: "1f6feb", cacheSeconds: 300 });
 });
 
+test("stats add the configured offset and ignore a malformed one", async () => {
+  stubFeed();
+  const { env, ctx, settle } = counterEnv();
+  await worker.fetch(new Request("https://verdict.pymodel.com/download", { headers: { "sec-fetch-mode": "navigate" } }), env, ctx);
+  await settle();
+  const read = async (offset) => {
+    const stats = await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats"), { ...env, DOWNLOAD_COUNT_OFFSET: offset }, ctx);
+    return (await stats.json()).downloads;
+  };
+  assert.equal(await read("7"), 8);
+  assert.equal(await read("-3"), 1);
+  assert.equal(await read("seven"), 1);
+});
+
 test("stats refuse writes and report a missing counter", async () => {
   const post = await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats", { method: "POST" }), {}, {});
   assert.equal(post.status, 405);
