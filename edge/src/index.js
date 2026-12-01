@@ -1,5 +1,6 @@
 const REPOSITORY = "PyModel/verdict";
 const FEED = `https://github.com/${REPOSITORY}/releases/latest/download/appcast.xml`;
+const RELEASE_DOWNLOADS = `https://github.com/${REPOSITORY}/releases/download/`;
 const PROCESSES = new Set(["Verdict", "llama-server"]);
 const MAX_BODY = 16_000;
 const MAX_FIELD = 200;
@@ -20,6 +21,7 @@ export default {
       if (request.method !== "POST") return text("Method not allowed", 405);
       return crashes(request, env);
     }
+    if (pathname === "/download") return download();
     if (pathname === "/") return Response.redirect(`https://github.com/${REPOSITORY}`, 302);
     return text("Not found", 404);
   },
@@ -30,6 +32,13 @@ async function appcast(method) {
   if (!upstream.ok) return text("No release feed yet", upstream.status === 404 ? 404 : 502);
   const headers = { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" };
   return new Response(method === "HEAD" ? null : await upstream.text(), { status: 200, headers });
+}
+
+async function download() {
+  const upstream = await fetch(FEED, { redirect: "follow", cf: { cacheTtl: 300, cacheEverything: true } });
+  const enclosure = upstream.ok ? (await upstream.text()).match(/<enclosure\b[^>]*\burl="([^"]+)"/)?.[1] : undefined;
+  const target = enclosure?.startsWith(RELEASE_DOWNLOADS) ? enclosure : `https://github.com/${REPOSITORY}/releases/latest`;
+  return new Response(null, { status: 302, headers: { location: target, "cache-control": "public, max-age=300" } });
 }
 
 async function crashes(request, env) {

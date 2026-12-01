@@ -181,7 +181,7 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 | `Scripts` | server build, binary check, app packaging, disk image, notarization and the comment check |
 | `patches` | changes applied to the llama.cpp fork |
 | `.github` | CI, release automation and Dependabot |
-| `edge` | the `verdict.pymodel.com` Cloudflare Worker: update feed, crash reports, `npm test` and `npm run deploy` |
+| `edge` | the `verdict-edge` Cloudflare Worker behind `verdict.pymodel.com`: update feed, `/download` (latest disk image), crash reports, `npm test` and `npm run deploy` |
 
 ## Development
 
@@ -197,7 +197,8 @@ with its SHA-256. The version lives in `version.txt`; the build number is the co
 workflow by hand builds, signs and notarizes a dry-run disk image without publishing it. Each release also signs
 `appcast.xml` with the Sparkle key and waits until `https://verdict.pymodel.com/appcast.xml` offers the new version,
 so installed copies update on their next daily check. Changes under `edge/` are tested in `ci` and deployed to
-`verdict.pymodel.com` by the `edge` workflow when they reach `main`.
+`verdict.pymodel.com` by the `edge` workflow when they reach `main`. The website at `verdict.pymodel.com` lives in
+`PyModel/verdict-site`; its Worker owns the domain and passes `/appcast.xml`, `/download` and `/v1/*` to `verdict-edge`.
 
 The code carries no comments: names, types and tests say what it does. `Scripts/check_comments.sh` fails the `ci`
 check on any comment in Swift, shell or workflow files, except SwiftPM's tools-version line, shebangs and the version

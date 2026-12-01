@@ -39,13 +39,13 @@ jobs:
       - name: Check the live service
         run: |
           for attempt in 1 2 3 4 5 6; do
-            root=$(curl -s -o /dev/null -w '%{http_code}' https://verdict.pymodel.com/)
+            download=$(curl -s -o /dev/null -w '%{http_code}' https://verdict.pymodel.com/download)
             crashes=$(curl -s -o /dev/null -w '%{http_code}' https://verdict.pymodel.com/v1/crashes)
-            if [[ "$root" == 302 && "$crashes" == 405 ]]; then
+            if [[ "$download" == 302 && "$crashes" == 405 ]]; then
               echo "verdict.pymodel.com answers"
               exit 0
             fi
-            echo "Attempt $attempt: / gave $root, /v1/crashes gave $crashes"
+            echo "Attempt $attempt: /download gave $download, /v1/crashes gave $crashes"
             sleep 10
           done
           echo "::error::verdict.pymodel.com did not answer as expected after the deploy"

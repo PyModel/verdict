@@ -109,6 +109,22 @@ test("the update feed is served from the latest GitHub release", async () => {
   assert.deepEqual(calls, ["https://github.com/PyModel/verdict/releases/latest/download/appcast.xml"]);
 });
 
+test("download sends people to the disk image named in the latest feed", async () => {
+  const dmg = "https://github.com/PyModel/verdict/releases/download/v0.1.0/Verdict-0.1.0.dmg";
+  globalThis.fetch = async () => new Response(`<rss><item><enclosure url="${dmg}" length="1"/></item></rss>`);
+  const response = await worker.fetch(new Request("https://verdict.pymodel.com/download"), {});
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), dmg);
+});
+
+test("download falls back to the releases page when the feed is missing or points elsewhere", async () => {
+  const releases = "https://github.com/PyModel/verdict/releases/latest";
+  globalThis.fetch = async () => new Response("", { status: 404 });
+  assert.equal((await worker.fetch(new Request("https://verdict.pymodel.com/download"), {})).headers.get("location"), releases);
+  globalThis.fetch = async () => new Response('<enclosure url="https://evil.example/Verdict.dmg"/>');
+  assert.equal((await worker.fetch(new Request("https://verdict.pymodel.com/download"), {})).headers.get("location"), releases);
+});
+
 test("a missing release feed is a 404, other paths too", async () => {
   globalThis.fetch = async () => new Response("", { status: 404 });
   assert.equal((await worker.fetch(new Request("https://verdict.pymodel.com/appcast.xml"), {})).status, 404);
