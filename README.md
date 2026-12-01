@@ -171,7 +171,7 @@ edits, choose **Restart Server** from the menu.
 | `contextSize` | `65536` | total context, shared by the slots (adapted automatically by model and Mac RAM on model switch) |
 | `parallelSlots` | `2` | requests served at once |
 | `batchSize` | `32768` | batch size; must hold the longest prompt, since a question is read in one pass |
-| `kvCacheType` | `null` (`f16`) | optional KV cache quantization (`f16`, `q8_0`, `q4_0`); `f16` is fastest on M5, `q8_0` reduces RAM on 24–36 GB Macs |
+| `kvCacheType` | `f16` | KV cache type (`f16`, `q8_0`, `q4_0`); `f16` is fastest on M5, `q8_0` reduces RAM on 24–36 GB Macs. A config without it loads as `f16` |
 
 The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 
@@ -185,7 +185,7 @@ Measured on an Apple M5 Max (128 GB unified memory) with the bundled `llama-serv
 | 27B v1.3 (`Q4_K_M`) | 3.7 s | 0.80 s | 2.61 s (`q8_0` KV) – 2.99 s | 11.61 s (2.05×) | — |
 | 27B v1.3 (`Q8_0`) | 3.6 s | 0.74 s (1.19×) | 3.16 s (1.23×) | 11.95 s (2.24×) | — |
 
-All quantized runs matched 9/9 (27B vs BF16 reference) and 10/10 (Flash vs baseline) top answers, including with M5 NAX kernels disabled (`GGML_METAL_TENSOR_DISABLE=1`, simulating M1–M4 Macs). M1–M4 Macs automatically use the standard Metal kernels and still benefit from shared per-request image feature caching and fast startup.
+All quantized runs matched 9/9 (27B vs BF16 reference) and 10/10 (Flash vs baseline) top answers, including with M5 NAX kernels disabled (`GGML_METAL_TENSOR_DISABLE=1`), the kernel path M1–M4 Macs take. These numbers come from the M5 Max only: the build has not been run on M1–M4 hardware. On those Macs the M5 kernels stay off at runtime, and shared per-request image feature caching and fast startup still apply.
 
 ## Limitations
 
