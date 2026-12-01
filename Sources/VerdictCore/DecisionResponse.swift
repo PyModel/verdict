@@ -1,0 +1,101 @@
+import Foundation
+
+public struct DecisionResponse: Equatable, Sendable {
+    public struct Row: Equatable, Sendable, Identifiable {
+        public let key: String
+        public let title: String
+        public let probability: Double
+        public var id: String { key }
+    }
+
+    public struct Answer: Equatable, Sendable, Identifiable {
+        public let question: DecisionQuestion
+        public let rows: [Row]
+        public let choice: DecisionQuestion.Option?
+        public var id: String { question.key }
+    }
+
+    public let answers: [Answer]
+    public let model: String?
+    public let inputTokens: Int?
+    public let requestTime: Duration
+
+    public func answer(_ key: String) -> Answer? {
+        answers.first { $0.question.key == key }
+    }
+
+    static let sumTolerance = 0.01
+
+    static func validated(_ data: Data, for questions: [DecisionQuestion], requestTime: Duration) throws -> DecisionResponse {
+        let raw: Wire
+        do {
+            raw = try JSONDecoder().decode(Wire.self, from: data)
+        } catch {
+            throw DecisionsError.invalidResponse("The reply is not a Decisions API response.")
+        }
+        let answers = try questions.map { question in
+            guard let answer = raw.answers[question.key] else {
+                throw DecisionsError.invalidResponse("The reply has no answer for \(question.title.lowercased()).")
+            }
+            return try answer.validated(for: question)
+        }
+        return DecisionResponse(
+            answers: answers,
+            model: raw.model,
+            inputTokens: raw.usage?.inputTokens,
+            requestTime: requestTime
+        )
+    }
+
+    private struct Wire: Decodable {
+        let model: String?
+        let answers: [String: WireAnswer]
+        let usage: Usage?
+    }
+
+    private struct Usage: Decodable {
+        let inputTokens: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case inputTokens = "input_tokens"
+        }
+    }
+
+    private struct WireAnswer: Decodable {
+        let type: String
+        let choice: String?
+        let probabilities: [String: Double]?
+        let noul: Double?
+
+        func validated(for question: DecisionQuestion) throws -> Answer {
+            let name = question.title.lowercased()
+            guard type == question.kind.rawValue else {
+                throw DecisionsError.invalidResponse("The \(name) answer has type \(type), expected \(question.kind.rawValue).")
+            }
+            switch question.kind {
+            case .noul:
+                guard let noul, Self.isProbability(noul) else {
+                    throw DecisionsError.invalidResponse("The \(name) probability is missing or outside 0 to 1.")
+                }
+                return Answer(question: question, rows: [Row(key: question.key, title: question.title, probability: noul)], choice: nil)
+            case .choice:
+                let keys = Set(question.options.map(\.key))
+                guard let probabilities, Set(probabilities.keys) == keys,
+                      probabilities.values.allSatisfy(Self.isProbability),
+                      abs(probabilities.values.reduce(0, +) - 1) <= DecisionResponse.sumTolerance
+                else {
+                    throw DecisionsError.invalidResponse("The \(name) probabilities are missing, out of range or do not sum to 1.")
+                }
+                guard let choice, let option = question.options.first(where: { $0.key == choice }) else {
+                    throw DecisionsError.invalidResponse("The \(name) choice is not one of the options asked.")
+                }
+                let rows = question.options.map { Row(key: $0.key, title: $0.title, probability: probabilities[$0.key] ?? 0) }
+                return Answer(question: question, rows: rows, choice: option)
+            }
+        }
+
+        static func isProbability(_ value: Double) -> Bool {
+            value.isFinite && (0...1).contains(value)
+        }
+    }
+}
