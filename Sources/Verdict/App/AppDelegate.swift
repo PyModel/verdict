@@ -16,8 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showOnboarding(from: .welcome)
         } else {
             container.supervisor.start()
-            scheduleSupportPrompt()
         }
+        scheduleSupportPrompt()
     }
 
     private func scheduleSupportPrompt() {

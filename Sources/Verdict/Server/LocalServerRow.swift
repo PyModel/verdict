@@ -21,7 +21,7 @@ struct LocalServerRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Local Server")
                         .font(.headline)
-                    StatusDot(title: state.summary, color: state.indicatorColor)
+                    StatusDot(title: Self.statusLine(for: state), color: state.indicatorColor)
                         .lineLimit(2)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -29,5 +29,9 @@ struct LocalServerRow: View {
                 }
             }
         }
+    }
+
+    static func statusLine(for state: ServerState) -> String {
+        if case .failed(let reason) = state { "Failed: " + reason } else { state.summary }
     }
 }

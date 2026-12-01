@@ -19,6 +19,9 @@ struct GeneralSettingsPane: View {
         .scrollDisabled(true)
         .frame(width: SettingsView.width)
         .onAppear(perform: loginItem.refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem.refresh()
+        }
     }
 
     private var serverColumn: some View {
