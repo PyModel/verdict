@@ -6,6 +6,8 @@ const MAX_FIELD = 200;
 const MAX_FRAME = 300;
 const MAX_FRAMES = 12;
 const FENCE = "`".repeat(3);
+const DAILY_LIMIT = 100;
+const LABELS = ["crash", "needs-triage"];
 
 export default {
   async fetch(request, env) {
@@ -46,25 +48,53 @@ async function crashes(request, env) {
   if (!env.GITHUB_TOKEN) return json({ error: "Crash reporting is not configured" }, 503);
 
   const signature = await signatureOf(report);
+  if (!(await withinDailyCap(env.CRASHES))) return json({ error: "Daily report limit reached" }, 429);
   const github = gitHub(env.GITHUB_TOKEN);
-  const query = encodeURIComponent(`repo:${REPOSITORY} is:issue "crash-signature ${signature}" in:body`);
-  const search = await github(`/search/issues?q=${query}&per_page=1`);
-  if (!search.ok) return json({ error: "GitHub search failed" }, 502);
-  const existing = (await search.json()).items?.[0];
+  const existing = (await knownIssue(env.CRASHES, signature)) ?? (await searchIssue(github, signature));
+  if (existing === undefined) return json({ error: "GitHub search failed" }, 502);
   if (existing) {
     const comment = await github(`/repos/${REPOSITORY}/issues/${existing.number}/comments`, {
       method: "POST",
       body: JSON.stringify({ body: `Seen again in ${report.process} ${report.version} on ${report.osVersion}.` }),
     });
     if (!comment.ok) return json({ error: "GitHub comment failed" }, 502);
+    await remember(env.CRASHES, signature, existing);
     return json({ issue: existing.html_url, duplicate: true }, 200);
   }
   const created = await github(`/repos/${REPOSITORY}/issues`, {
     method: "POST",
-    body: JSON.stringify({ title: titleOf(report), body: bodyOf(report, signature), labels: ["crash"] }),
+    body: JSON.stringify({ title: titleOf(report), body: bodyOf(report, signature), labels: LABELS }),
   });
   if (!created.ok) return json({ error: "GitHub issue failed" }, 502);
-  return json({ issue: (await created.json()).html_url }, 201);
+  const issue = await created.json();
+  await remember(env.CRASHES, signature, issue);
+  return json({ issue: issue.html_url }, 201);
+}
+
+async function knownIssue(store, signature) {
+  if (!store) return null;
+  return (await store.get(`signature:${signature}`, "json")) ?? null;
+}
+
+async function searchIssue(github, signature) {
+  const query = encodeURIComponent(`repo:${REPOSITORY} is:issue "crash-signature ${signature}" in:body`);
+  const search = await github(`/search/issues?q=${query}&per_page=1`);
+  if (!search.ok) return undefined;
+  return (await search.json()).items?.[0] ?? null;
+}
+
+async function remember(store, signature, issue) {
+  if (!store) return;
+  await store.put(`signature:${signature}`, JSON.stringify({ number: issue.number, html_url: issue.html_url }));
+}
+
+async function withinDailyCap(store) {
+  if (!store) return true;
+  const key = `day:${new Date().toISOString().slice(0, 10)}`;
+  const count = Number((await store.get(key)) ?? 0);
+  if (count >= DAILY_LIMIT) return false;
+  await store.put(key, String(count + 1), { expirationTtl: 172_800 });
+  return true;
 }
 
 export function validate(input) {
