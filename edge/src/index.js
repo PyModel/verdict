@@ -10,9 +10,25 @@ const MAX_FRAMES = 12;
 const FENCE = "`".repeat(3);
 const DAILY_LIMIT = 100;
 const LABELS = ["crash", "needs-triage"];
+const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+export class DownloadCounter {
+  constructor(state) {
+    this.storage = state.storage;
+  }
+
+  async fetch(request) {
+    let downloads = (await this.storage.get("downloads")) ?? 0;
+    if (request.method === "POST") {
+      downloads += 1;
+      await this.storage.put("downloads", downloads);
+    }
+    return Response.json({ downloads });
+  }
+}
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     if (pathname === "/appcast.xml") {
       if (request.method !== "GET" && request.method !== "HEAD") return text("Method not allowed", 405);
@@ -22,7 +38,14 @@ export default {
       if (request.method !== "POST") return text("Method not allowed", 405);
       return crashes(request, env);
     }
-    if (pathname === "/download") return download();
+    if (pathname === "/download") {
+      if (isPersonClickingDownload(request) && env.COUNTER) ctx.waitUntil(countDownload(env));
+      return download();
+    }
+    if (pathname === "/v1/stats" || pathname === "/v1/badges/downloads.json") {
+      if (request.method !== "GET" && request.method !== "HEAD") return text("Method not allowed", 405);
+      return stats(env, pathname);
+    }
     if (pathname === "/") return Response.redirect(`https://github.com/${REPOSITORY}`, 302);
     return text("Not found", 404);
   },
@@ -44,6 +67,33 @@ async function download() {
   const enclosure = upstream.ok ? (await upstream.text()).match(/<enclosure\b[^>]*\burl="([^"]+)"/)?.[1] : undefined;
   const target = enclosure?.startsWith(RELEASE_DOWNLOADS) ? enclosure : `https://github.com/${REPOSITORY}/releases/latest`;
   return new Response(null, { status: 302, headers: { location: target, "cache-control": "public, max-age=300" } });
+}
+
+function isPersonClickingDownload(request) {
+  return request.method === "GET" && request.headers.get("sec-fetch-mode") === "navigate";
+}
+
+function counter(env) {
+  return env.COUNTER.get(env.COUNTER.idFromName("downloads"));
+}
+
+async function countDownload(env) {
+  const response = await counter(env).fetch("https://counter/downloads", { method: "POST" });
+  if (!response.ok) console.error(`download counter answered ${response.status}`);
+}
+
+async function stats(env, pathname) {
+  if (!env.COUNTER) return json({ error: "Download counting is not configured" }, 503);
+  const response = await counter(env).fetch("https://counter/downloads");
+  if (!response.ok) return json({ error: "Download count unavailable" }, 503);
+  const { downloads } = await response.json();
+  const body = pathname === "/v1/stats"
+    ? { downloads }
+    : { schemaVersion: 1, label: "downloads", message: COMPACT.format(downloads), color: "1f6feb", cacheSeconds: 300 };
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json", "cache-control": "public, max-age=60" },
+  });
 }
 
 async function crashes(request, env) {

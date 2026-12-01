@@ -41,11 +41,12 @@ jobs:
           for attempt in 1 2 3 4 5 6; do
             download=$(curl -s -o /dev/null -w '%{http_code}' https://verdict.pymodel.com/download)
             crashes=$(curl -s -o /dev/null -w '%{http_code}' https://verdict.pymodel.com/v1/crashes)
-            if [[ "$download" == 302 && "$crashes" == 405 ]]; then
+            stats=$(curl -s -o /dev/null -w '%{http_code}' https://verdict.pymodel.com/v1/stats)
+            if [[ "$download" == 302 && "$crashes" == 405 && "$stats" == 200 ]]; then
               echo "verdict.pymodel.com answers"
               exit 0
             fi
-            echo "Attempt $attempt: /download gave $download, /v1/crashes gave $crashes"
+            echo "Attempt $attempt: /download gave $download, /v1/crashes gave $crashes, /v1/stats gave $stats"
             sleep 10
           done
           echo "::error::verdict.pymodel.com did not answer as expected after the deploy"

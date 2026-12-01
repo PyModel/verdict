@@ -5,6 +5,8 @@
   "account_id": "1020f6f28ab73dc9dedb54c461ff1aa0",
   "workers_dev": false,
   "kv_namespaces": [{ "binding": "CRASHES", "id": "ee613cc4220f47cd8b22d4ab6ef9839f" }],
+  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "DownloadCounter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DownloadCounter"] }],
   "ratelimits": [
     { "name": "CRASH_LIMITER", "namespace_id": "4207", "simple": { "limit": 5, "period": 60 } },
     { "name": "CRASH_GLOBAL_LIMITER", "namespace_id": "4208", "simple": { "limit": 20, "period": 60 } }
