@@ -2,18 +2,18 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-DECIDER_FORK_REPO=https://github.com/vblanco20-1/llama.cpp
-DECIDER_FORK_COMMIT=a87069d5ec4a1ad46c2f0d43e0f5b2c3f97e8629
+LLAMA_REPO=https://github.com/ggml-org/llama.cpp
+LLAMA_COMMIT=9d6f04fa99936708b9df140b7b2df62a8925afd5
 LLAMA_DIR=${LLAMA_DIR:-$ROOT/build/llama.cpp}
 BUILD_DIR="$LLAMA_DIR/build-verdict"
 MACOS_MIN_VERSION=${MACOS_MIN_VERSION:-14.0}
 OUT="$ROOT/build/llama-server"
 
 if [[ ! -d "$LLAMA_DIR/.git" ]]; then
-  echo "Fetching llama.cpp $DECIDER_FORK_COMMIT into $LLAMA_DIR"
+  echo "Fetching llama.cpp $LLAMA_COMMIT into $LLAMA_DIR"
   git init -q "$LLAMA_DIR"
-  git -C "$LLAMA_DIR" remote add origin "$DECIDER_FORK_REPO"
-  git -C "$LLAMA_DIR" fetch -q --depth 1 origin "$DECIDER_FORK_COMMIT"
+  git -C "$LLAMA_DIR" remote add origin "$LLAMA_REPO"
+  git -C "$LLAMA_DIR" fetch -q --depth 1 origin "$LLAMA_COMMIT"
   git -C "$LLAMA_DIR" checkout -q FETCH_HEAD
   git -C "$LLAMA_DIR" apply "$ROOT"/patches/*.patch
 fi

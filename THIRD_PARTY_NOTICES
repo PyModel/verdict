@@ -3,13 +3,21 @@ THIRD-PARTY NOTICES FOR VERDICT
 Verdict itself is licensed under the MIT License (see LICENSE).
 
 Verdict.app bundles llama-server, built from llama.cpp
-(https://github.com/ggml-org/llama.cpp) with the pplx-decider-v4 changes from
-https://github.com/vblanco20-1/llama.cpp (branch pplx-decider-v4-macaq) and the
-patch in patches/. llama-server includes the components below, each under its
-own license.
+(https://github.com/ggml-org/llama.cpp, commit 9d6f04fa99) with vendored MIT
+patches in patches/:
+- pplx-decider-v4 and MACaQ support from https://github.com/vblanco20-1/llama.cpp
+  (branch pplx-decider-v4-macaq, MIT)
+- /v1/decisions route alias (PyModel LLC, MIT)
+- non-causal ubatch sizing fix from ggml-org/llama.cpp#32713 (MIT)
+- shared image feature caching across SystemOne questions from
+  ggml-org/llama.cpp#31382 (MIT)
+- Metal M5 NAX prefill and fast buffer startup optimizations from
+  https://github.com/LXD-8/llama.cpp (branch metal-m5, commit c64ae212, MIT)
+llama-server includes the components below, each under its own license.
 
-The Decider model weights are not bundled. They are downloaded separately and
-are licensed by Perplexity AI under the Apache License 2.0.
+The Decider Flash v1.3 and Decider v1.3 (27B) model weights are not bundled.
+They are downloaded separately and are licensed by Perplexity AI under the
+Apache License 2.0.
 
 ------------------------------------------------------------------------------
 llama.cpp and ggml
