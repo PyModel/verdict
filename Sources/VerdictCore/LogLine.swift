@@ -14,12 +14,16 @@ public struct LogLine: Identifiable, Equatable, Sendable {
     public let source: String?
     public let message: String
 
-    public static func parse(_ text: String) -> [LogLine] {
+    public static func parse(_ data: Data, startingAt offset: Int = 0) -> [LogLine] {
         var lines: [LogLine] = []
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            let line = String(raw)
-            guard !line.trimmed.isEmpty else { continue }
-            lines.append(parseLine(line, id: lines.count))
+        var lineStart = data.startIndex
+        while lineStart < data.endIndex {
+            let lineEnd = data[lineStart...].firstIndex(of: 0x0A) ?? data.endIndex
+            let line = String(decoding: data[lineStart..<lineEnd], as: UTF8.self)
+            if !line.trimmed.isEmpty {
+                lines.append(parseLine(line, id: offset + (lineStart - data.startIndex)))
+            }
+            lineStart = lineEnd == data.endIndex ? lineEnd : data.index(after: lineEnd)
         }
         return lines
     }
