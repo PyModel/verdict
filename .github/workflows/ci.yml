@@ -11,7 +11,6 @@ permissions:
   contents: read
 
 concurrency:
-  # A new push to a PR replaces its running check; main and merge-queue runs each keep their own group.
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -27,7 +26,6 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        # release-please reads the squash-merge subject, so it must name the change type.
         run: |
           pattern='^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .+'
           if [[ ! "$TITLE" =~ $pattern ]]; then
@@ -36,6 +34,8 @@ jobs:
           fi
       - name: Shell scripts
         run: shellcheck --external-sources Scripts/*.sh
+      - name: No comments
+        run: Scripts/check_comments.sh
 
   test:
     runs-on: macos-26
@@ -57,13 +57,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The server only changes with the pinned commit, the patches or the build flags, all of which are in these files.
+      - name: Xcode version
+        id: xcode
+        run: echo "hash=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Restore llama-server
         id: cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/llama-server
-          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
+          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
       - name: Build llama-server
         if: steps.cache.outputs.cache-hit != 'true'
         run: Scripts/build_server.sh
@@ -71,7 +73,6 @@ jobs:
         run: Scripts/check_server.sh build/llama-server
 
   ci:
-    # The one required check: it fails unless every job above succeeded.
     if: always()
     needs: [lint, test, server]
     runs-on: ubuntu-24.04

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Packages build/Verdict.app with the bundled llama-server. Run Scripts/build_server.sh first.
 set -euo pipefail
 
 CONF=${1:-release}
@@ -11,7 +10,10 @@ BUNDLE_ID=${BUNDLE_ID:-com.pymodel.verdict}
 MACOS_MIN_VERSION=${MACOS_MIN_VERSION:-14.0}
 APP_IDENTITY=${APP_IDENTITY:-}
 MARKETING_VERSION=$(tr -d '[:space:]' < "$ROOT/version.txt")
-# Increases with every commit on main, as CFBundleVersion must.
+if [[ -z "${BUILD_NUMBER:-}" && "$(git -C "$ROOT" rev-parse --is-shallow-repository)" == true ]]; then
+  echo "ERROR: a shallow clone cannot count commits for the build number; fetch the full history or set BUILD_NUMBER" >&2
+  exit 1
+fi
 BUILD_NUMBER=${BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD)}
 
 SERVER="$ROOT/build/llama-server"
@@ -58,7 +60,6 @@ if [[ -z "$APP_IDENTITY" ]]; then
 else
   SIGN=(--force --timestamp --options runtime --sign "$APP_IDENTITY")
 fi
-# The helper is signed before the app, whose signature seals it.
 codesign "${SIGN[@]}" "$APP/Contents/MacOS/llama-server"
 codesign "${SIGN[@]}" "$APP"
 codesign --verify --deep --strict "$APP"

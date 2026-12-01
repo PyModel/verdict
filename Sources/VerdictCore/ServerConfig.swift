@@ -1,20 +1,18 @@
 import Foundation
 
-/// Settings for the bundled llama-server, stored as JSON in Application Support.
 public struct ServerConfig: Codable, Equatable, Sendable {
-    /// The server only ever binds to loopback, so the API stays private to this Mac.
-    public static let host = "127.0.0.1"
+    public static let loopbackHost = "127.0.0.1"
+    public static let allInterfacesHost = "0.0.0.0"
 
     public var port: Int
     public var modelPath: String
-    /// The vision projector. Without it, Verdict serves text only.
     public var mmprojPath: String?
-    /// Name the server reports in the `model` field of each response.
     public var modelAlias: String
     public var contextSize: Int
     public var parallelSlots: Int
-    /// A question is read in one batch, so this caps the longest prompt (state, images and question).
     public var batchSize: Int
+    public var shareOnNetwork: Bool
+    public var networkAuth: NetworkAuth
 
     public init(
         port: Int = 8012,
@@ -23,7 +21,9 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         modelAlias: String = ModelRelease.deciderFlash.alias,
         contextSize: Int = 65_536,
         parallelSlots: Int = 2,
-        batchSize: Int = 32_768
+        batchSize: Int = 32_768,
+        shareOnNetwork: Bool = false,
+        networkAuth: NetworkAuth = .none
     ) {
         self.port = port
         self.modelPath = modelPath
@@ -32,9 +32,23 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         self.contextSize = contextSize
         self.parallelSlots = parallelSlots
         self.batchSize = batchSize
+        self.shareOnNetwork = shareOnNetwork
+        self.networkAuth = networkAuth
     }
 
-    /// Serves Decider Flash v1.3 from the folder the downloader fills.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        port = try container.decode(Int.self, forKey: .port)
+        modelPath = try container.decode(String.self, forKey: .modelPath)
+        mmprojPath = try container.decodeIfPresent(String.self, forKey: .mmprojPath)
+        modelAlias = try container.decode(String.self, forKey: .modelAlias)
+        contextSize = try container.decode(Int.self, forKey: .contextSize)
+        parallelSlots = try container.decode(Int.self, forKey: .parallelSlots)
+        batchSize = try container.decode(Int.self, forKey: .batchSize)
+        shareOnNetwork = try container.decodeIfPresent(Bool.self, forKey: .shareOnNetwork) ?? false
+        networkAuth = try container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth) ?? .none
+    }
+
     public static var defaultValue: ServerConfig {
         var config = ServerConfig(modelPath: "", mmprojPath: nil)
         ModelRelease.deciderFlash.apply(to: &config, root: ModelRelease.modelsRoot)
@@ -43,8 +57,6 @@ public struct ServerConfig: Codable, Equatable, Sendable {
 
     public static let fileURL = URL.applicationSupportDirectory.appending(path: "Verdict/config.json")
 
-    /// Reads the config file, writing the defaults first when there is none.
-    /// An unreadable file throws instead of being overwritten, so a hand edit is never lost.
     public static func loadOrCreate(at url: URL = fileURL) throws -> ServerConfig {
         guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
             let config = defaultValue
@@ -61,11 +73,10 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         try encoder.encode(self).write(to: url, options: .atomic)
     }
 
-    /// Command-line arguments for llama-server.
-    public var serverArguments: [String] {
+    public func serverArguments(secretFile: URL) -> [String] {
         var arguments = [
             "--model", modelPath,
-            "--host", Self.host,
+            "--host", shareOnNetwork ? Self.allInterfacesHost : Self.loopbackHost,
             "--port", String(port),
             "--alias", modelAlias,
             "--n-gpu-layers", "99",
@@ -77,15 +88,26 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         if let mmprojPath {
             arguments += ["--mmproj", mmprojPath]
         }
+        if shareOnNetwork, networkAuth != .none {
+            arguments += ["--api-key-file", secretFile.path(percentEncoded: false)]
+        }
         return arguments
+    }
+
+    public var modelVariant: String? {
+        let name = URL(filePath: modelPath).deletingPathExtension().lastPathComponent
+        guard let variant = name.split(separator: "-").last, variant != Substring(name) else { return nil }
+        return String(variant)
     }
 
     public var decisionsURL: URL { endpoint("/v1/decisions") }
 
     public var healthURL: URL { endpoint("/health") }
 
-    private func endpoint(_ path: String) -> URL {
-        guard let url = URL(string: "http://\(Self.host):\(port)\(path)") else {
+    public func networkDecisionsURL(hostName: String) -> URL { endpoint("/v1/decisions", host: hostName) }
+
+    private func endpoint(_ path: String, host: String = loopbackHost) -> URL {
+        guard let url = URL(string: "http://\(host):\(port)\(path)") else {
             preconditionFailure("Invalid port \(port)")
         }
         return url

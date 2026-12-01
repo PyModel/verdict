@@ -4,7 +4,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # New action releases wait two weeks before Dependabot proposes them.
     cooldown:
       default-days: 14
     groups:

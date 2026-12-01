@@ -3,16 +3,17 @@ name: release
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  # Releases for main run one at a time and are never cancelled half-way.
   group: release
   cancel-in-progress: false
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -22,44 +23,110 @@ jobs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
     steps:
-      # Opens or updates the release PR from Conventional Commit subjects; merging that PR creates the tag and release.
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
 
   publish:
     needs: release-please
-    if: needs.release-please.outputs.created == 'true'
+    if: ${{ !cancelled() && (needs.release-please.outputs.created == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: write
     env:
-      TAG: ${{ needs.release-please.outputs.tag }}
+      TAG: ${{ needs.release-please.outputs.tag || format('dry-run-{0}', github.run_number) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.release-please.outputs.tag }}
-          # The build number is the commit count, so it needs the full history.
+          ref: ${{ needs.release-please.outputs.tag || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Xcode version
+        id: xcode
+        run: echo "hash=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Restore llama-server
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/llama-server
-          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
+          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
       - name: Build llama-server
         if: steps.cache.outputs.cache-hit != 'true'
         run: Scripts/build_server.sh
       - run: Scripts/check_server.sh build/llama-server
       - run: swift test
+      - name: Import the PyModel Developer ID certificate
+        env:
+          CERTIFICATE_P12: ${{ secrets.MAC_CSC_LINK }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$CERTIFICATE_P12" || -z "$CERTIFICATE_PASSWORD" ]]; then
+            echo "::error::MAC_CSC_LINK and MAC_CSC_KEY_PASSWORD must be available to this repository"
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(uuidgen)
+          certificate="$RUNNER_TEMP/certificate.p12"
+          printf '%s' "$CERTIFICATE_P12" | base64 --decode > "$certificate"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$certificate" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "${certificate:?}"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain"
+          identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)
+          if [[ -z "$identity" ]]; then
+            echo "::error::MAC_CSC_LINK holds no Developer ID Application identity"
+            exit 1
+          fi
+          echo "APP_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
       - name: Package
         run: Scripts/package_app.sh
-      - name: Zip and checksum
+      - name: Make the disk image
+        run: Scripts/make_dmg.sh build/Verdict.app "build/Verdict-$TAG.dmg"
+      - name: Notarize
+        env:
+          NOTARY_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
-          ditto -c -k --keepParent build/Verdict.app "build/Verdict-$TAG.zip"
-          (cd build && shasum -a 256 "Verdict-$TAG.zip" > "Verdict-$TAG.zip.sha256")
+          if [[ -z "$NOTARY_KEY_P8" || -z "$NOTARY_KEY_ID" || -z "$NOTARY_ISSUER" ]]; then
+            echo "::error::APPLE_API_KEY_P8, APPLE_API_KEY_ID and APPLE_API_ISSUER must be available to this repository"
+            exit 1
+          fi
+          NOTARY_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          if [[ "$NOTARY_KEY_P8" == -----BEGIN* ]]; then
+            printf '%s\n' "$NOTARY_KEY_P8" > "$NOTARY_KEY_PATH"
+          else
+            printf '%s' "$NOTARY_KEY_P8" | base64 --decode > "$NOTARY_KEY_PATH"
+          fi
+          chmod 600 "$NOTARY_KEY_PATH"
+          export NOTARY_KEY_PATH
+          Scripts/notarize.sh "build/Verdict-$TAG.dmg"
+      - name: Checksum
+        working-directory: build
+        run: shasum -a 256 "Verdict-$TAG.dmg" > "Verdict-$TAG.dmg.sha256"
       - name: Attach to the release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "build/Verdict-$TAG.zip" "build/Verdict-$TAG.zip.sha256" --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" "build/Verdict-$TAG.dmg" "build/Verdict-$TAG.dmg.sha256" --repo "$GITHUB_REPOSITORY"
+      - name: Keep the dry-run disk image
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Verdict-${{ env.TAG }}
+          path: |
+            build/Verdict-${{ env.TAG }}.dmg
+            build/Verdict-${{ env.TAG }}.dmg.sha256
+          retention-days: 7
+          if-no-files-found: error
+      - name: Remove the signing keychain and notary key
+        if: always()
+        run: |
+          if [[ -n "${SIGNING_KEYCHAIN:-}" ]]; then
+            security delete-keychain "$SIGNING_KEYCHAIN"
+          fi
+          rm -f "${RUNNER_TEMP:?}/AuthKey.p8"

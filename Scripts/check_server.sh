@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Checks a llama-server binary before it is bundled: it must run, and link only macOS system libraries,
-# because another Mac has no Homebrew libraries.
 set -euo pipefail
 
 SERVER=${1:?usage: check_server.sh path/to/llama-server}

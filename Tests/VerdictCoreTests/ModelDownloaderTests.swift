@@ -23,15 +23,15 @@ struct ModelDownloaderTests {
     @Test func redirectsToOtherHostsDropTheToken() {
         var toCDN = URLRequest(url: URL(string: "https://cas-bridge.xethub.hf.co/file?sig=1")!)
         toCDN.setValue("Bearer hf_abcdefgh", forHTTPHeaderField: "Authorization")
-        #expect(DownloadDelegate.redirect(toCDN).value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(DownloadDelegate.keepingTokenOnlyOnHuggingFace(toCDN).value(forHTTPHeaderField: "Authorization") == nil)
 
         var sameHost = URLRequest(url: URL(string: "https://huggingface.co/other")!)
         sameHost.setValue("Bearer hf_abcdefgh", forHTTPHeaderField: "Authorization")
-        #expect(DownloadDelegate.redirect(sameHost).value(forHTTPHeaderField: "Authorization") == "Bearer hf_abcdefgh")
+        #expect(DownloadDelegate.keepingTokenOnlyOnHuggingFace(sameHost).value(forHTTPHeaderField: "Authorization") == "Bearer hf_abcdefgh")
 
         var plainText = URLRequest(url: URL(string: "http://huggingface.co/other")!)
         plainText.setValue("Bearer hf_abcdefgh", forHTTPHeaderField: "Authorization")
-        #expect(DownloadDelegate.redirect(plainText).value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(DownloadDelegate.keepingTokenOnlyOnHuggingFace(plainText).value(forHTTPHeaderField: "Authorization") == nil)
     }
 
     @Test(arguments: [(401, "token"), (403, "token"), (404, "not found"), (429, "rate limit"), (500, "HTTP 500")])
@@ -47,7 +47,6 @@ struct ModelDownloaderTests {
         try ModelDownloader.requireFreeSpace(1_000, at: root)
     }
 
-    /// Downloads two small files of the pinned repository through the real Hugging Face endpoint.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_NETWORK_TESTS"] != nil), .timeLimit(.minutes(1)))
     func aRealDownloadIsVerifiedAndPutInPlace() async throws {
         let root = try temporaryFolder()
@@ -75,12 +74,11 @@ struct ModelDownloaderTests {
         }
 
         #expect(downloader.phase == .finished)
-        #expect(release.isDownloaded(in: root))
+        #expect(release.hasExpectedSizes(in: root))
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: release.folder(in: root).path(percentEncoded: false))
         #expect(leftovers.sorted() == ["LICENSE", "NOTICE"])
     }
 
-    /// Downloads the 675 MB vision projector, which Hugging Face serves through a redirect to its CDN.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_NETWORK_TESTS"] == "large"), .timeLimit(.minutes(20)))
     func aLargeRedirectedDownloadReportsProgress() async throws {
         let root = try temporaryFolder()
@@ -117,10 +115,9 @@ struct ModelDownloaderTests {
         }
 
         #expect(downloader.phase == .finished)
-        // Progress beyond the small file proves the task delegate saw the projector's transfer.
-        #expect(progressSeen > 1_000_000)
+        #expect(progressSeen > release.model.size)
         #expect(verifyingSeen)
-        #expect(release.isDownloaded(in: root))
+        #expect(release.hasExpectedSizes(in: root))
     }
 
     @Test func refreshReportsWhatIsOnDisk() throws {
@@ -133,7 +130,7 @@ struct ModelDownloaderTests {
         #expect(!downloader.isDownloaded)
 
         for file in release.files {
-            try makeFile(release.location(of: file, in: root), size: file.size)
+            try makeSparseFile(release.location(of: file, in: root), size: file.size)
         }
         downloader.refresh(release)
         #expect(downloader.isDownloaded)
@@ -145,7 +142,7 @@ struct ModelDownloaderTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let release = ModelRelease.deciderFlash
         for file in release.files {
-            try makeFile(release.location(of: file, in: root), size: file.size)
+            try makeSparseFile(release.location(of: file, in: root), size: file.size)
         }
         let downloader = ModelDownloader(root: root)
 

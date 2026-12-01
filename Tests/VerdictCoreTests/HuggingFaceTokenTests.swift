@@ -21,9 +21,7 @@ struct HuggingFaceTokenTests {
         #expect(HuggingFaceToken.validated(raw) == nil)
     }
 
-    /// Uses the real login keychain under a throwaway service name. Off by default, because a keychain prompt
-    /// would stall an unattended run.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_KEYCHAIN_TESTS"] == "1"))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_INTERACTIVE_KEYCHAIN_TESTS"] == "1"))
     func aTokenRoundTripsThroughTheKeychain() throws {
         let service = "com.pymodel.verdict.tests.\(UUID().uuidString)"
         defer { try? HuggingFaceToken.delete(service: service) }

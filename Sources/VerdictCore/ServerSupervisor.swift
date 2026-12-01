@@ -1,7 +1,7 @@
+import Darwin
 import Foundation
 import Observation
 
-/// Runs the bundled llama-server as a child process and tracks whether it can answer.
 @MainActor
 @Observable
 public final class ServerSupervisor {
@@ -9,33 +9,34 @@ public final class ServerSupervisor {
     public private(set) var config: ServerConfig = .defaultValue
 
     public static let logURL = URL.libraryDirectory.appending(path: "Logs/Verdict/server.log")
+    static let maxCrashRestarts = 3
+    nonisolated static let logRotationSize: Int64 = 10_000_000
 
     private let executableURL: URL?
     private let configURL: URL
     private let stopGracePeriod: Duration
+    private let crashRestartDelay: Duration
     private var configError: String?
     private var process: Process?
+    private var stopping: Process?
     private var healthTask: Task<Void, Never>?
+    private var crashRestartTask: Task<Void, Never>?
+    private var transition: Task<Void, Never>?
+    private var crashRestarts = 0
 
-    public init(executableURL: URL?, configURL: URL = ServerConfig.fileURL, stopGracePeriod: Duration = .seconds(5)) {
+    public init(
+        executableURL: URL?,
+        configURL: URL = ServerConfig.fileURL,
+        stopGracePeriod: Duration = .seconds(5),
+        crashRestartDelay: Duration = .seconds(1)
+    ) {
         self.executableURL = executableURL
         self.configURL = configURL
         self.stopGracePeriod = stopGracePeriod
+        self.crashRestartDelay = crashRestartDelay
         loadConfig()
     }
 
-    private func loadConfig() {
-        do {
-            config = try ServerConfig.loadOrCreate(at: configURL)
-            configError = nil
-        } catch {
-            let reason = "Config file unreadable: \(error.localizedDescription)"
-            configError = reason
-            state = .failed(reason)
-        }
-    }
-
-    /// Writing the port updates the config file and restarts the server on it.
     public var port: Int {
         get { config.port }
         set {
@@ -44,28 +45,55 @@ public final class ServerSupervisor {
         }
     }
 
-    /// True when the configured model file is missing, as on first launch.
+    public var shareOnNetwork: Bool {
+        get { config.shareOnNetwork }
+        set {
+            guard newValue != config.shareOnNetwork else { return }
+            updateConfig { $0.shareOnNetwork = newValue }
+        }
+    }
+
+    public var networkAuth: NetworkAuth {
+        get { config.networkAuth }
+        set {
+            guard newValue != config.networkAuth else { return }
+            updateConfig { $0.networkAuth = newValue }
+        }
+    }
+
+    public var apiKeyURL: URL {
+        configURL.deletingLastPathComponent().appending(path: "api-key")
+    }
+
+    public var passwordURL: URL {
+        configURL.deletingLastPathComponent().appending(path: "network-password")
+    }
+
+    public var hasNetworkPassword: Bool {
+        (try? ServerAPIKey.read(at: passwordURL)) != nil
+    }
+
+    public func setNetworkPassword(_ password: String) throws {
+        try ServerAPIKey.savePassword(password, to: passwordURL)
+        if config.shareOnNetwork, config.networkAuth == .password {
+            restart()
+        }
+    }
+
+    private var secretURL: URL {
+        config.networkAuth == .password ? passwordURL : apiKeyURL
+    }
+
     public var needsModel: Bool {
         !FileManager.default.fileExists(atPath: config.modelPath)
     }
 
-    /// Points the config at a downloaded release and restarts the server on it.
-    public func useModel(_ release: ModelRelease, root: URL = ModelRelease.modelsRoot) {
-        updateConfig { release.apply(to: &$0, root: root) }
+    var pidFileURL: URL {
+        configURL.deletingLastPathComponent().appending(path: "server.pid")
     }
 
-    /// Changes the config file and restarts. The file is reread first, so edits made since launch are kept,
-    /// and an unreadable file is left alone.
-    private func updateConfig(_ change: (inout ServerConfig) -> Void) {
-        do {
-            var latest = try ServerConfig.loadOrCreate(at: configURL)
-            change(&latest)
-            try latest.save(to: configURL)
-        } catch {
-            state = .failed("Could not update config: \(error.localizedDescription)")
-            return
-        }
-        restart()
+    public func useModel(_ release: ModelRelease, root: URL = ModelRelease.modelsRoot) {
+        updateConfig { release.apply(to: &$0, root: root) }
     }
 
     public func start() {
@@ -78,9 +106,29 @@ public final class ServerSupervisor {
             state = .failed("Model not found")
             return
         }
-        guard !PortProbe.isInUse(port: config.port) else {
+        Self.stopLeftoverServer(recordedIn: pidFileURL, executable: executableURL, gracePeriod: stopGracePeriod)
+        guard !PortProbe.hasListener(onLoopbackPort: config.port) else {
             state = .failed("Port \(config.port) is in use")
             return
+        }
+
+        if config.shareOnNetwork {
+            switch config.networkAuth {
+            case .apiKey:
+                do {
+                    try ServerAPIKey.ensure(at: apiKeyURL)
+                } catch {
+                    state = .failed("Could not create the API key: \(error.localizedDescription)")
+                    return
+                }
+            case .password:
+                guard hasNetworkPassword else {
+                    state = .failed("Set a network password, or turn off network access")
+                    return
+                }
+            case .none:
+                break
+            }
         }
 
         var runConfig = config
@@ -90,7 +138,7 @@ public final class ServerSupervisor {
 
         let log: FileHandle
         do {
-            log = try Self.openLog()
+            log = try Self.openLog(at: Self.logURL)
         } catch {
             state = .failed("Could not open log: \(error.localizedDescription)")
             return
@@ -98,8 +146,7 @@ public final class ServerSupervisor {
 
         let child = Process()
         child.executableURL = executableURL
-        child.arguments = runConfig.serverArguments
-        // A file, not a pipe: an unread pipe fills up and stalls the server.
+        child.arguments = runConfig.serverArguments(secretFile: secretURL)
         child.standardOutput = log
         child.standardError = log
         child.terminationHandler = { [weak self] finished in
@@ -115,53 +162,125 @@ public final class ServerSupervisor {
             return
         }
         process = child
+        try? Data("\(child.processIdentifier)\n".utf8).write(to: pidFileURL, options: .atomic)
         state = .loading
         pollHealth(images: runConfig.mmprojPath != nil)
     }
 
-    /// Stops the child and waits for it, so quitting never leaves the port taken. A server that ignores SIGTERM
-    /// for the grace period is killed, so a stop never hangs the app.
     public func stop() {
-        healthTask?.cancel()
-        healthTask = nil
-        guard let process else { return }
-        // Cleared first, so the exit callback sees a stop it asked for, not a crash.
-        self.process = nil
-        process.terminate()
-        let deadline = ContinuousClock.now + stopGracePeriod
-        while process.isRunning, ContinuousClock.now < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
+        transition?.cancel()
+        transition = nil
+        cancelBackgroundWork()
+        for child in [detachProcess(), stopping].compactMap({ $0 }) {
+            Self.terminate(child, within: stopGracePeriod)
         }
-        if process.isRunning {
-            kill(process.processIdentifier, SIGKILL)
-        }
-        process.waitUntilExit()
+        stopping = nil
+        removePidFile()
         state = .stopped
     }
 
-    /// Rereads the config file, so hand edits apply without quitting.
     public func restart() {
-        stop()
+        crashRestarts = 0
         loadConfig()
-        start()
+        let previous = transition
+        transition = Task {
+            await previous?.value
+            await stopWithoutBlocking()
+            guard !Task.isCancelled else { return }
+            if let configError {
+                state = .failed(configError)
+            } else {
+                start()
+            }
+        }
+    }
+
+    func waitForPendingRestart() async {
+        await transition?.value
+    }
+
+    private func loadConfig() {
+        do {
+            config = try ServerConfig.loadOrCreate(at: configURL)
+            configError = nil
+        } catch {
+            let reason = "Config file unreadable: \(error.localizedDescription)"
+            configError = reason
+            state = .failed(reason)
+        }
+    }
+
+    private func updateConfig(_ change: (inout ServerConfig) -> Void) {
+        do {
+            var latest = try ServerConfig.loadOrCreate(at: configURL)
+            change(&latest)
+            try latest.save(to: configURL)
+        } catch {
+            state = .failed("Could not update config: \(error.localizedDescription)")
+            return
+        }
+        restart()
+    }
+
+    private func stopWithoutBlocking() async {
+        cancelBackgroundWork()
+        guard let child = detachProcess() else { return }
+        stopping = child
+        child.terminate()
+        if await !Self.exited(child, within: stopGracePeriod), !Task.isCancelled {
+            kill(child.processIdentifier, SIGKILL)
+            _ = await Self.exited(child, within: .seconds(5))
+        }
+        guard !Task.isCancelled else { return }
+        stopping = nil
+        removePidFile()
+        state = .stopped
+    }
+
+    private func detachProcess() -> Process? {
+        let child = process
+        process = nil
+        return child
+    }
+
+    private func cancelBackgroundWork() {
+        healthTask?.cancel()
+        healthTask = nil
+        crashRestartTask?.cancel()
+        crashRestartTask = nil
+    }
+
+    private func removePidFile() {
+        try? FileManager.default.removeItem(at: pidFileURL)
     }
 
     private func childExited(pid: Int32, status: Int32) {
-        // Ignore a stopped server: its callback can arrive after a new one started.
-        guard let process, process.processIdentifier == pid else { return }
+        guard process?.processIdentifier == pid else { return }
         healthTask?.cancel()
         healthTask = nil
-        self.process = nil
-        state = .failed("Server stopped (exit \(status)), see log")
+        _ = detachProcess()
+        removePidFile()
+        guard crashRestarts < Self.maxCrashRestarts else {
+            state = .failed("Server stopped (exit \(status)) after \(Self.maxCrashRestarts) restarts, see log")
+            return
+        }
+        crashRestarts += 1
+        state = .restarting(attempt: crashRestarts, of: Self.maxCrashRestarts)
+        let backoff = crashRestartDelay * (1 << (crashRestarts - 1))
+        crashRestartTask = Task { [weak self] in
+            try? await Task.sleep(for: backoff)
+            guard !Task.isCancelled else { return }
+            self?.start()
+        }
     }
 
     private func pollHealth(images: Bool) {
         let url = config.healthURL
         healthTask = Task { [weak self] in
-            // A 5 GB model loads in seconds; allow 360 polls (3 to 9 minutes) for a cold disk.
             for _ in 0..<360 {
                 if Task.isCancelled { return }
                 if await Self.isHealthy(url) {
+                    self?.crashRestarts = 0
                     self?.state = .ready(images: images)
                     return
                 }
@@ -185,14 +304,84 @@ public final class ServerSupervisor {
         return health.status == "ok"
     }
 
-    private static func openLog() throws -> FileHandle {
-        try FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let path = logURL.path(percentEncoded: false)
+    private static func terminate(_ child: Process, within gracePeriod: Duration) {
+        child.terminate()
+        let deadline = ContinuousClock.now + gracePeriod
+        while child.isRunning, ContinuousClock.now < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        if child.isRunning {
+            kill(child.processIdentifier, SIGKILL)
+        }
+        child.waitUntilExit()
+    }
+
+    private static func exited(_ child: Process, within limit: Duration) async -> Bool {
+        let deadline = ContinuousClock.now + limit
+        while child.isRunning, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return !child.isRunning
+    }
+
+    nonisolated static func stopLeftoverServer(recordedIn pidFile: URL, executable: URL, gracePeriod: Duration) {
+        guard let text = try? String(contentsOf: pidFile, encoding: .utf8),
+              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0
+        else { return }
+        guard executablePath(of: pid) == executable.resolvingSymlinksInPath().path(percentEncoded: false) else {
+            try? FileManager.default.removeItem(at: pidFile)
+            return
+        }
+        guard parentPID(of: pid) == 1 else { return }
+        try? FileManager.default.removeItem(at: pidFile)
+        kill(pid, SIGTERM)
+        let deadline = ContinuousClock.now + gracePeriod
+        while kill(pid, 0) == 0, ContinuousClock.now < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        if kill(pid, 0) == 0 {
+            kill(pid, SIGKILL)
+        }
+    }
+
+    nonisolated static func parentPID(of pid: pid_t) -> pid_t? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return pid_t(info.pbi_ppid)
+    }
+
+    nonisolated static func executablePath(of pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        guard length > 0 else { return nil }
+        let path = String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        return URL(filePath: path).resolvingSymlinksInPath().path(percentEncoded: false)
+    }
+
+    nonisolated static func openLog(at url: URL) throws -> FileHandle {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let rotationFailure = rotateLog(at: url, beyond: logRotationSize)
+        let path = url.path(percentEncoded: false)
         if !FileManager.default.fileExists(atPath: path) {
             FileManager.default.createFile(atPath: path, contents: nil)
         }
-        let handle = try FileHandle(forWritingTo: logURL)
+        let handle = try FileHandle(forWritingTo: url)
         try handle.seekToEnd()
+        if let rotationFailure {
+            try handle.write(contentsOf: Data("Verdict: \(rotationFailure)\n".utf8))
+        }
         return handle
+    }
+
+    nonisolated static func rotateLog(at url: URL, beyond limit: Int64) -> String? {
+        let path = url.path(percentEncoded: false)
+        let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber
+        guard let size, size.int64Value > limit else { return nil }
+        let previous = url.appendingPathExtension("1").path(percentEncoded: false)
+        guard rename(path, previous) == 0 else {
+            return "could not rotate the log (errno \(errno)), it keeps growing"
+        }
+        return nil
     }
 }

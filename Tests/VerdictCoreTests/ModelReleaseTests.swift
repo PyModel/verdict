@@ -13,16 +13,16 @@ struct ModelReleaseTests {
     @Test func aReleaseCountsAsDownloadedOnlyWhenEveryFileHasItsSize() throws {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }
-        #expect(!release.isDownloaded(in: root))
+        #expect(!release.hasExpectedSizes(in: root))
 
-        try makeFile(release.location(of: release.model, in: root), size: release.model.size)
-        #expect(!release.isDownloaded(in: root))
+        try makeSparseFile(release.location(of: release.model, in: root), size: release.model.size)
+        #expect(!release.hasExpectedSizes(in: root))
 
-        try makeFile(release.location(of: release.projector, in: root), size: release.projector.size - 1)
-        #expect(!release.isDownloaded(in: root))
+        try makeSparseFile(release.location(of: release.projector, in: root), size: release.projector.size - 1)
+        #expect(!release.hasExpectedSizes(in: root))
 
-        try makeFile(release.location(of: release.projector, in: root), size: release.projector.size)
-        #expect(release.isDownloaded(in: root))
+        try makeSparseFile(release.location(of: release.projector, in: root), size: release.projector.size)
+        #expect(release.hasExpectedSizes(in: root))
     }
 
     @Test func aSymlinkedFileCountsByItsTargetSize() throws {
@@ -31,13 +31,13 @@ struct ModelReleaseTests {
         let elsewhere = root.appending(path: "elsewhere")
         for file in release.files {
             let target = elsewhere.appending(path: file.name)
-            try makeFile(target, size: file.size)
+            try makeSparseFile(target, size: file.size)
             let link = release.location(of: file, in: root)
             try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
         }
 
-        #expect(release.isDownloaded(in: root))
+        #expect(release.hasExpectedSizes(in: root))
     }
 
     @Test func applyingAReleaseKeepsTheOtherSettings() {
@@ -58,8 +58,7 @@ func temporaryFolder() throws -> URL {
     return folder
 }
 
-/// A sparse file of the given size, so multi-GB model sizes cost no disk space.
-func makeFile(_ url: URL, size: Int64) throws {
+func makeSparseFile(_ url: URL, size: Int64) throws {
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil)
     let handle = try FileHandle(forWritingTo: url)
