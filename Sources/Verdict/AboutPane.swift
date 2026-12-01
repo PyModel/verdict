@@ -19,7 +19,7 @@ struct AboutPane: View {
             VStack(spacing: 5) {
                 Label("Local Only", systemImage: "lock")
                     .bold()
-                Text("Verdict answers every request with the model on this Mac. Its only requests to a website are update checks and downloads from GitHub.")
+                Text("Verdict answers every request with the model on this Mac. It reaches a website only to download the model from Hugging Face and to check GitHub for updates.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
