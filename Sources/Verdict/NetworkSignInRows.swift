@@ -6,6 +6,8 @@ struct NetworkSignInRows: View {
     let copied: String?
     let copy: (_ text: String, _ id: String) -> Void
 
+    @State private var keyError: String?
+
     var body: some View {
         ControlRow("Sign-in", detail: supervisor.networkAuth == .none ? "Anyone on your network can use the model" : "Clients send it as the API key") {
             Picker("Sign-in", selection: $supervisor.networkAuth) {
@@ -19,7 +21,7 @@ struct NetworkSignInRows: View {
         switch supervisor.networkAuth {
         case .apiKey:
             Divider()
-            ControlRow("API key") {
+            ControlRow("API key", detail: keyError ?? "Clients send it to sign in") {
                 Button(copied == "key" ? "Copied" : "Copy API Key", systemImage: copied == "key" ? "checkmark" : "key", action: copyAPIKey)
             }
         case .password:
@@ -41,8 +43,12 @@ struct NetworkSignInRows: View {
     }
 
     private func copyAPIKey() {
-        guard let key = try? ServerAPIKey.read(at: supervisor.apiKeyURL) else { return }
-        copy(key, "key")
+        do {
+            copy(try supervisor.readAPIKey(), "key")
+            keyError = nil
+        } catch {
+            keyError = error.localizedDescription
+        }
     }
 
     private func copyNetworkURL() {
