@@ -3,20 +3,18 @@ import UniformTypeIdentifiers
 import VerdictCore
 
 struct UsagePage: View {
-    @AppStorage("usageFilePath") private var filePath = ""
+    @AppStorage("usageFileName") private var fileName = ""
+    @AppStorage("usageFilePath") private var legacyFilePath = ""
     @State private var report: UsageReport?
     @State private var error: String?
     @State private var metric = UsageMetric.requests
     @State private var importing = false
     @State private var imports = 0
 
-    private var fileURL: URL? {
-        filePath.isEmpty ? nil : URL(filePath: filePath)
-    }
-
     private var subtitle: String {
-        guard let fileURL, let range = report?.dateRange else { return "" }
-        return "Imported API usage, not Verdict traffic · \(fileURL.lastPathComponent) · \(range.lowerBound.formatted(date: .abbreviated, time: .omitted)) – \(range.upperBound.formatted(date: .abbreviated, time: .omitted))"
+        guard let range = report?.dateRange else { return "" }
+        let source = fileName.isEmpty ? "" : "\(fileName) · "
+        return "Imported API usage, not Verdict traffic · \(source)\(range.lowerBound.formatted(date: .abbreviated, time: .omitted)) – \(range.upperBound.formatted(date: .abbreviated, time: .omitted))"
     }
 
     var body: some View {
@@ -42,7 +40,7 @@ struct UsagePage: View {
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json], onCompletion: imported)
-        .task(id: "\(imports):\(filePath)") {
+        .task(id: imports) {
             await load()
         }
     }
@@ -54,18 +52,36 @@ struct UsagePage: View {
     private func imported(_ result: Result<URL, any Error>) {
         switch result {
         case .success(let url):
-            filePath = url.path(percentEncoded: false)
-            imports += 1
-        case .failure(let failure): error = failure.localizedDescription
+            Task { await importUsage(from: url) }
+        case .failure(let failure):
+            error = failure.localizedDescription
+        }
+    }
+
+    private func importUsage(from url: URL) async {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            report = try await Task.detached { try UsageReport.importFile(url) }.value
+            fileName = url.lastPathComponent
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 
     private func load() async {
-        guard let fileURL else { return }
-        let access = fileURL.startAccessingSecurityScopedResource()
-        defer { if access { fileURL.stopAccessingSecurityScopedResource() } }
+        if !legacyFilePath.isEmpty {
+            let legacy = URL(filePath: legacyFilePath)
+            legacyFilePath = ""
+            if !FileManager.default.fileExists(atPath: UsageReport.storedURL.path(percentEncoded: false)) {
+                await importUsage(from: legacy)
+                return
+            }
+        }
+        guard FileManager.default.fileExists(atPath: UsageReport.storedURL.path(percentEncoded: false)) else { return }
         do {
-            report = try await Task.detached { try UsageReport.load(fileURL) }.value
+            report = try await Task.detached { try UsageReport.load() }.value
             error = nil
         } catch {
             report = nil
