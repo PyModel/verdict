@@ -231,6 +231,33 @@ test("stats add the configured offset and ignore a malformed one", async () => {
   assert.equal(await read("seven"), 1);
 });
 
+test("stats come from the edge cache for a minute, whatever the query", async () => {
+  const stored = new Map();
+  globalThis.caches = {
+    default: {
+      match: async (key) => stored.get(key.url)?.clone(),
+      put: async (key, response) => void stored.set(key.url, response),
+    },
+  };
+  try {
+    stubFeed();
+    const { env, ctx, settle } = counterEnv();
+    let reads = 0;
+    const counted = { ...env, COUNTER: { idFromName: env.COUNTER.idFromName, get: (id) => ({ fetch: (url, init) => { reads += 1; return env.COUNTER.get(id).fetch(url, init); } }) } };
+    const first = await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats"), counted, ctx);
+    await settle();
+    const second = await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats?nocache=1"), counted, ctx);
+    assert.deepEqual(await first.json(), { downloads: 0 });
+    assert.deepEqual(await second.json(), { downloads: 0 });
+    assert.equal(reads, 1);
+    await worker.fetch(new Request("https://verdict.pymodel.com/v1/badges/downloads.json"), counted, ctx);
+    assert.equal(reads, 2);
+    assert.equal((await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats"), {}, ctx)).status, 503);
+  } finally {
+    delete globalThis.caches;
+  }
+});
+
 test("stats refuse writes and report a missing counter", async () => {
   const post = await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats", { method: "POST" }), {}, {});
   assert.equal(post.status, 405);
