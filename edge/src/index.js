@@ -82,11 +82,16 @@ async function countDownload(env) {
   if (!response.ok) console.error(`download counter answered ${response.status}`);
 }
 
+function countOffset(env) {
+  const offset = Number(env.DOWNLOAD_COUNT_OFFSET ?? 0);
+  return Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+}
+
 async function stats(env, pathname) {
   if (!env.COUNTER) return json({ error: "Download counting is not configured" }, 503);
   const response = await counter(env).fetch("https://counter/downloads");
   if (!response.ok) return json({ error: "Download count unavailable" }, 503);
-  const { downloads } = await response.json();
+  const downloads = countOffset(env) + (await response.json()).downloads;
   const body = pathname === "/v1/stats"
     ? { downloads }
     : { schemaVersion: 1, label: "downloads", message: COMPACT.format(downloads), color: "1f6feb", cacheSeconds: 300 };
