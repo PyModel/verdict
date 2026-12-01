@@ -19,11 +19,17 @@ struct CodingAgentTests {
 
     @Test func cliAgentsGetTheirOwnAddCommand() {
         #expect(Self.agent("claude-code").snippet(baseURL: Self.base, needsKey: false)
-            == "claude mcp add verdict \\\n  -e JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone \\\n  -- verdict-mcp")
+            == "claude mcp add verdict \\\n  -e 'JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone' \\\n  -- verdict-mcp")
         #expect(Self.agent("codex").snippet(baseURL: Self.base, needsKey: true)
-            == "codex mcp add verdict \\\n  --env JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone \\\n  --env JEV_API_KEY=<your key> \\\n  -- verdict-mcp")
+            == "codex mcp add verdict \\\n  --env 'JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone' \\\n  --env 'JEV_API_KEY=<your key>' \\\n  -- verdict-mcp")
         #expect(Self.agent("gemini").snippet(baseURL: Self.base, needsKey: false)
-            == "gemini mcp add \\\n  -e JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone \\\n  verdict verdict-mcp")
+            == "gemini mcp add \\\n  -e 'JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone' \\\n  verdict verdict-mcp")
+    }
+
+    @Test func shellValuesAreSingleQuoted() {
+        #expect(CodingAgent.shellQuoted("a b") == "'a b'")
+        #expect(CodingAgent.shellQuoted("it's") == #"'it'\''s'"#)
+        #expect(CodingAgent.shellQuoted("$(rm -rf ~)") == "'$(rm -rf ~)'")
     }
 
     @Test func jsonAgentsGetTheirConfigShape() throws {
