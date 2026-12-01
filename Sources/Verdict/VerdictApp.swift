@@ -10,10 +10,11 @@ struct VerdictApp: App {
                 supervisor: appDelegate.supervisor,
                 downloader: appDelegate.downloader,
                 updater: appDelegate.updater,
+                reporter: appDelegate.reporter,
                 showOnboarding: appDelegate.showOnboarding
             )
         } label: {
-            MenuBarIcon(register: appDelegate.registerDashboardOpener)
+            MenuBarIcon(register: appDelegate.registerWindowOpener)
                 .accessibilityLabel("Verdict")
         }
         .menuBarExtraStyle(.window)
@@ -24,11 +25,17 @@ struct VerdictApp: App {
         .defaultSize(width: 1200, height: 700)
         .windowResizability(.contentMinSize)
         .commands {
-            DashboardCommands(supervisor: appDelegate.supervisor, model: appDelegate.dashboard)
+            DashboardCommands(supervisor: appDelegate.supervisor, model: appDelegate.dashboard, reporter: appDelegate.reporter)
         }
 
+        Window("Report an Issue", id: IssueReporter.windowID) {
+            ReportIssueView(reporter: appDelegate.reporter, supervisor: appDelegate.supervisor)
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
         Settings {
-            SettingsView(supervisor: appDelegate.supervisor, updater: appDelegate.updater, showOnboarding: appDelegate.showOnboarding)
+            SettingsView(supervisor: appDelegate.supervisor, updater: appDelegate.updater, reporter: appDelegate.reporter, showOnboarding: appDelegate.showOnboarding)
         }
     }
 }
