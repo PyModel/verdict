@@ -5,31 +5,26 @@ struct GeneralSettingsPane: View {
     @Bindable var supervisor: ServerSupervisor
     let showOnboarding: () -> Void
 
+    @State private var copiedDiagnostics = false
+
     var body: some View {
         Form {
             Section {
-                PortPicker(supervisor: supervisor)
-                Toggle("Allow Network Access", isOn: $supervisor.shareOnNetwork)
-                if supervisor.shareOnNetwork {
-                    Picker("Sign-in", selection: $supervisor.networkAuth) {
-                        ForEach(NetworkAuth.allCases, id: \.self) { auth in
-                            Text(auth.title).tag(auth)
-                        }
-                    }
-                    switch supervisor.networkAuth {
-                    case .password:
-                        NetworkPasswordField(supervisor: supervisor)
-                    case .none:
-                        Label("Anyone on your network can use the model.", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                    case .apiKey:
-                        LabeledContent("API key file") {
-                            Text(supervisor.apiKeyURL.path(percentEncoded: false))
-                                .font(.caption.monospaced())
-                                .textSelection(.enabled)
-                        }
-                    }
+                LocalServerRow(state: supervisor.state, restart: supervisor.restart)
+            }
+
+            Section {
+                LabeledContent("Port") {
+                    PortField(supervisor: supervisor)
                 }
+                Toggle(isOn: $supervisor.shareOnNetwork) {
+                    Text("Allow network access")
+                    Text(supervisor.shareOnNetwork ? "Other devices on your network can reach the server." : "Only apps on this Mac can reach the server.")
+                }
+                if supervisor.shareOnNetwork {
+                    NetworkSettingsRows(supervisor: supervisor)
+                }
+                AddressRow(title: "Server address", url: supervisor.config.baseURL)
             } header: {
                 Text("Server")
             } footer: {
