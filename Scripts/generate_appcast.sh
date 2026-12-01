@@ -53,6 +53,8 @@ grep -Fq "url=\"${PREFIX}Verdict-$VERSION.dmg\"" "$FEED" || fail "the feed does 
 grep -Fq 'sparkle:edSignature=' "$FEED" || fail "the feed is not EdDSA-signed"
 grep -Fq "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" "$FEED" || fail "the feed does not name version $VERSION"
 grep -Fq "<sparkle:version>$BUILD</sparkle:version>" "$FEED" || fail "the feed does not name build $BUILD"
+SIGNATURE=$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "$FEED" | head -n 1)
+swift Scripts/verify_update_signature.swift "$DMG" "$SIGNATURE" "$IMAGE_KEY" || fail "installed copies would reject this update"
 mkdir -p "$(dirname "$OUTPUT")"
 mv "$FEED" "$OUTPUT"
 echo "Signed appcast for Verdict $VERSION ($BUILD): $OUTPUT"
