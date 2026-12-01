@@ -112,9 +112,8 @@ public struct ServerConfig: Codable, Equatable, Sendable {
 
     public func networkDecisionsURL(hostName: String) -> URL { endpoint("/v1/decisions", host: hostName) }
 
-    public func diagnosticSummary(state: ServerState, appVersion: String, systemVersion: String, home: String) -> String {
+    public func diagnosticSummary(state: ServerState, appVersion: String, systemVersion: String) -> String {
         let network = shareOnNetwork ? "on, sign-in \(networkAuth.title)" : "off"
-        let modelFile = modelPath.hasPrefix(home + "/") ? "~" + modelPath.dropFirst(home.count) : modelPath
         return [
             "Verdict \(appVersion)",
             "macOS \(systemVersion)",
@@ -122,7 +121,6 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             "Address: \(decisionsURL.absoluteString)",
             "Network access: \(network)",
             "Model: \(modelAlias) (\(modelVariant ?? "unknown"))",
-            "Model file: \(modelFile)",
             "Vision projector: \(mmprojPath == nil ? "none" : "configured")",
             "Context \(contextSize), parallel \(parallelSlots), batch \(batchSize)",
         ].joined(separator: "\n")
