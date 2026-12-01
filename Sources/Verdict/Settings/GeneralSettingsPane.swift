@@ -4,6 +4,7 @@ import VerdictDomain
 
 struct GeneralSettingsPane: View {
     @Bindable var supervisor: ServerSupervisor
+    @Bindable var loginItem: LoginItem
     let showOnboarding: () -> Void
 
     @Environment(\.desktopServices) private var desktop
@@ -16,11 +17,16 @@ struct GeneralSettingsPane: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
+        .frame(width: SettingsView.width)
+        .onAppear(perform: loginItem.refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem.refresh()
+        }
     }
 
     private var serverColumn: some View {
         Form {
-            Section {
+            Section("Server") {
                 LocalServerRow(state: supervisor.state, restart: supervisor.restart)
             }
 
@@ -49,6 +55,10 @@ struct GeneralSettingsPane: View {
         Form {
             Section("Model") {
                 CurrentModelRows(supervisor: supervisor, showOnboarding: showOnboarding)
+            }
+
+            Section("Startup") {
+                LoginItemRows(loginItem: loginItem)
             }
 
             Section("Diagnostics") {
