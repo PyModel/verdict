@@ -17,6 +17,9 @@ struct UsageCharts: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                Text("From the imported usage export. Agents are its API key names; Verdict's own requests are not counted here.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                 UsageSection(title: "By Agent") {
                     AgentTotalsChart(totals: report.totals, metric: metric)
                 }
@@ -26,9 +29,6 @@ struct UsageCharts: View {
                 UsageSection(title: "Totals") {
                     UsageTotalsTable(totals: report.totals)
                 }
-                Text("From the imported export. Agents are the export's API key names.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .padding(DashboardMetrics.inset)
             .frame(maxWidth: .infinity, alignment: .leading)
