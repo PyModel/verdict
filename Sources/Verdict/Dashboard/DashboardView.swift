@@ -43,6 +43,7 @@ struct DashboardView: View {
                 ToolbarItem(placement: .primaryAction) {
                     ServerStatusButton(supervisor: supervisor)
                 }
+                .standalone()
             }
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink {
@@ -50,6 +51,7 @@ struct DashboardView: View {
                 }
                 .help("Verdict Settings (⌘,)")
             }
+            .standalone()
         }
         .frame(minWidth: 800, minHeight: 620)
         .background(InitialFocusClearer())
