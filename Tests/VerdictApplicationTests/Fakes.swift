@@ -309,6 +309,9 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
         var freeSpaceError: (any Error)?
         var installError: (any Error)?
         var installedFiles: [String] = []
+        var verified: Set<String> = []
+        var verifyError: (any Error)?
+        var verifiedFiles: [String] = []
     }
 
     init(root: URL = URL(filePath: "/models")) {
@@ -342,6 +345,26 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
 
     var installedFiles: [String] {
         lock.withLock { $0.installedFiles }
+    }
+
+    var verifiedFiles: [String] {
+        lock.withLock { $0.verifiedFiles }
+    }
+
+    func setVerifyError(_ error: (any Error)?) {
+        lock.withLock { $0.verifyError = error }
+    }
+
+    func isVerified(_ file: ModelFile, of release: ModelRelease) -> Bool {
+        lock.withLock { $0.verified.contains(release.location(of: file, in: root).path(percentEncoded: false)) }
+    }
+
+    func verifyInstalledFile(_ file: ModelFile, of release: ModelRelease) async throws {
+        try lock.withLock { state in
+            if let error = state.verifyError { throw error }
+            state.verified.insert(release.location(of: file, in: root).path(percentEncoded: false))
+            state.verifiedFiles.append(file.name)
+        }
     }
 
     func fileExists(atPath path: String) -> Bool {
@@ -399,29 +422,38 @@ final class FakeArtifactTransfer: ArtifactTransfer, @unchecked Sendable {
 
     private struct State {
         var requests: [Request] = []
-        var delay: Duration = .zero
+        var gate: AsyncGate?
         var error: (any Error)?
+        var lateProgress: [@Sendable () -> Void] = []
     }
 
     var requests: [Request] { lock.withLock { $0.requests } }
 
-    func setDelay(_ delay: Duration) {
-        lock.withLock { $0.delay = delay }
+    func setGate(_ gate: AsyncGate?) {
+        lock.withLock { $0.gate = gate }
     }
 
     func setError(_ error: (any Error)?) {
         lock.withLock { $0.error = error }
     }
 
+    func deliverLateProgress() {
+        let pending = lock.withLock { state in
+            defer { state.lateProgress.removeAll() }
+            return state.lateProgress
+        }
+        for report in pending { report() }
+    }
+
     func download(from url: URL, token: HuggingFaceToken?, onProgress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
-        let (delay, error) = lock.withLock { state -> (Duration, (any Error)?) in
+        let (gate, error) = lock.withLock { state -> (AsyncGate?, (any Error)?) in
             state.requests.append(Request(url: url, token: token))
-            return (state.delay, state.error)
+            state.lateProgress.append { onProgress(1) }
+            return (state.gate, state.error)
         }
+        onProgress(50)
         onProgress(100)
-        if delay > .zero {
-            try await Task.sleep(for: delay)
-        }
+        await gate?.wait()
         try Task.checkCancellation()
         if let error { throw error }
         return URL(filePath: "/tmp/fake-\(url.lastPathComponent)")

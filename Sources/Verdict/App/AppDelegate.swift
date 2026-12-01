@@ -1,5 +1,6 @@
 import AppKit
 import VerdictApplication
+import VerdictDomain
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -38,14 +39,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
 
-    func showOnboarding() {
-        showOnboarding(from: .model)
+    func showOnboarding(selecting release: ModelRelease?) {
+        showOnboarding(from: .model, selecting: release)
     }
 
-    private func showOnboarding(from step: OnboardingStep) {
+    private func showOnboarding(from step: OnboardingStep, selecting release: ModelRelease? = nil) {
+        container.onboarding.prepare(selecting: release)
         onboarding.show(
             supervisor: container.supervisor,
-            onboardingModel: container.makeOnboardingModel(),
+            onboardingModel: container.onboarding,
             desktop: container.desktop,
             from: step
         ) { [weak self] in

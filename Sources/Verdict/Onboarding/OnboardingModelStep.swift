@@ -26,8 +26,8 @@ struct OnboardingModelStep: View {
                 }
                 Divider()
                 OnboardingStatusView(
-                    phase: model.downloader.phase,
-                    serverState: model.selectedIsActive ? model.supervisor.state : .stopped,
+                    phase: model.phase,
+                    serverState: model.selectedServerState,
                     isDownloaded: model.selectedIsDownloaded
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,18 +69,15 @@ struct OnboardingModelStep: View {
             Spacer(minLength: DashboardMetrics.medium)
 
             HStack {
-                if !model.downloader.isBusy {
+                if !model.isBusy {
                     Button("Back", action: back)
                 }
                 Spacer()
                 OnboardingFooterActions(model: model, next: next)
             }
         }
-        .task {
-            model.loadState()
-        }
-        .onChange(of: model.isSelectedReady) { _, ready in
-            if ready, model.startedHere { next() }
+        .onChange(of: model.shouldAdvance) { _, advance in
+            if advance { next() }
         }
     }
 }

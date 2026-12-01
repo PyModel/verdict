@@ -16,7 +16,7 @@ struct OnboardingTokenSection: View {
                 }
             } else {
                 SecureField("Access token", text: $model.tokenField, prompt: Text(verbatim: "hf_…"))
-                    .disabled(model.downloader.isBusy)
+                    .disabled(model.isBusy)
             }
             Text("Signed-in downloads get higher rate limits. The token is kept in your keychain and sent only to huggingface.co.")
                 .font(.footnote)

@@ -43,11 +43,11 @@ struct HuggingFaceArtifactTransferTests {
             projector: ModelFile(name: "LICENSE", size: 11_544, sha256: "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"),
             alias: "test"
         )
-        let storage = FileModelStorage(root: root)
+        let storage = FileModelStorage(root: root, verificationDirectory: root.appending(path: ".verified"))
         let transfer = HuggingFaceArtifactTransfer()
         _ = try storage.prepareFolder(for: release)
         for file in release.files {
-            let temp = try await transfer.download(from: source.downloadURL(for: file), token: nil) { _ in }
+            let temp = try await transfer.download(from: try source.downloadURL(for: file), token: nil) { _ in }
             try await storage.installVerifiedFile(from: temp, file: file, of: release)
         }
         #expect(storage.hasExpectedSizes(for: release))

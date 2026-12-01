@@ -17,7 +17,7 @@ struct ModelDownloaderTests {
 
         #expect(succeeded)
         #expect(transfer.requests.isEmpty)
-        #expect(downloader.phase == .finished)
+        #expect(downloader.phase == .finished(releaseID: ModelRelease.deciderFlash.id))
         #expect(downloader.isDownloaded(.deciderFlash))
     }
 
@@ -35,25 +35,75 @@ struct ModelDownloaderTests {
         #expect(transfer.requests.count == 2)
         #expect(transfer.requests.allSatisfy { $0.token == token })
         #expect(storage.installedFiles == [ModelRelease.deciderFlash.model.name, ModelRelease.deciderFlash.projector.name])
-        #expect(downloader.phase == .finished)
+        #expect(downloader.phase == .finished(releaseID: ModelRelease.deciderFlash.id))
         #expect(downloader.activeReleaseID == nil)
         #expect(downloader.isDownloaded(.deciderFlash))
     }
 
-    @Test func downloadingAnUnpublishedMissingReleaseFailsCleanly() async {
+    @Test func progressArrivingAfterTheDownloadEndedCannotMakeItBusyAgain() async {
         let storage = InMemoryModelStorage()
         let transfer = FakeArtifactTransfer()
         let downloader = ModelDownloader(storage: storage, transfer: transfer)
+        downloader.download(.deciderFlash, token: nil) {}
+        await downloader.waitForCurrentDownload()
+
+        transfer.deliverLateProgress()
+        for _ in 0..<50 { await Task.yield() }
+
+        #expect(downloader.phase == .finished(releaseID: ModelRelease.deciderFlash.id))
+        #expect(!downloader.isBusy)
+
+        transfer.setError(ModelDownloadError(message: "HTTP 500"))
+        let other = InMemoryModelStorage()
+        let failing = ModelDownloader(storage: other, transfer: transfer)
+        failing.download(.deciderFlash, token: nil) {}
+        await failing.waitForCurrentDownload()
+        transfer.deliverLateProgress()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(failing.phase == .failed(releaseID: ModelRelease.deciderFlash.id, message: "HTTP 500"))
+        #expect(!failing.isBusy)
+    }
+
+    @Test func aFailureBelongsToItsReleaseOnly() async {
+        let downloader = ModelDownloader(storage: InMemoryModelStorage(), transfer: FakeArtifactTransfer())
 
         downloader.download(.decider27BQ4, token: nil) {}
         await downloader.waitForCurrentDownload()
 
+        let message = downloader.phase.failure(for: ModelRelease.decider27BQ4.id)
+        #expect(message?.contains("not hosted") == true)
+        #expect(downloader.phase.failure(for: ModelRelease.deciderFlash.id) == nil)
+    }
+
+    @Test func localOnlyFilesAreCheckedAgainstTheirDigestOnceBeforeUse() async {
+        let storage = InMemoryModelStorage()
+        storage.markPresent(.decider27BQ4)
+        let transfer = FakeArtifactTransfer()
+        let downloader = ModelDownloader(storage: storage, transfer: transfer)
+
+        var uses = 0
+        downloader.download(.decider27BQ4, token: nil) { uses += 1 }
+        await downloader.waitForCurrentDownload()
+        downloader.download(.decider27BQ4, token: nil) { uses += 1 }
+        await downloader.waitForCurrentDownload()
+
+        #expect(uses == 2)
         #expect(transfer.requests.isEmpty)
-        guard case .failed(let message) = downloader.phase else {
-            Issue.record("expected failed phase, got \(downloader.phase)")
-            return
-        }
-        #expect(message.contains("not hosted"))
+        #expect(storage.verifiedFiles == [ModelRelease.decider27BQ4.model.name, ModelRelease.decider27BQ4.projector.name])
+    }
+
+    @Test func aLocalFileWithTheWrongDigestIsNotUsed() async {
+        let storage = InMemoryModelStorage()
+        storage.markPresent(.decider27BQ8)
+        storage.setVerifyError(ModelDownloadError(message: "pplx-decider-v1.3-Q8_0.gguf failed its checksum. Replace it with the published file."))
+        let downloader = ModelDownloader(storage: storage, transfer: FakeArtifactTransfer())
+
+        var used = false
+        downloader.download(.decider27BQ8, token: nil) { used = true }
+        await downloader.waitForCurrentDownload()
+
+        #expect(!used)
+        #expect(downloader.phase.failure(for: ModelRelease.decider27BQ8.id)?.contains("checksum") == true)
     }
 
     @Test func lowDiskSpaceStopsBeforeAnyDownload() async {
@@ -66,18 +116,19 @@ struct ModelDownloaderTests {
         await downloader.waitForCurrentDownload()
 
         #expect(transfer.requests.isEmpty)
-        #expect(downloader.phase == .failed("Not enough disk space"))
+        #expect(downloader.phase == .failed(releaseID: ModelRelease.deciderFlash.id, message: "Not enough disk space"))
     }
 
-    @Test func cancellingResetsPhaseToIdle() async throws {
-        let storage = InMemoryModelStorage()
+    @Test func cancellingResetsPhaseToIdle() async {
         let transfer = FakeArtifactTransfer()
-        transfer.setDelay(.seconds(5))
-        let downloader = ModelDownloader(storage: storage, transfer: transfer)
+        let gate = AsyncGate()
+        transfer.setGate(gate)
+        let downloader = ModelDownloader(storage: InMemoryModelStorage(), transfer: transfer)
 
         downloader.download(.deciderFlash, token: nil) {}
-        try await Task.sleep(for: .milliseconds(20))
+        #expect(await eventually { !transfer.requests.isEmpty })
         downloader.cancel()
+        await gate.open()
         await downloader.waitForCurrentDownload()
 
         #expect(downloader.phase == .idle)

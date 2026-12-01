@@ -36,6 +36,10 @@ public struct AppPaths: Equatable, Sendable {
         appSupportDirectory.appending(path: "server.pid")
     }
 
+    public var verifiedModelsDirectory: URL {
+        appSupportDirectory.appending(path: "verified-models")
+    }
+
     public var usageURL: URL {
         appSupportDirectory.appending(path: "usage.json")
     }

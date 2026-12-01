@@ -5,15 +5,22 @@ import VerdictDomain
 @MainActor
 @Observable
 public final class ModelOnboardingModel {
-    public var selectedRelease: ModelRelease
+    public enum RowStatus: Equatable, Sendable {
+        case inUse
+        case onDisk
+        case localOnly
+        case notDownloaded
+    }
+
+    public private(set) var selectedRelease: ModelRelease
     public var tokenField = ""
     public private(set) var hasSavedToken = false
     public private(set) var tokenError: String?
     public var showsToken = false
-    public private(set) var startedHere = false
+    private var pendingStartID: String?
 
-    public let supervisor: ServerSupervisor
-    public let downloader: ModelDownloader
+    private let supervisor: ServerSupervisor
+    private let downloader: ModelDownloader
     private let tokenStore: any TokenStore
     private let system: any SystemEnvironment
 
@@ -30,28 +37,33 @@ public final class ModelOnboardingModel {
         self.selectedRelease = downloader.matchingRelease(for: supervisor.config) ?? downloader.releases.first ?? .deciderFlash
     }
 
-    public var releases: [ModelRelease] {
-        downloader.releases
-    }
+    public var releases: [ModelRelease] { downloader.releases }
+    public var physicalMemoryBytes: UInt64 { system.physicalMemoryBytes }
+    public var phase: ModelDownloader.Phase { downloader.phase }
+    public var isBusy: Bool { downloader.isBusy }
+    public var selectedIsDownloaded: Bool { downloader.isDownloaded(selectedRelease) }
+    public var selectedIsActive: Bool { isInUse(selectedRelease) }
+    public var selectedFit: MemoryFit { selectedRelease.memoryFit(forPhysicalMemory: physicalMemoryBytes) }
+    public var selectedFailure: String? { downloader.phase.failure(for: selectedRelease.id) }
 
-    public var physicalMemoryBytes: UInt64 {
-        system.physicalMemoryBytes
-    }
-
-    public var selectedIsDownloaded: Bool {
-        downloader.isDownloaded(selectedRelease)
-    }
-
-    public var selectedIsActive: Bool {
-        downloader.matches(selectedRelease, config: supervisor.config)
+    public var selectedServerState: ServerState {
+        selectedIsActive ? supervisor.state : .stopped
     }
 
     public var isSelectedReady: Bool {
         supervisor.state.isReady && selectedIsDownloaded && selectedIsActive
     }
 
-    public var selectedFit: MemoryFit {
-        selectedRelease.memoryFit(forPhysicalMemory: physicalMemoryBytes)
+    public var canContinue: Bool {
+        selectedIsDownloaded && selectedIsActive && supervisor.state.isRunning
+    }
+
+    public var shouldAdvance: Bool {
+        pendingStartID == selectedRelease.id && isSelectedReady
+    }
+
+    public var canStartSelected: Bool {
+        selectedIsDownloaded || selectedRelease.isDownloadable
     }
 
     public var primaryActionTitle: String {
@@ -59,6 +71,21 @@ public final class ModelOnboardingModel {
             return selectedIsActive ? "Start Verdict" : "Use \(selectedRelease.shortName)"
         }
         return "Download and Start"
+    }
+
+    public func rowStatus(for release: ModelRelease) -> RowStatus {
+        if isInUse(release) { return .inUse }
+        if downloader.isDownloaded(release) { return .onDisk }
+        return release.isDownloadable ? .notDownloaded : .localOnly
+    }
+
+    public func prepare(selecting release: ModelRelease?) {
+        loadState()
+        if let activeID = downloader.activeReleaseID, let active = downloader.release(withID: activeID) {
+            selectedRelease = active
+        } else if let release {
+            select(release)
+        }
     }
 
     public func loadState() {
@@ -72,13 +99,17 @@ public final class ModelOnboardingModel {
     }
 
     public func select(_ release: ModelRelease) {
-        guard !downloader.isBusy else { return }
+        guard !downloader.isBusy, release.id != selectedRelease.id else { return }
         selectedRelease = release
+        pendingStartID = nil
+    }
+
+    public func cancelDownload() {
+        downloader.cancel()
     }
 
     public func startSelected() {
         tokenError = nil
-        startedHere = true
         let token: HuggingFaceToken?
         do {
             if tokenField.isEmpty {
@@ -99,13 +130,9 @@ public final class ModelOnboardingModel {
         }
 
         let release = selectedRelease
-        let needsSwitch = supervisor.needsModel || !downloader.matches(release, config: supervisor.config)
-        downloader.download(release, token: token) { [supervisor, release] in
-            if needsSwitch {
-                supervisor.useModel(release)
-            } else {
-                supervisor.start()
-            }
+        pendingStartID = release.id
+        downloader.download(release, token: token) { [weak self] in
+            self?.activate(release)
         }
     }
 
@@ -117,5 +144,17 @@ public final class ModelOnboardingModel {
         } catch {
             tokenError = error.localizedDescription
         }
+    }
+
+    private func activate(_ release: ModelRelease) {
+        if isInUse(release) && !supervisor.needsModel {
+            supervisor.start()
+        } else {
+            supervisor.useModel(release)
+        }
+    }
+
+    private func isInUse(_ release: ModelRelease) -> Bool {
+        downloader.matches(release, config: supervisor.config)
     }
 }

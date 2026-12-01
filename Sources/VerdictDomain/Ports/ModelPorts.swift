@@ -1,17 +1,5 @@
 import Foundation
 
-public protocol ModelCatalog: Sendable {
-    var releases: [ModelRelease] { get }
-}
-
-public struct StaticModelCatalog: ModelCatalog {
-    public let releases: [ModelRelease]
-
-    public init(releases: [ModelRelease] = ModelRelease.catalog) {
-        self.releases = releases
-    }
-}
-
 public protocol ModelStorage: Sendable {
     var root: URL { get }
     func fileExists(atPath path: String) -> Bool
@@ -23,6 +11,8 @@ public protocol ModelStorage: Sendable {
     func prepareFolder(for release: ModelRelease) throws -> URL
     func requireFreeSpace(_ bytes: Int64, for release: ModelRelease) throws
     func installVerifiedFile(from temporaryURL: URL, file: ModelFile, of release: ModelRelease) async throws
+    func isVerified(_ file: ModelFile, of release: ModelRelease) -> Bool
+    func verifyInstalledFile(_ file: ModelFile, of release: ModelRelease) async throws
 }
 
 public protocol ArtifactTransfer: Sendable {

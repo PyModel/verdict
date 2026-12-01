@@ -7,9 +7,11 @@ public struct FileModelStorage: ModelStorage {
     public static let spareBytes: Int64 = 1_000_000_000
 
     public let root: URL
+    private let verificationDirectory: URL
 
-    public init(root: URL = AppPaths.standard.modelsRoot) {
+    public init(root: URL, verificationDirectory: URL) {
         self.root = root
+        self.verificationDirectory = verificationDirectory
     }
 
     public func fileExists(atPath path: String) -> Bool {
@@ -52,6 +54,25 @@ public struct FileModelStorage: ModelStorage {
         return folder
     }
 
+    public func isVerified(_ file: ModelFile, of release: ModelRelease) -> Bool {
+        guard let identity = Self.identity(of: release.location(of: file, in: root)),
+              let data = try? Data(contentsOf: stampURL(for: file, of: release)),
+              let stamp = try? JSONDecoder().decode(VerificationStamp.self, from: data)
+        else { return false }
+        return stamp == VerificationStamp(sha256: file.sha256, identity: identity)
+    }
+
+    public func verifyInstalledFile(_ file: ModelFile, of release: ModelRelease) async throws {
+        let location = release.location(of: file, in: root)
+        guard Self.hasExpectedSize(location, file) else {
+            throw ModelDownloadError(message: "\(file.name) has the wrong size. Replace it with the published file.")
+        }
+        guard try await Self.sha256(of: location) == file.sha256 else {
+            throw ModelDownloadError(message: "\(file.name) failed its checksum. Replace it with the published file.")
+        }
+        try recordVerification(of: file, of: release)
+    }
+
     public func requireFreeSpace(_ bytes: Int64, for release: ModelRelease) throws {
         try Self.requireFreeSpace(bytes, at: release.folder(in: root))
     }
@@ -70,11 +91,46 @@ public struct FileModelStorage: ModelStorage {
             guard try await Self.sha256(of: partial) == file.sha256 else {
                 throw ModelDownloadError(message: "\(file.name) failed its checksum. Try again.")
             }
+            try Self.replaceAtomically(destination, with: partial, named: file.name)
         } catch {
             try? FileManager.default.removeItem(at: partial)
             throw error
         }
-        try Self.replaceAtomically(destination, with: partial, named: file.name)
+        try recordVerification(of: file, of: release)
+    }
+
+    private struct VerificationStamp: Codable, Equatable {
+        let sha256: String
+        let identity: FileIdentity
+    }
+
+    private struct FileIdentity: Codable, Equatable {
+        let size: Int64
+        let modified: Date
+        let inode: UInt64
+    }
+
+    private func stampURL(for file: ModelFile, of release: ModelRelease) -> URL {
+        verificationDirectory.appending(path: "\(release.distribution.folderName)-\(file.name).verified.json")
+    }
+
+    private func recordVerification(of file: ModelFile, of release: ModelRelease) throws {
+        guard let identity = Self.identity(of: release.location(of: file, in: root)) else {
+            throw ModelDownloadError(message: "\(file.name) disappeared after verification.")
+        }
+        try FileManager.default.createDirectory(at: verificationDirectory, withIntermediateDirectories: true)
+        let stamp = try JSONEncoder().encode(VerificationStamp(sha256: file.sha256, identity: identity))
+        try stamp.write(to: stampURL(for: file, of: release), options: .atomic)
+    }
+
+    private static func identity(of url: URL) -> FileIdentity? {
+        let path = url.resolvingSymlinksInPath().path(percentEncoded: false)
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              let size = (attributes[.size] as? NSNumber)?.int64Value,
+              let modified = attributes[.modificationDate] as? Date,
+              let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value
+        else { return nil }
+        return FileIdentity(size: size, modified: modified, inode: inode)
     }
 
     public static func hasExpectedSize(_ url: URL, _ file: ModelFile) -> Bool {
@@ -86,7 +142,8 @@ public struct FileModelStorage: ModelStorage {
     public static func requireFreeSpace(_ bytes: Int64, at folder: URL) throws {
         guard bytes > 0 else { return }
         let values = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        let needed = bytes + spareBytes
+        let (sum, overflow) = bytes.addingReportingOverflow(spareBytes)
+        let needed = overflow ? Int64.max : sum
         if let available = values.volumeAvailableCapacityForImportantUsage, available < needed {
             let format = ByteCountFormatStyle(style: .file)
             throw ModelDownloadError(message: "Not enough disk space: \(format.format(needed)) needed, \(format.format(available)) free.")

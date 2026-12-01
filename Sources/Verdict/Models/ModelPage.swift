@@ -5,7 +5,7 @@ import VerdictDomain
 struct ModelPage: View {
     @Bindable var supervisor: ServerSupervisor
     let downloader: ModelDownloader
-    let showOnboarding: () -> Void
+    let showOnboarding: (ModelRelease?) -> Void
 
     @Environment(\.desktopServices) private var desktop
     @State private var modelFileSize: Int64?
@@ -27,7 +27,7 @@ struct ModelPage: View {
                     metadata: metadata,
                     supportsImages: supervisor.supportsImages,
                     actionTitle: supervisor.needsModel ? "Download Model…" : "Change Model…",
-                    action: showOnboarding
+                    action: { showOnboarding(nil) }
                 )
                 ControlCard("Available models") {
                     ForEach(downloader.releases) { release in

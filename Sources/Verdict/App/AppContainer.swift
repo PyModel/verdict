@@ -10,13 +10,12 @@ final class AppContainer {
     let desktop: any DesktopServices
     let supervisor: ServerSupervisor
     let downloader: ModelDownloader
+    let onboarding: ModelOnboardingModel
     let dashboard: DashboardModel
     let usage: UsageModel
     let serverLog: ServerLogModel
     let reporter: IssueReporter
     let updater: SoftwareUpdater
-
-    private let tokenStore: any TokenStore
 
     init(
         paths: AppPaths,
@@ -29,7 +28,7 @@ final class AppContainer {
         serverLog: ServerLogModel,
         reporter: IssueReporter,
         updater: SoftwareUpdater,
-        tokenStore: any TokenStore
+        onboarding: ModelOnboardingModel
     ) {
         self.paths = paths
         self.system = system
@@ -41,16 +40,7 @@ final class AppContainer {
         self.serverLog = serverLog
         self.reporter = reporter
         self.updater = updater
-        self.tokenStore = tokenStore
-    }
-
-    func makeOnboardingModel() -> ModelOnboardingModel {
-        ModelOnboardingModel(
-            supervisor: supervisor,
-            downloader: downloader,
-            tokenStore: tokenStore,
-            system: system
-        )
+        self.onboarding = onboarding
     }
 
     static func live(bundle: Bundle = .main, paths: AppPaths = .standard) -> AppContainer {
@@ -58,7 +48,7 @@ final class AppContainer {
         let desktop = MacDesktopServices(paths: paths, repositoryURL: AppBuild.repositoryURL)
         let configStore = FileServerConfigStore(fileURL: paths.configURL, modelsRoot: paths.modelsRoot)
         let secretStore = FileNetworkSecretStore(apiKeyURL: paths.apiKeyURL, passwordURL: paths.passwordURL)
-        let modelStorage = FileModelStorage(root: paths.modelsRoot)
+        let modelStorage = FileModelStorage(root: paths.modelsRoot, verificationDirectory: paths.verifiedModelsDirectory)
         let runtime = LlamaServerRuntime(
             executableURL: bundle.url(forAuxiliaryExecutable: "llama-server"),
             pidFileURL: paths.pidFileURL,
@@ -73,8 +63,7 @@ final class AppContainer {
         )
         let downloader = ModelDownloader(
             storage: modelStorage,
-            transfer: HuggingFaceArtifactTransfer(),
-            catalog: StaticModelCatalog()
+            transfer: HuggingFaceArtifactTransfer()
         )
         let decisionsGateway = ServerDecisionsGateway(
             resolveConfig: { await MainActor.run { supervisor.config } },
@@ -91,7 +80,12 @@ final class AppContainer {
             preferences: preferences
         )
         let updater = SoftwareUpdater(bundle: bundle)
-        let tokenStore = KeychainTokenStore()
+        let onboarding = ModelOnboardingModel(
+            supervisor: supervisor,
+            downloader: downloader,
+            tokenStore: KeychainTokenStore(),
+            system: system
+        )
 
         return AppContainer(
             paths: paths,
@@ -104,7 +98,7 @@ final class AppContainer {
             serverLog: serverLog,
             reporter: reporter,
             updater: updater,
-            tokenStore: tokenStore
+            onboarding: onboarding
         )
     }
 }

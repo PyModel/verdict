@@ -22,7 +22,7 @@ struct OnboardingStatusView: View {
                 ProgressView().controlSize(.small)
                 Text("Checking \(file)…")
             }
-        case .failed(let message):
+        case .failed(_, let message):
             Label(message, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.red)
         case .finished, .idle:

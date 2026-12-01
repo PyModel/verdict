@@ -16,14 +16,6 @@ public struct HuggingFaceSource: Hashable, Sendable {
     public let repo: String
     public let revision: String
 
-    public init?(repo: String, revision: String) {
-        let trimmedRepo = repo.trimmed
-        let trimmedRevision = revision.trimmed
-        guard !trimmedRepo.isEmpty, !trimmedRevision.isEmpty else { return nil }
-        self.repo = trimmedRepo
-        self.revision = trimmedRevision
-    }
-
     init(uncheckedRepo repo: String, revision: String) {
         self.repo = repo
         self.revision = revision
@@ -33,14 +25,15 @@ public struct HuggingFaceSource: Hashable, Sendable {
         repo.split(separator: "/").last.map(String.init) ?? repo
     }
 
-    public func downloadURL(for file: ModelFile) -> URL {
-        var url = URL(string: "https://huggingface.co")!
-        for part in repo.split(separator: "/") {
-            url.append(component: String(part))
+    public func downloadURL(for file: ModelFile) throws -> URL {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "huggingface.co"
+        let segments: [Substring] = repo.split(separator: "/") + ["resolve", Substring(revision)] + file.name.split(separator: "/")
+        components.path = "/" + segments.map(String.init).joined(separator: "/")
+        guard let url = components.url else {
+            throw ModelDownloadError(message: "\(file.name) has no valid download address.")
         }
-        url.append(component: "resolve")
-        url.append(component: revision)
-        url.append(component: file.name)
         return url
     }
 }

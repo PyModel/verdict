@@ -7,8 +7,11 @@ struct ModelReleaseDomainTests {
 
     @Test func downloadURLIsPinnedToTheRevision() throws {
         let source = try #require(release.distribution.hostedSource)
-        #expect(source.downloadURL(for: release.model).absoluteString
+        #expect(try source.downloadURL(for: release.model).absoluteString
             == "https://huggingface.co/py-model/pplx-decider-flash-v1.3-GGUF/resolve/044f697fd26df82d81500529310ddbca5177b5d2/pplx-decider-flash-v1.3-Q8_0.gguf")
+        let nested = ModelFile(name: "vision/mmproj F16.gguf", size: 1, sha256: "")
+        #expect(try source.downloadURL(for: nested).absoluteString
+            == "https://huggingface.co/py-model/pplx-decider-flash-v1.3-GGUF/resolve/044f697fd26df82d81500529310ddbca5177b5d2/vision/mmproj%20F16.gguf")
     }
 
     @Test func applyingAReleaseKeepsTheOtherSettings() throws {

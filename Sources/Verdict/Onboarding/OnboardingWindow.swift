@@ -13,7 +13,6 @@ final class OnboardingWindow {
         from start: OnboardingStep,
         openDashboard: @escaping () -> Void
     ) {
-        onboardingModel.loadState()
         if window?.isVisible != true {
             let view = OnboardingView(
                 supervisor: supervisor,

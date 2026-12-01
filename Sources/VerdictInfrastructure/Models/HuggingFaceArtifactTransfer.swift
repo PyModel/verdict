@@ -36,13 +36,19 @@ public final class HuggingFaceArtifactTransfer: ArtifactTransfer, Sendable {
         defer { progress.cancel() }
 
         let request = Self.request(for: url, token: token)
-        let (temporary, response) = try await session.download(for: request, delegate: delegate)
+        let temporary: URL
+        let response: URLResponse
+        do {
+            (temporary, response) = try await session.download(for: request, delegate: delegate)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        }
         progress.cancel()
 
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else {
+        guard let status = (response as? HTTPURLResponse)?.statusCode, status == 200 else {
             try? FileManager.default.removeItem(at: temporary)
-            throw ModelDownloadError(message: Self.failureMessage(status: status))
+            let status = (response as? HTTPURLResponse)?.statusCode
+            throw ModelDownloadError(message: status.map(Self.failureMessage(status:)) ?? "Hugging Face sent an unexpected response.")
         }
         return temporary
     }

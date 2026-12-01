@@ -14,7 +14,7 @@ struct VerdictApp: App {
                 downloader: container.downloader,
                 updater: container.updater,
                 reporter: container.reporter,
-                showOnboarding: appDelegate.showOnboarding
+                showOnboarding: { appDelegate.showOnboarding(selecting: nil) }
             )
             .environment(\.desktopServices, container.desktop)
         } label: {
@@ -30,7 +30,7 @@ struct VerdictApp: App {
                 model: container.dashboard,
                 usage: container.usage,
                 serverLog: container.serverLog,
-                showOnboarding: appDelegate.showOnboarding
+                showOnboarding: { appDelegate.showOnboarding(selecting: $0) }
             )
             .environment(\.desktopServices, container.desktop)
         }
@@ -57,7 +57,7 @@ struct VerdictApp: App {
                 supervisor: container.supervisor,
                 updater: container.updater,
                 reporter: container.reporter,
-                showOnboarding: appDelegate.showOnboarding
+                showOnboarding: { appDelegate.showOnboarding(selecting: nil) }
             )
             .environment(\.desktopServices, container.desktop)
         }

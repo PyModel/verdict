@@ -10,7 +10,7 @@ struct DashboardView: View {
     let model: DashboardModel
     let usage: UsageModel
     let serverLog: ServerLogModel
-    let showOnboarding: () -> Void
+    let showOnboarding: (ModelRelease?) -> Void
 
     var body: some View {
         NavigationSplitView {
