@@ -49,17 +49,47 @@ jobs:
   test:
     runs-on: macos-26
     timeout-minutes: 15
+    outputs:
+      server-checked: ${{ steps.server-check.outcome == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: swift --version
+      - name: Xcode version
+        id: xcode
+        run: echo "hash=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore the Swift build from main
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          restore-keys: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Package.resolved') }}-
       - name: Build
         run: swift build -Xswiftc -warnings-as-errors
       - name: Test
         run: swift test -Xswiftc -warnings-as-errors
+      - name: Save the Swift build
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+      - name: Restore llama-server
+        id: server-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/llama-server
+          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
+      - name: Check the cached llama-server runs and links only system libraries
+        id: server-check
+        if: steps.server-cache.outputs.cache-hit == 'true'
+        run: Scripts/check_server.sh build/llama-server
 
   server:
+    needs: test
+    if: needs.test.outputs.server-checked != 'true'
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -88,7 +118,11 @@ jobs:
     timeout-minutes: 2
     steps:
       - env:
-          RESULTS: ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.server.result }}
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
+          SERVER: ${{ needs.server.result }}
+          SERVER_CHECKED: ${{ needs.test.outputs.server-checked }}
         run: |
-          echo "lint test server: $RESULTS"
-          [[ "$RESULTS" == "success success success" ]]
+          echo "lint: $LINT, test: $TEST, server: $SERVER, cached server checked in test: $SERVER_CHECKED"
+          [[ "$LINT" == success && "$TEST" == success ]]
+          [[ "$SERVER" == success || ( "$SERVER" == skipped && "$SERVER_CHECKED" == true ) ]]
