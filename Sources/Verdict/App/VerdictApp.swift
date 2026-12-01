@@ -18,8 +18,8 @@ struct VerdictApp: App {
             )
             .environment(\.desktopServices, container.desktop)
         } label: {
-            MenuBarIcon(register: appDelegate.registerWindowOpener)
-                .accessibilityLabel("Verdict")
+            MenuBarIcon(register: appDelegate.registerWindowOpener, updateAvailable: container.updater.pendingUpdate != nil)
+                .accessibilityLabel(container.updater.pendingUpdate.map { "Verdict, update \($0) available" } ?? "Verdict")
         }
         .menuBarExtraStyle(.window)
 

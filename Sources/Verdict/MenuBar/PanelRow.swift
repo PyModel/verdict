@@ -2,13 +2,18 @@ import SwiftUI
 
 struct PanelRow<Trailing: View>: View {
     let title: LocalizedStringKey
+    var closesPanel = true
     let action: () -> Void
     @ViewBuilder let trailing: Trailing
 
+    @Environment(\.menuPanel) private var menuPanel
     @State private var isHovered = false
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if closesPanel { menuPanel?.close() }
+            action()
+        } label: {
             HStack {
                 Text(title)
                     .foregroundStyle(isHovered ? Self.highlightedText : AnyShapeStyle(.primary))
@@ -36,7 +41,7 @@ struct PanelRow<Trailing: View>: View {
 }
 
 extension PanelRow where Trailing == EmptyView {
-    init(_ title: LocalizedStringKey, action: @escaping () -> Void) {
-        self.init(title: title, action: action) { EmptyView() }
+    init(_ title: LocalizedStringKey, closesPanel: Bool = true, action: @escaping () -> Void) {
+        self.init(title: title, closesPanel: closesPanel, action: action) { EmptyView() }
     }
 }
