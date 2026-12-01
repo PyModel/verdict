@@ -173,6 +173,7 @@ edits, choose **Restart Server** from the menu.
 | `batchSize` | `32768` | batch size; a request is read in one pass, so it holds at most the smaller of `batchSize` and `contextSize / parallelSlots` tokens (the Model page shows this as tokens per request) |
 | `kvCacheType` | `f16` | KV cache type (`f16`, `q8_0`, `q4_0`); `f16` is fastest on M5, `q8_0` reduces RAM. A config without it loads as `f16` |
 | `runtimeTuning` | `automatic` | `manual` keeps `contextSize`, `parallelSlots` and `batchSize` as written |
+| `idleSleepMinutes` | `15` | minutes without requests before the server unloads the model to free memory; the next request loads it again (about a second for Flash). `0` keeps it loaded. Also set in Settings › General › Model › Unload when idle. Configs from earlier versions get `15` too |
 
 The defaults above are for Macs with 16 GB or more. `contextSize`, `parallelSlots`, `batchSize` and `kvCacheType` are
 set from the model and this Mac's memory when Verdict creates the config and whenever you switch models: under 16 GB,

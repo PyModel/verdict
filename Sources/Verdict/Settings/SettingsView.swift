@@ -4,6 +4,7 @@ import VerdictApplication
 struct SettingsView: View {
     static let width: CGFloat = 860
     static let compactWidth: CGFloat = 560
+    static let height: CGFloat = 516
 
     let supervisor: ServerSupervisor
     let updater: SoftwareUpdater
@@ -16,12 +17,15 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $tab) {
             GeneralSettingsPane(supervisor: supervisor, loginItem: loginItem, showOnboarding: showOnboarding)
+                .frame(width: Self.width, height: Self.height, alignment: .top)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             UpdatesPane(updater: updater)
+                .frame(width: Self.width, height: Self.height, alignment: .top)
                 .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
                 .tag(SettingsTab.updates)
             AboutPane(reporter: reporter)
+                .frame(width: Self.width, height: Self.height, alignment: .top)
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }

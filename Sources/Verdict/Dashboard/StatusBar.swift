@@ -26,7 +26,10 @@ struct StatusBar: View {
                     Label(RuntimeFormat.milliseconds(requestTime), systemImage: "timer")
                         .help("Round trip of the last request, measured by Verdict, including HTTP")
                 }
-                if let serverMemory {
+                if supervisor.isAsleep {
+                    Label("Server asleep", systemImage: "moon.zzz")
+                        .help("The model is unloaded to free memory. The next request loads it again.")
+                } else if let serverMemory {
                     Label("Server \(serverMemory.formatted(.byteCount(style: .memory)))", systemImage: "memorychip")
                         .help("Physical footprint of the llama-server process")
                 }
@@ -38,7 +41,7 @@ struct StatusBar: View {
             .frame(height: 26)
         }
         .background(.bar)
-        .task(id: StatusKey(requestTime: requestTime, state: supervisor.state)) {
+        .task(id: StatusKey(requestTime: requestTime, state: supervisor.state, asleep: supervisor.isAsleep)) {
             refreshServerMemory()
         }
     }
@@ -51,6 +54,7 @@ struct StatusBar: View {
 private struct StatusKey: Equatable {
     let requestTime: Duration?
     let state: ServerState
+    let asleep: Bool
 }
 
 private struct StatusBarLabelStyle: LabelStyle {

@@ -180,4 +180,30 @@ struct ServerDomainTests {
     @Test func theWeakPasswordMessageNamesTheCharacterRule() {
         #expect(NetworkSecretError.weakPassword.localizedDescription.contains("ASCII"))
     }
+
+    @Test func anInvalidIdleTimerIsRepairedAndSaysSo() throws {
+        let base = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080"#
+        for (extra, shown) in [(#","idleSleepMinutes":-4"#, "-4"), (#","idleSleepMinutes":"soon""#, "a value that is not a whole number")] {
+            let stored = try ServerConfig.decodeStored(from: Data((base + extra + "}").utf8))
+            #expect(stored.config.idleSleepMinutes == 15)
+            #expect(stored.repairs.contains { $0.contains("idleSleepMinutes to \(shown)") && $0.contains("Verdict uses 15") })
+        }
+        for extra in ["", #","idleSleepMinutes":0"#, #","idleSleepMinutes":30"#] {
+            #expect(try ServerConfig.decodeStored(from: Data((base + extra + "}").utf8)).repairs.isEmpty)
+        }
+    }
+
+    @Test func idleSleepDefaultsToFifteenMinutesAndReadsOffAndBadValues() throws {
+        let base = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080"#
+        func decode(_ extra: String) throws -> ServerConfig {
+            try JSONDecoder().decode(ServerConfig.self, from: Data((base + extra + "}").utf8))
+        }
+        #expect(try decode("").idleSleepMinutes == 15)
+        #expect(try decode(#","idleSleepMinutes":0"#).idleSleepSeconds == nil)
+        #expect(try decode(#","idleSleepMinutes":30"#).idleSleepSeconds == 1800)
+        #expect(try decode(#","idleSleepMinutes":-4"#).idleSleepMinutes == 15)
+        #expect(try decode(#","idleSleepMinutes":"soon""#).idleSleepMinutes == 15)
+        let saved = try JSONEncoder().encode(ServerConfig(modelPath: "/m.gguf", mmprojPath: nil, idleSleepMinutes: 5))
+        #expect(try JSONDecoder().decode(ServerConfig.self, from: saved).idleSleepMinutes == 5)
+    }
 }

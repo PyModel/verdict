@@ -69,6 +69,7 @@ public protocol SystemEnvironment: Sendable {
 
 public enum ServerHealth: Equatable, Sendable {
     case ready
+    case asleep
     case loading
     case unreachable
     case unexpected(String)
@@ -79,12 +80,14 @@ public struct HealthPolicy: Equatable, Sendable {
     public var maxInterval: Duration
     public var slowLoadNotice: Duration
     public var noAnswerLimit: Duration
+    public var sleepCheckInterval: Duration
 
-    public init(firstInterval: Duration, maxInterval: Duration, slowLoadNotice: Duration, noAnswerLimit: Duration) {
+    public init(firstInterval: Duration, maxInterval: Duration, slowLoadNotice: Duration, noAnswerLimit: Duration, sleepCheckInterval: Duration = .seconds(5)) {
         self.firstInterval = firstInterval
         self.maxInterval = maxInterval
         self.slowLoadNotice = slowLoadNotice
         self.noAnswerLimit = noAnswerLimit
+        self.sleepCheckInterval = sleepCheckInterval
     }
 
     public static let standard = HealthPolicy(

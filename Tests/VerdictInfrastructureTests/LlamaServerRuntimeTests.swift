@@ -32,6 +32,13 @@ struct LlamaServerRuntimeTests {
         #expect(try !LlamaServerArguments.build(for: open, secretFile: Self.keyFile).contains("--api-key-file"))
     }
 
+    @Test func idleSleepBecomesTheServerSleepTimerAndNeverIsLeftOut() throws {
+        let sleepy = ServerConfig(modelPath: "/m.gguf", mmprojPath: nil, idleSleepMinutes: 15)
+        #expect(value(after: "--sleep-idle-seconds", in: try LlamaServerArguments.build(for: sleepy, secretFile: nil)) == "900")
+        let awake = ServerConfig(modelPath: "/m.gguf", mmprojPath: nil, idleSleepMinutes: 0)
+        #expect(try !LlamaServerArguments.build(for: awake, secretFile: nil).contains("--sleep-idle-seconds"))
+    }
+
     @Test func aSharedServerWithSignInNeverStartsWithoutItsSecret() throws {
         for auth in [NetworkAuth.apiKey, .password] {
             let config = ServerConfig(port: .default, modelPath: "/m.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: auth)
@@ -298,6 +305,8 @@ struct LlamaServerRuntimeTests {
 
     @Test(arguments: [
         (200, #"{"status":"ok"}"#, ServerHealth.ready),
+        (200, #"{"status":"ok","sleeping":false}"#, ServerHealth.ready),
+        (200, #"{"status":"ok","sleeping":true}"#, ServerHealth.asleep),
         (200, "not json", ServerHealth.unexpected("an unreadable health reply")),
         (503, #"{"error":{"message":"Loading model"}}"#, ServerHealth.loading),
         (500, "", ServerHealth.unexpected("HTTP 500")),

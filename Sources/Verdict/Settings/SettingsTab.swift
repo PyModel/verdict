@@ -1,4 +1,4 @@
-enum SettingsTab: String {
+enum SettingsTab: String, CaseIterable {
     case general
     case updates
     case about

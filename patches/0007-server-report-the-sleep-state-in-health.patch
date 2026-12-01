@@ -1,0 +1,13 @@
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index b076e7a..6f6c813 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -5765,7 +5765,7 @@ void server_routes::init_routes() {
+         bool ctx_server; // do NOT delete this line
+         GGML_UNUSED(ctx_server);
+ 
+-        res->ok({{"status", "ok"}});
++        res->ok({{"status", "ok"}, {"sleeping", queue_tasks.is_sleeping()}});
+         return res;
+     };
+ 

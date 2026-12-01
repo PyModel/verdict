@@ -8,7 +8,6 @@ import VerdictInfrastructure
 
 @MainActor
 struct SettingsLayoutRenderTests {
-    static let maxAspect: CGFloat = 0.6
 
     private func makeSupervisor(in folder: URL) -> ServerSupervisor {
         let models = folder.appending(path: "models")
@@ -47,11 +46,35 @@ struct SettingsLayoutRenderTests {
 
         let local = try layOut(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {}), named: "settings-general")
         #expect(local.width == SettingsView.width)
-        #expect(local.height <= local.width * Self.maxAspect, "General settings are \(local.width) × \(local.height)")
+        #expect(local.height <= SettingsView.height, "General settings are \(local.width) × \(local.height)")
 
         supervisor.shareOnNetwork = true
         let shared = try layOut(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {}), named: "settings-general-network")
-        #expect(shared.height <= shared.width * Self.maxAspect, "General settings with network access are \(shared.width) × \(shared.height)")
+        #expect(shared.height <= SettingsView.height, "General settings with network access are \(shared.width) × \(shared.height)")
+    }
+
+    @Test func everyTabMeasuresTheSamePageSize() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "verdict-settings-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suite = "verdict-settings-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let reporter = IssueReporter(
+            crashStore: DiagnosticReportsStore(folder: folder.appending(path: "reports")),
+            telemetry: URLSessionCrashTelemetry(),
+            preferences: UserDefaultsPreferencesStore(defaults: defaults)
+        )
+        let supervisor = makeSupervisor(in: folder)
+        let previous = UserDefaults.standard.string(forKey: SettingsTab.storageKey)
+        defer { UserDefaults.standard.set(previous, forKey: SettingsTab.storageKey) }
+        var sizes: [String: NSSize] = [:]
+        for tab in SettingsTab.allCases {
+            UserDefaults.standard.set(tab.rawValue, forKey: SettingsTab.storageKey)
+            let view = SettingsView(supervisor: supervisor, updater: SoftwareUpdater(), loginItem: LoginItem(), reporter: reporter, showOnboarding: {})
+            sizes[tab.rawValue] = NSHostingView(rootView: view).fittingSize
+        }
+        #expect(Set(sizes.values.map { "\($0.width)x\($0.height)" }).count == 1, "Settings tabs measure \(sizes)")
+        #expect(sizes[SettingsTab.general.rawValue]?.width ?? 0 >= SettingsView.width)
     }
 
     @Test func theSupportNoteFitsItsWindow() throws {

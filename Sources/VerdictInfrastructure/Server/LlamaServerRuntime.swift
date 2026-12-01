@@ -147,6 +147,7 @@ public struct LlamaServerRuntime: InferenceRuntime {
 
     private struct HealthPayload: Decodable {
         let status: String
+        let sleeping: Bool?
     }
 
     public func health(at url: URL) async -> ServerHealth {
@@ -165,7 +166,8 @@ public struct LlamaServerRuntime: InferenceRuntime {
         switch status {
         case 200:
             let payload = try? JSONDecoder().decode(HealthPayload.self, from: data)
-            return payload?.status == "ok" ? .ready : .unexpected("an unreadable health reply")
+            guard let payload, payload.status == "ok" else { return .unexpected("an unreadable health reply") }
+            return payload.sleeping == true ? .asleep : .ready
         case 503:
             return .loading
         default:

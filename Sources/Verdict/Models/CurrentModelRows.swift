@@ -15,7 +15,7 @@ struct CurrentModelRows: View {
     private var status: (title: String, color: Color) {
         if supervisor.needsModel { return ("Not downloaded", .orange) }
         let title = switch supervisor.state {
-        case .ready: "Loaded"
+        case .ready: supervisor.isAsleep ? "Unloaded while idle" : "Loaded"
         case .loading, .restarting: "Loading"
         case .failed, .stopped: "Not loaded"
         }

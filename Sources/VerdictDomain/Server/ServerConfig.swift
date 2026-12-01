@@ -15,6 +15,10 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public var shareOnNetwork: Bool
     public var networkAuth: NetworkAuth
     public var runtimeTuning: RuntimeTuning
+    public var idleSleepMinutes: Int
+
+    public static let defaultIdleSleepMinutes = 15
+    public static let idleSleepChoices = [0, 5, 15, 30, 60]
 
     public init(
         port: ServerPort = .default,
@@ -27,7 +31,8 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         kvCacheType: KVCacheType = .f16,
         shareOnNetwork: Bool = false,
         networkAuth: NetworkAuth = .none,
-        runtimeTuning: RuntimeTuning = .automatic
+        runtimeTuning: RuntimeTuning = .automatic,
+        idleSleepMinutes: Int = ServerConfig.defaultIdleSleepMinutes
     ) {
         self.port = port
         self.modelPath = modelPath
@@ -40,6 +45,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         self.shareOnNetwork = shareOnNetwork
         self.networkAuth = networkAuth
         self.runtimeTuning = runtimeTuning
+        self.idleSleepMinutes = max(idleSleepMinutes, 0)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -56,6 +62,12 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         shareOnNetwork = try container.decodeIfPresent(Bool.self, forKey: .shareOnNetwork) ?? false
         networkAuth = (try? container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth)) ?? .none
         runtimeTuning = (try? container.decodeIfPresent(RuntimeTuning.self, forKey: .runtimeTuning)) ?? .automatic
+        let idle = (try? container.decodeIfPresent(Int.self, forKey: .idleSleepMinutes)) ?? nil
+        idleSleepMinutes = idle.flatMap { $0 >= 0 ? $0 : nil } ?? Self.defaultIdleSleepMinutes
+    }
+
+    public var idleSleepSeconds: Int? {
+        idleSleepMinutes > 0 ? idleSleepMinutes * 60 : nil
     }
 
     public var runtimeSizes: RuntimeSizes {
@@ -86,7 +98,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public static func decodeStored(from data: Data) throws -> StoredServerConfig {
         struct Stored: Decodable {
             enum Keys: String, CodingKey {
-                case port, contextSize, parallelSlots, batchSize, kvCacheType, networkAuth, runtimeTuning
+                case port, contextSize, parallelSlots, batchSize, kvCacheType, networkAuth, runtimeTuning, idleSleepMinutes
             }
 
             let port: Int
@@ -96,6 +108,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             let kvCacheType: String?
             let networkAuth: String?
             let runtimeTuning: String?
+            let idleSleepMinutes: String?
 
             init(from decoder: any Decoder) throws {
                 let container = try decoder.container(keyedBy: Keys.self)
@@ -106,6 +119,13 @@ public struct ServerConfig: Codable, Equatable, Sendable {
                 kvCacheType = Self.unknownValue(KVCacheType.self, in: container, forKey: .kvCacheType)
                 networkAuth = Self.unknownValue(NetworkAuth.self, in: container, forKey: .networkAuth)
                 runtimeTuning = Self.unknownValue(RuntimeTuning.self, in: container, forKey: .runtimeTuning)
+                idleSleepMinutes = Self.invalidMinutes(in: container)
+            }
+
+            private static func invalidMinutes(in container: KeyedDecodingContainer<Keys>) -> String? {
+                guard container.contains(.idleSleepMinutes), (try? container.decodeNil(forKey: .idleSleepMinutes)) == false else { return nil }
+                guard let minutes = try? container.decode(Int.self, forKey: .idleSleepMinutes) else { return "a value that is not a whole number" }
+                return minutes < 0 ? String(minutes) : nil
             }
 
             private static func unknownValue<Value: RawRepresentable<String>>(_ type: Value.Type, in container: KeyedDecodingContainer<Keys>, forKey key: Keys) -> String? {
@@ -135,6 +155,9 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         }
         if let value = stored.runtimeTuning {
             repairs.append("config.json sets runtimeTuning to \(value), which Verdict does not know. Verdict uses \(config.runtimeTuning.rawValue).")
+        }
+        if let value = stored.idleSleepMinutes {
+            repairs.append("config.json sets idleSleepMinutes to \(value), which must be 0 (never) or more minutes. Verdict uses \(config.idleSleepMinutes).")
         }
         return StoredServerConfig(config: config, repairs: repairs)
     }
@@ -182,6 +205,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             "Model: \(modelAlias) (\(modelVariant ?? "unknown"))",
             "Vision projector: \(mmprojPath == nil ? "none" : "configured")",
             "Context \(contextSize), parallel \(parallelSlots), batch \(batchSize)\(kv)",
+            "Sleep when idle: \(idleSleepMinutes == 0 ? "off" : "after \(idleSleepMinutes) min")",
         ].joined(separator: "\n")
     }
 
