@@ -35,6 +35,7 @@ struct CurrentModelRows: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(config.modelAlias)
+                        .font(.headline)
                         .textSelection(.enabled)
                     Text(details)
                         .font(.callout)

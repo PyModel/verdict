@@ -7,6 +7,7 @@ import VerdictDomain
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let container = AppContainer.live()
     private let onboarding = OnboardingWindow()
+    private let support = SupportWindow()
     private var openWindow: ((String) -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -15,6 +16,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showOnboarding(from: .welcome)
         } else {
             container.supervisor.start()
+            scheduleSupportPrompt()
+        }
+    }
+
+    private func scheduleSupportPrompt() {
+        container.supportPrompt.recordLaunch()
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(90))
+            while !Task.isCancelled {
+                self?.showSupportPromptIfQuiet()
+                try? await Task.sleep(for: .seconds(6 * 60 * 60))
+            }
+        }
+    }
+
+    private func showSupportPromptIfQuiet() {
+        guard !NSApp.isActive, container.supervisor.state.isReady, container.supportPrompt.isDue() else { return }
+        support.show(prompt: container.supportPrompt, desktop: container.desktop) { [weak self] in
+            guard let self else { return }
+            container.reporter.kind = .bug
+            openWindow?(ReportIssueView.windowID)
+            WindowRaiser.raise(windowID: ReportIssueView.windowID)
         }
     }
 
@@ -43,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         openWindow?(ReportIssueView.windowID)
-        NSApp.activate()
+        WindowRaiser.raise(windowID: ReportIssueView.windowID)
     }
 
     func showOnboarding() {
@@ -59,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             from: step
         ) { [weak self] in
             self?.openWindow?(DashboardView.windowID)
-            NSApp.activate()
+            WindowRaiser.raise(windowID: DashboardView.windowID)
         }
     }
 }

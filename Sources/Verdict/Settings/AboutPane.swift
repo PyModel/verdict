@@ -51,7 +51,7 @@ struct AboutPane: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: 440)
         .padding(28)
-        .frame(maxWidth: .infinity)
+        .frame(width: SettingsView.compactWidth)
     }
 
     private func openNewIssue() {

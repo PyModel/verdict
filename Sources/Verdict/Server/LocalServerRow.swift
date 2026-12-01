@@ -21,15 +21,11 @@ struct LocalServerRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Local Server")
                         .font(.headline)
-                    HStack(spacing: 4) {
-                        StatusDot(title: state.statusTitle, color: state.indicatorColor)
-                        Text(verbatim: "·")
-                        Text(state.summary)
-                            .lineLimit(2)
-                    }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                    StatusDot(title: state.summary, color: state.indicatorColor)
+                        .lineLimit(2)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
             }
         }
