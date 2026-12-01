@@ -109,6 +109,21 @@ test("the update feed is served from the latest GitHub release", async () => {
   assert.deepEqual(calls, ["https://github.com/PyModel/verdict/releases/latest/download/appcast.xml"]);
 });
 
+test("a missing feed is not cached, so a new release shows up at once", async () => {
+  const options = [];
+  globalThis.fetch = async (url, init) => {
+    options.push(init.cf);
+    return new Response("", { status: 404 });
+  };
+  await worker.fetch(new Request("https://verdict.pymodel.com/appcast.xml"), {});
+  await worker.fetch(new Request("https://verdict.pymodel.com/download"), {});
+  for (const cf of options) {
+    assert.equal(cf.cacheTtlByStatus["404"], 0);
+    assert.equal(cf.cacheTtl, undefined);
+  }
+  assert.equal(options.length, 2);
+});
+
 test("download sends people to the disk image named in the latest feed", async () => {
   const dmg = "https://github.com/PyModel/verdict/releases/download/v0.1.0/Verdict-0.1.0.dmg";
   globalThis.fetch = async () => new Response(`<rss><item><enclosure url="${dmg}" length="1"/></item></rss>`);

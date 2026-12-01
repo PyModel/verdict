@@ -202,7 +202,8 @@ so installed copies update on their next daily check. Changes under `edge/` are 
 
 The code carries no comments: names, types and tests say what it does. `Scripts/check_comments.sh` fails the `ci`
 check on any comment in Swift, shell or workflow files, except SwiftPM's tools-version line, shebangs and the version
-tags on pinned actions.
+tags on pinned actions. Run `Scripts/install-hooks.sh` once per clone to get the same check as a pre-commit hook on staged
+files.
 
 Run `VERDICT_NETWORK_TESTS=1 swift test` to include a test that downloads two small files from Hugging Face.
 
