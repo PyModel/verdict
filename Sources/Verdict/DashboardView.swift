@@ -8,20 +8,33 @@ struct DashboardView: View {
     let model: DashboardModel
     let showOnboarding: () -> Void
 
-    @State private var showsAgents = false
-
     var body: some View {
         NavigationSplitView {
-            ServerControlPanel(supervisor: supervisor, showOnboarding: showOnboarding, showAgents: { showsAgents = true })
-                .navigationSplitViewColumnWidth(min: 230, ideal: 280, max: 340)
+            DashboardSidebar(model: model)
+                .navigationSplitViewColumnWidth(min: 170, ideal: 205, max: 260)
         } detail: {
-            DecisionWorkspace(supervisor: supervisor, model: model)
+            Group {
+                switch model.destination {
+                case .decision:
+                    DecisionWorkspace(supervisor: supervisor, model: model)
+                case .server:
+                    ServerPage(supervisor: supervisor)
+                case .model:
+                    ModelPage(supervisor: supervisor, showOnboarding: showOnboarding)
+                case .serverLog:
+                    ServerLogPage()
+                case .agents:
+                    AgentsPage(supervisor: supervisor)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                StatusBar(supervisor: supervisor, lastRun: model.run(for: model.mode))
+            }
         }
         .navigationTitle("Verdict")
-        .navigationSubtitle("Local decision engine")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                ServerStatusLabel(state: supervisor.state, endpoint: supervisor.config.decisionsURL)
+                ServerStatusButton(supervisor: supervisor)
             }
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink {
@@ -30,9 +43,6 @@ struct DashboardView: View {
                 .help("Verdict Settings (⌘,)")
             }
         }
-        .sheet(isPresented: $showsAgents) {
-            AgentsSheet(supervisor: supervisor)
-        }
-        .frame(minWidth: 780, minHeight: 540)
+        .frame(minWidth: 800, minHeight: 560)
     }
 }
