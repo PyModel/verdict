@@ -156,6 +156,19 @@ jobs:
         run: |
           gh release upload "$TAG" "build/Verdict-$VERSION.dmg" "build/Verdict-$VERSION.dmg.sha256" --repo "$GITHUB_REPOSITORY"
           gh release upload "$TAG" build/appcast.xml --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Confirm verdict.pymodel.com serves this version
+        if: github.event_name == 'push'
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS https://verdict.pymodel.com/appcast.xml | grep -Fq "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>"; then
+              echo "The update feed offers $VERSION"
+              exit 0
+            fi
+            echo "Attempt $attempt: the update feed does not offer $VERSION yet"
+            sleep 30
+          done
+          echo "::error::verdict.pymodel.com/appcast.xml still does not offer $VERSION, so installed copies will not update"
+          exit 1
       - name: Keep the dry-run disk image
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
