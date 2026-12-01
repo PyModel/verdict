@@ -31,10 +31,9 @@ async function appcast(method) {
 }
 
 async function crashes(request, env) {
-  if (env.CRASH_LIMITER) {
-    const key = request.headers.get("cf-connecting-ip") ?? "unknown";
-    const { success } = await env.CRASH_LIMITER.limit({ key });
-    if (!success) return json({ error: "Too many reports" }, 429);
+  const key = request.headers.get("cf-connecting-ip") ?? "unknown";
+  for (const [limiter, limiterKey] of [[env.CRASH_LIMITER, key], [env.CRASH_GLOBAL_LIMITER, "all"]]) {
+    if (limiter && !(await limiter.limit({ key: limiterKey })).success) return json({ error: "Too many reports" }, 429);
   }
   const raw = await request.text();
   if (raw.length > MAX_BODY) return json({ error: "Report too large" }, 413);
