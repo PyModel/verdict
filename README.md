@@ -194,7 +194,10 @@ Releases are automatic. Each push to `main` updates a release pull request, writ
 bumps the minor version: 0.1.0, then 0.2.0, then 0.3.0. Merging that pull request tags the version, creates the
 GitHub release, and attaches `Verdict-<version>.dmg`, signed with the PyModel LLC Developer ID, notarized and stapled,
 with its SHA-256. The version lives in `version.txt`; the build number is the commit count. Running the release
-workflow by hand builds, signs and notarizes a dry-run disk image without publishing it.
+workflow by hand builds, signs and notarizes a dry-run disk image without publishing it. Each release also signs
+`appcast.xml` with the Sparkle key and waits until `https://verdict.pymodel.com/appcast.xml` offers the new version,
+so installed copies update on their next daily check. Changes under `edge/` are tested in `ci` and deployed to
+`verdict.pymodel.com` by the `edge` workflow when they reach `main`.
 
 The code carries no comments: names, types and tests say what it does. `Scripts/check_comments.sh` fails the `ci`
 check on any comment in Swift, shell or workflow files, except SwiftPM's tools-version line, shebangs and the version
