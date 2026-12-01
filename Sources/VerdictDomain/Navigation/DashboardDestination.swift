@@ -2,6 +2,7 @@ public enum DashboardDestination: Hashable, Sendable {
     case decision(VerificationMode)
     case server
     case model
+    case connection
     case serverLog
     case usage
     case agents
