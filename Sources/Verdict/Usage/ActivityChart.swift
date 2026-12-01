@@ -77,23 +77,28 @@ struct ActivityChart: View {
                 .cornerRadius(3)
                 .opacity(highlighted == nil || highlighted == segment.agent ? 1 : 0.22)
             }
-            if let start = selectedStart {
-                RectangleMark(x: .value("Selected", start, unit: snapshot.range.bucket))
-                    .foregroundStyle(.clear)
-                    .annotation(
-                        position: .overlay,
-                        alignment: .topLeading,
-                        spacing: 0,
-                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
-                    ) {
-                        ActivityTooltip(
-                            start: start,
-                            range: snapshot.range,
-                            segments: segments.filter { $0.start == start }.reversed(),
-                            order: order,
-                            metric: metric
-                        )
-                    }
+            if let start = selectedStart, let top = segments.last(where: { $0.start == start }) {
+                BarMark(
+                    x: .value("Selected", start, unit: snapshot.range.bucket),
+                    yStart: .value(metric.axisLabel, top.low),
+                    yEnd: .value(metric.axisLabel, top.high),
+                    width: .ratio(0.55)
+                )
+                .foregroundStyle(.clear)
+                .annotation(
+                    position: .top,
+                    alignment: .center,
+                    spacing: 6,
+                    overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+                ) {
+                    ActivityTooltip(
+                        start: start,
+                        range: snapshot.range,
+                        segments: segments.filter { $0.start == start }.reversed(),
+                        order: order,
+                        metric: metric
+                    )
+                }
             }
         }
         .chartForegroundStyleScale(domain: visibleAgents, range: visibleAgents.map { UsagePalette.color(for: $0, in: order) })
