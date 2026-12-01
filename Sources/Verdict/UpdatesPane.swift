@@ -26,7 +26,7 @@ struct UpdatesPane: View {
                     Toggle("Download and install updates automatically", isOn: $updater.automaticallyDownloadsUpdates)
                         .disabled(!updater.allowsAutomaticUpdates)
                 } footer: {
-                    Text("Once a day, Verdict asks GitHub for a newer signed release. Nothing about you or your requests is sent.")
+                    Text("Once a day, Verdict asks verdict.pymodel.com for a newer signed release. Nothing about you or your requests is sent.")
                         .foregroundStyle(.secondary)
                 }
             }
