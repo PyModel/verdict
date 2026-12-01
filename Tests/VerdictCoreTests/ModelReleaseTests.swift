@@ -7,7 +7,7 @@ struct ModelReleaseTests {
 
     @Test func downloadURLIsPinnedToTheRevision() {
         #expect(release.downloadURL(for: release.model).absoluteString
-            == "https://huggingface.co/vblanco/pplx-decider-flash-v1.3-GGUF/resolve/27e8d8ea49ae1fe8400b379ee3c5e6552a53e954/pplx-decider-flash-v1.3-Q8_0.gguf")
+            == "https://huggingface.co/py-model/pplx-decider-flash-v1.3-GGUF/resolve/044f697fd26df82d81500529310ddbca5177b5d2/pplx-decider-flash-v1.3-Q8_0.gguf")
     }
 
     @Test func aReleaseCountsAsDownloadedOnlyWhenEveryFileHasItsSize() throws {
