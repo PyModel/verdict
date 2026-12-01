@@ -46,12 +46,15 @@ struct MenuContent: View {
                     Text(verbatim: variant).font(.callout.monospaced())
                 }
             }
-            PanelRow("Open Config File", action: openConfigFile)
-            PanelRow("Show Model Files", action: showModelFiles)
-            PanelRow("Open Server Log", action: openServerLog)
+            PanelRow("Open Config File", action: ServerActions.openConfigFile)
+            PanelRow("Show Model Files") { ServerActions.showModelFiles(of: supervisor) }
+            PanelRow("Open Server Log", action: ServerActions.openServerLog)
 
             Divider().padding(.vertical, 6)
 
+            PanelRow(title: "Settings…", action: showSettings) {
+                Text(verbatim: "⌘,").font(.callout)
+            }
             PanelRow(title: "Quit Verdict", action: quit) {
                 Text(verbatim: "⌘Q").font(.callout)
             }
@@ -67,8 +70,14 @@ struct MenuContent: View {
         }
     }
 
-    private var portOptions: [Int] {
-        Self.portChoices.contains(supervisor.port) ? Self.portChoices : Self.portChoices + [supervisor.port]
+    private func openDashboard() {
+        openWindow(id: DashboardView.windowID)
+        NSApp.activate()
+    }
+
+    private func showSettings() {
+        openSettings()
+        NSApp.activate()
     }
 
     private func copyAPIURL() {
@@ -76,21 +85,8 @@ struct MenuContent: View {
     }
 
     private func copy(_ text: String, _ id: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        ServerActions.copy(text)
         copied = id
-    }
-
-    private func openConfigFile() {
-        NSWorkspace.shared.open(ServerConfig.fileURL)
-    }
-
-    private func showModelFiles() {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: supervisor.config.modelPath)])
-    }
-
-    private func openServerLog() {
-        NSWorkspace.shared.open(ServerSupervisor.logURL)
     }
 
     private func quit() {
