@@ -27,9 +27,21 @@ LINK_FLAGS=(-Xlinker -platform_version -Xlinker macos -Xlinker "$MACOS_MIN_VERSI
 swift build -c "$CONF" "${LINK_FLAGS[@]}"
 BIN_DIR=$(swift build -c "$CONF" "${LINK_FLAGS[@]}" --show-bin-path)
 
+FEED_URL="https://github.com/PyModel/verdict/releases/latest/download/appcast.xml"
+SPARKLE_PUBLIC_KEY=${SPARKLE_PUBLIC_KEY:-$(tr -d '[:space:]' < "$ROOT/Resources/sparkle-public-ed-key" 2>/dev/null || true)}
+if [[ -n "$SPARKLE_PUBLIC_KEY" ]]; then
+  UPDATE_KEYS="    <key>SUFeedURL</key><string>${FEED_URL}</string>
+    <key>SUPublicEDKey</key><string>${SPARKLE_PUBLIC_KEY}</string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>"
+else
+  UPDATE_KEYS=""
+  echo "WARNING: Resources/sparkle-public-ed-key is missing, so this build cannot update itself" >&2
+fi
+
 APP="$ROOT/build/$APP_NAME.app"
 rm -rf "${APP:?}"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -45,7 +57,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key><string>${MACOS_MIN_VERSION}</string>
     <key>LSUIElement</key><true/>
-    <key>NSHumanReadableCopyright</key><string>© $(date +%Y) PyModel LLC</string>
+    <key>NSHumanReadableCopyright</key><string>© $(date +%Y) PyModel LLC. All rights reserved.</string>
+${UPDATE_KEYS}
 </dict>
 </plist>
 PLIST
@@ -54,6 +67,9 @@ cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 cp "$SERVER" "$APP/Contents/MacOS/llama-server"
 cp "$ROOT/THIRD_PARTY_NOTICES" "$APP/Contents/Resources/"
 cp -R "$ROOT/Resources/AgentIcons" "$APP/Contents/Resources/"
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+ditto "$BIN_DIR/Sparkle.framework" "$SPARKLE"
+rm -rf "${SPARKLE:?}/XPCServices" "${SPARKLE:?}/Versions/B/XPCServices"
 
 chmod -R u+w "$APP"
 xattr -cr "$APP"
@@ -63,6 +79,9 @@ if [[ -z "$APP_IDENTITY" ]]; then
 else
   SIGN=(--force --timestamp --options runtime --sign "$APP_IDENTITY")
 fi
+codesign "${SIGN[@]}" "$SPARKLE/Versions/B/Autoupdate"
+codesign "${SIGN[@]}" "$SPARKLE/Versions/B/Updater.app"
+codesign "${SIGN[@]}" "$SPARKLE"
 codesign "${SIGN[@]}" "$APP/Contents/MacOS/llama-server"
 codesign "${SIGN[@]}" "$APP"
 codesign --verify --deep --strict "$APP"
