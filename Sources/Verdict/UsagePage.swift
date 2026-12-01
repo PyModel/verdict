@@ -8,6 +8,7 @@ struct UsagePage: View {
     @State private var error: String?
     @State private var metric = UsageMetric.requests
     @State private var importing = false
+    @State private var imports = 0
 
     private var fileURL: URL? {
         filePath.isEmpty ? nil : URL(filePath: filePath)
@@ -41,7 +42,7 @@ struct UsagePage: View {
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json], onCompletion: imported)
-        .task(id: filePath) {
+        .task(id: "\(imports):\(filePath)") {
             await load()
         }
     }
@@ -52,7 +53,9 @@ struct UsagePage: View {
 
     private func imported(_ result: Result<URL, any Error>) {
         switch result {
-        case .success(let url): filePath = url.path(percentEncoded: false)
+        case .success(let url):
+            filePath = url.path(percentEncoded: false)
+            imports += 1
         case .failure(let failure): error = failure.localizedDescription
         }
     }
