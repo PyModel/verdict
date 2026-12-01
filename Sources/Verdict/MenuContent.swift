@@ -23,7 +23,7 @@ struct MenuContent: View {
             Divider().padding(.vertical, 6)
 
             PanelRow(title: "Overview…", action: openDashboard) {
-                Image(systemName: "rectangle.split.2x1")
+                Image(systemName: "chart.bar.xaxis")
             }
 
             HStack {
