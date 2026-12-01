@@ -5,7 +5,7 @@ extension ServerState {
     var indicatorColor: Color {
         switch self {
         case .ready: .green
-        case .loading, .restarting: .yellow
+        case .loading, .restarting: .orange
         case .failed: .red
         case .stopped: .gray
         }
