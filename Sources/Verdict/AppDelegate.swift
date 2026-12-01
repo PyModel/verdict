@@ -10,8 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return try await DecisionsClient().send(request, to: url, secretFile: secretFile)
     }
     let updater = SoftwareUpdater()
+    let reporter = IssueReporter()
     private let onboarding = OnboardingWindow()
-    private var openDashboard: (() -> Void)?
+    private var openWindow: ((String) -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         updater.start()
@@ -28,12 +29,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { openDashboard?() }
+        if !flag { openWindow?(DashboardView.windowID) }
         return true
     }
 
-    func registerDashboardOpener(_ open: @escaping () -> Void) {
-        openDashboard = open
+    func registerWindowOpener(_ open: @escaping (String) -> Void) {
+        guard openWindow == nil else { return }
+        openWindow = open
+        Task { await promptForNewCrashes() }
+    }
+
+    private func promptForNewCrashes() async {
+        guard await reporter.needsCrashPrompt() else { return }
+        openWindow?(IssueReporter.windowID)
+        NSApp.activate()
     }
 
     func showOnboarding() {
