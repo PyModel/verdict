@@ -1,0 +1,36 @@
+import SwiftUI
+
+struct UpdatesPane: View {
+    @Bindable var updater: SoftwareUpdater
+
+    private var lastCheck: String {
+        updater.lastCheck.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Never"
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Version", value: AppBuild.versionLine)
+                if updater.isAvailable {
+                    LabeledContent("Last checked", value: lastCheck)
+                    Button("Check for Updates…", action: updater.checkForUpdates)
+                        .disabled(!updater.canCheckForUpdates)
+                } else {
+                    Text("Updates are unavailable in this build. Signed releases from GitHub update themselves.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if updater.isAvailable {
+                Section {
+                    Toggle("Check for updates automatically", isOn: $updater.automaticallyChecksForUpdates)
+                    Toggle("Download and install updates automatically", isOn: $updater.automaticallyDownloadsUpdates)
+                        .disabled(!updater.automaticallyChecksForUpdates)
+                } footer: {
+                    Text("Once a day, Verdict asks GitHub for a newer signed release. Nothing about you or your requests is sent.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
