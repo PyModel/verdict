@@ -30,6 +30,7 @@ struct MenuContent: View {
                 PortPicker(supervisor: supervisor)
                     .labelsHidden()
                     .fixedSize()
+                    .focusable(false)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
