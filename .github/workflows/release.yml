@@ -26,16 +26,36 @@ jobs:
     steps:
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
-      - name: Check the release pull request
-        if: steps.release.outputs.release_created != 'true'
+      - name: Serve the update feed as soon as the release exists
+        if: steps.release.outputs.release_created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
         run: |
-          branches=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" --json headRefName --jq '.[].headRefName')
-          for branch in $branches; do
-            gh workflow run ci.yml --ref "$branch" --repo "$GITHUB_REPOSITORY"
-            echo "Started ci on $branch"
-          done
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName' | grep -vxF "$TAG" | head -n 1 || true)
+          if [[ -z "$previous" ]]; then
+            echo "No earlier release, so there is no feed to carry over"
+            exit 0
+          fi
+          seed="$RUNNER_TEMP/seed"
+          if gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern appcast.xml --dir "$seed"; then
+            gh release upload "$TAG" "$seed/appcast.xml" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "$previous has no appcast.xml to carry over"
+          fi
+      - name: Check the release pull request
+        if: steps.release.outputs.pr != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
+        run: |
+          if gh workflow run ci.yml --ref "$BRANCH" --repo "$GITHUB_REPOSITORY"; then
+            echo "Started ci on $BRANCH"
+          elif gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" --silent; then
+            exit 1
+          else
+            echo "::notice::$BRANCH no longer exists, so its pull request was merged or closed"
+          fi
 
   publish:
     needs: release-please
@@ -64,22 +84,6 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Keep the update feed served while this release builds
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName' | grep -vxF "$TAG" | head -n 1 || true)
-          if [[ -z "$previous" ]]; then
-            echo "No earlier release, so there is no feed to carry over"
-            exit 0
-          fi
-          seed="$RUNNER_TEMP/seed"
-          if gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern appcast.xml --dir "$seed"; then
-            gh release upload "$TAG" "$seed/appcast.xml" --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            echo "$previous has no appcast.xml to carry over"
-          fi
       - name: Xcode version
         id: xcode
         run: echo "hash=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
@@ -93,6 +97,8 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: Scripts/build_server.sh
       - run: Scripts/check_server.sh build/llama-server
+      - name: Resolve packages
+        run: Scripts/resolve_packages.sh
       - run: swift test
       - name: Import the PyModel Developer ID certificate
         env:
