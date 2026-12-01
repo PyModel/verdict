@@ -21,6 +21,7 @@ struct PanelRow<Trailing: View>: View {
             .background(isHovered ? AnyShapeStyle(.selection.opacity(0.25)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
         }
         .buttonStyle(.plain)
+        .focusable(false)
         .onHover { isHovered = $0 }
     }
 }
