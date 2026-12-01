@@ -13,6 +13,9 @@ found=$(
     git grep "${scope[@]}" -n -E '(^|[[:space:]])(//|/\*)' -- '*.swift' | grep -v -E '^Package\.swift:1:// swift-tools-version:'
     git grep "${scope[@]}" -n -E '(^|[[:space:]])#' -- '*.sh' | grep -v -E '^[^:]+:1:#!'
     git grep "${scope[@]}" -n -E '(^|[[:space:]])#' -- '*.yml' '*.yaml' | grep -v -E '@[0-9a-f]{40}[[:space:]]#[[:space:]]v[0-9][0-9.]*$'
+    git grep "${scope[@]}" -n -E '(^|[[:space:]])(//|/\*)' -- '*.js' '*.mjs' '*.jsonc'
+    git grep "${scope[@]}" -n -E '(^|[[:space:]])#' -- '*.py'
+    git grep "${scope[@]}" -n -F '<!--' -- '*.svg' '*.xml' '*.html'
   } || true
 )
 
