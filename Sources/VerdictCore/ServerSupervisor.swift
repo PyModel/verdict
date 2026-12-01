@@ -27,11 +27,13 @@ public final class ServerSupervisor {
     public init(
         executableURL: URL?,
         configURL: URL = ServerConfig.fileURL,
+        logURL: URL = ServerSupervisor.logURL,
         stopGracePeriod: Duration = .seconds(5),
         crashRestartDelay: Duration = .seconds(1)
     ) {
         self.executableURL = executableURL
         self.configURL = configURL
+        self.serverLogURL = logURL
         self.stopGracePeriod = stopGracePeriod
         self.crashRestartDelay = crashRestartDelay
         loadConfig()
@@ -60,6 +62,8 @@ public final class ServerSupervisor {
             updateConfig { $0.networkAuth = newValue }
         }
     }
+
+    public let serverLogURL: URL
 
     public var apiKeyURL: URL {
         configURL.deletingLastPathComponent().appending(path: "api-key")
@@ -151,7 +155,7 @@ public final class ServerSupervisor {
 
         let log: FileHandle
         do {
-            log = try Self.openLog(at: Self.logURL)
+            log = try Self.openLog(at: serverLogURL)
         } catch {
             state = .failed("Could not open log: \(error.localizedDescription)")
             return
