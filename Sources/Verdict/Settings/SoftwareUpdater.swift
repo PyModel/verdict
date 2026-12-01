@@ -64,7 +64,7 @@ final class SoftwareUpdater {
             try updater.start()
         } catch {
             Logger(subsystem: "com.pymodel.verdict", category: "updates").error("The updater could not start: \(error.localizedDescription, privacy: .public)")
-            NSAlert(error: error).runModal()
+            DispatchQueue.main.async { NSAlert(error: error).runModal() }
         }
     }
 

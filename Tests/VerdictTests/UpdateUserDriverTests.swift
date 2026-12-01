@@ -63,8 +63,26 @@ struct UpdateUserDriverTests {
         #expect(installing.source?.alphaValue == 1)
     }
 
+    @Test func leavesProgressBarsInOtherWindowsAlone() throws {
+        _ = NSApplication.shared
+        let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+        let bar = NSProgressIndicator(frame: NSRect(x: 10, y: 30, width: 280, height: 20))
+        bar.isIndeterminate = false
+        other.contentView?.addSubview(bar)
+        other.orderFront(nil)
+        defer { other.orderOut(nil) }
+        let driver = UpdateUserDriver(hostBundle: try Self.hostBundle(), delegate: nil)
+        defer { driver.dismissUpdateInstallation() }
+
+        driver.showDownloadInitiated(cancellation: {})
+        driver.showDownloadDidReceiveExpectedContentLength(100)
+
+        #expect(other.contentView.flatMap(Self.instantBar(in:)) == nil)
+        #expect(bar.alphaValue == 1)
+    }
+
     private static func mirror() throws -> InstantProgressBar {
-        let mirrors = NSApp.windows.filter(\.isVisible).compactMap { $0.contentView.flatMap(instantBar(in:)) }
+        let mirrors = NSApp.windows.filter { $0.isVisible && UpdateUserDriver.isSparkleStatusWindow($0) }.compactMap { $0.contentView.flatMap(instantBar(in:)) }
         #expect(mirrors.count == 1)
         return try #require(mirrors.first)
     }

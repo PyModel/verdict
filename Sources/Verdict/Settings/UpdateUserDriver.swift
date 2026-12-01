@@ -38,7 +38,7 @@ final class UpdateUserDriver: SPUStandardUserDriver {
     }
 
     private func mirrorProgress() {
-        for window in NSApp.windows where window.isVisible {
+        for window in NSApp.windows where window.isVisible && Self.isSparkleStatusWindow(window) {
             guard let bar = window.contentView.flatMap(Self.progressBar(in:)), let parent = bar.superview else { continue }
             let mirror = parent.subviews.lazy.compactMap { $0 as? InstantProgressBar }.first(where: { $0.source === bar }) ?? {
                 let mirror = InstantProgressBar(source: bar)
@@ -47,6 +47,10 @@ final class UpdateUserDriver: SPUStandardUserDriver {
             }()
             mirror.sync()
         }
+    }
+
+    static func isSparkleStatusWindow(_ window: NSWindow) -> Bool {
+        window.windowController.map { NSStringFromClass(type(of: $0)) == "SUStatusController" } ?? false
     }
 
     private static func progressBar(in view: NSView) -> NSProgressIndicator? {
