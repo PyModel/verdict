@@ -5,56 +5,29 @@ struct DecisionWorkspace: View {
     let supervisor: ServerSupervisor
     @Bindable var model: DashboardModel
 
-    @State private var serverMemory: UInt64?
-
     private var mode: VerificationMode { model.mode }
     private var run: RunState { model.run(for: mode) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DashboardMetrics.large) {
-                Picker("Mode", selection: $model.mode) {
-                    ForEach(VerificationMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.large)
-
-                RequestHeader(mode: mode, endpoint: supervisor.config.decisionsURL, run: run)
-
-                DraftEditor(mode: mode, draft: $model[draft: mode])
-
-                runControls
-
-                Divider()
-
-                DecisionResultView(run: run, isStale: model.isStale(mode))
-            }
-            .padding(DashboardMetrics.inset)
-            .background(.background.secondary, in: .rect(cornerRadius: DashboardMetrics.cornerRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: DashboardMetrics.cornerRadius)
-                    .strokeBorder(.separator)
-            }
-            .frame(maxWidth: DashboardMetrics.contentWidth)
-            .padding(DashboardMetrics.inset)
-            .frame(maxWidth: .infinity)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            RuntimeTelemetryView(
-                requestTime: completed?.response.requestTime,
-                inputTokens: completed?.response.inputTokens,
-                sharesOnNetwork: supervisor.config.shareOnNetwork,
-                isRunning: supervisor.state.isRunning,
-                serverMemory: serverMemory,
-                modelVariant: supervisor.config.modelVariant
+        VStack(spacing: 0) {
+            WorkspaceHeader(
+                mode: mode,
+                endpoint: supervisor.config.decisionsURL,
+                serverReady: supervisor.state.isReady,
+                canRun: model.canRun(mode),
+                isRunning: run.isRunning,
+                start: start,
+                cancel: cancel
             )
+            Divider()
+            HSplitView {
+                RequestColumn(mode: mode, draft: $model[draft: mode])
+                    .frame(minWidth: 320, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
+                ResultColumn(mode: mode, run: run, isStale: model.isStale(mode))
+                    .frame(minWidth: 280, idealWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
-        .task(id: TelemetryKey(completedAt: completed?.completedAt, state: supervisor.state)) {
-            serverMemory = supervisor.serverMemoryBytes
-        }
+        .navigationTitle(mode.title)
     }
 
     private var completed: CompletedRun? {
