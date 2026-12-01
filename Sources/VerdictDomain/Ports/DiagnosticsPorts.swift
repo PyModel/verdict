@@ -1,9 +1,17 @@
 import Foundation
 
-public protocol UsageStore: Sendable {
-    var hasStoredReport: Bool { get }
-    func load() throws -> UsageReport
-    func importFile(from source: URL) throws -> UsageReport
+public struct RequestLogReadResult: Equatable, Sendable {
+    public let stamp: LogStamp
+    public let requests: [AgentRequest]
+
+    public init(stamp: LogStamp, requests: [AgentRequest]) {
+        self.stamp = stamp
+        self.requests = requests
+    }
+}
+
+public protocol RequestLogReader: Sendable {
+    func readRequestsIfChanged(since previous: LogStamp?) throws -> RequestLogReadResult?
 }
 
 public struct LogReadResult: Equatable, Sendable {

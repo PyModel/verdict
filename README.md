@@ -189,6 +189,11 @@ model or pick it on the Model page.
 
 The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 
+Overview shows every request your agents send: which agent asked, when, whether it worked, how long it took and how
+many tokens it used. Verdict keeps these records in `~/Library/Logs/Verdict/requests.jsonl` (5 MB, then one older
+file) and never saves prompts or answers. Agents are named by an `X-Verdict-Client` header or, without one, by their
+`User-Agent`.
+
 ## Performance
 
 Measured on an Apple M5 Max (128 GB unified memory) with the bundled `llama-server` (vs the previous engine):

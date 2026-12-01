@@ -564,49 +564,6 @@ final class InMemoryPreferencesStore: PreferencesStore, @unchecked Sendable {
     }
 }
 
-final class FakeUsageStore: UsageStore, @unchecked Sendable {
-    private let lock = OSAllocatedUnfairLock<State>(initialState: State())
-
-    private struct State {
-        var stored: UsageReport?
-        var importReports: [URL: UsageReport] = [:]
-        var importedURLs: [URL] = []
-        var loadError: (any Error)?
-    }
-
-    var hasStoredReport: Bool { lock.withLock { $0.stored != nil } }
-    var importedURLs: [URL] { lock.withLock { $0.importedURLs } }
-
-    func setStored(_ report: UsageReport?) {
-        lock.withLock { $0.stored = report }
-    }
-
-    func setLoadError(_ error: (any Error)?) {
-        lock.withLock { $0.loadError = error }
-    }
-
-    func registerImport(_ report: UsageReport, for url: URL) {
-        lock.withLock { $0.importReports[url] = report }
-    }
-
-    func load() throws -> UsageReport {
-        try lock.withLock { state in
-            if let error = state.loadError { throw error }
-            guard let stored = state.stored else { throw UsageReportError.unreadable }
-            return stored
-        }
-    }
-
-    func importFile(from source: URL) throws -> UsageReport {
-        try lock.withLock { state in
-            state.importedURLs.append(source)
-            guard let report = state.importReports[source] else { throw UsageReportError.unreadable }
-            state.stored = report
-            return report
-        }
-    }
-}
-
 final class FakeLogReader: LogReader, @unchecked Sendable {
     let displayPath = "/fake/server.log"
     let byteLimit = 256_000
