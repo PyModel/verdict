@@ -8,7 +8,6 @@ import VerdictInfrastructure
 
 @MainActor
 struct SettingsLayoutRenderTests {
-    static let maxAspect: CGFloat = 0.6
 
     private func makeSupervisor(in folder: URL) -> ServerSupervisor {
         let models = folder.appending(path: "models")
@@ -47,11 +46,11 @@ struct SettingsLayoutRenderTests {
 
         let local = try layOut(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {}), named: "settings-general")
         #expect(local.width == SettingsView.width)
-        #expect(local.height <= local.width * Self.maxAspect, "General settings are \(local.width) × \(local.height)")
+        #expect(local.height <= SettingsView.height, "General settings are \(local.width) × \(local.height)")
 
         supervisor.shareOnNetwork = true
         let shared = try layOut(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {}), named: "settings-general-network")
-        #expect(shared.height <= shared.width * Self.maxAspect, "General settings with network access are \(shared.width) × \(shared.height)")
+        #expect(shared.height <= SettingsView.height, "General settings with network access are \(shared.width) × \(shared.height)")
     }
 
     @Test func theSupportNoteFitsItsWindow() throws {

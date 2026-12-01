@@ -59,6 +59,7 @@ struct GeneralSettingsPane: View {
     static func idleTitle(_ minutes: Int) -> String {
         switch minutes {
         case 0: "Never"
+        case 1: "After 1 minute"
         case 60: "After 1 hour"
         default: "After \(minutes) minutes"
         }
