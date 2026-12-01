@@ -29,6 +29,10 @@ struct ActivitySegment: Identifiable, Equatable {
         }
     }
 
+    static func tooltipOpensLeading(at start: Date, in domain: ClosedRange<Date>) -> Bool {
+        start >= domain.lowerBound.addingTimeInterval(domain.upperBound.timeIntervalSince(domain.lowerBound) / 2)
+    }
+
     static func peak(_ buckets: [UsageBucket], metric: UsageMetric) -> (start: Date, total: Int)? {
         Dictionary(grouping: buckets, by: \.start)
             .map { (start: $0.key, total: $0.value.reduce(0) { $0 + metric.value($1) }) }
@@ -86,10 +90,10 @@ struct ActivityChart: View {
                 )
                 .foregroundStyle(.clear)
                 .annotation(
-                    position: .top,
-                    alignment: .center,
-                    spacing: 6,
-                    overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
+                    position: ActivitySegment.tooltipOpensLeading(at: start, in: snapshot.domain) ? .leading : .trailing,
+                    alignment: .top,
+                    spacing: 8,
+                    overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
                 ) {
                     ActivityTooltip(
                         start: start,
