@@ -29,14 +29,4 @@ extension ServerState {
         case .stopped: "Server Stopped"
         }
     }
-
-    var statusTitle: String {
-        switch self {
-        case .ready: "Running"
-        case .loading: "Starting"
-        case .restarting: "Restarting"
-        case .failed: "Failed"
-        case .stopped: "Stopped"
-        }
-    }
 }

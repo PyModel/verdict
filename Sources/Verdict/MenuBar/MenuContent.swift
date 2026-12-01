@@ -90,23 +90,23 @@ struct MenuContent: View {
 
     private func openDashboard() {
         openWindow(id: DashboardView.windowID)
-        NSApp.activate()
+        WindowRaiser.raise(windowID: DashboardView.windowID)
     }
 
     private func showAbout() {
         settingsTab = .about
         openSettings()
-        NSApp.activate()
+        WindowRaiser.raiseSettings()
     }
 
     private func reportIssue() {
         openWindow.reportBug(with: reporter)
-        NSApp.activate()
+        WindowRaiser.raise(windowID: ReportIssueView.windowID)
     }
 
     private func showSettings() {
         openSettings()
-        NSApp.activate()
+        WindowRaiser.raiseSettings()
     }
 
     private func copyAPIURL() {

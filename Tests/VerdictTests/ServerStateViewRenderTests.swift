@@ -17,6 +17,13 @@ struct ServerStateViewRenderTests {
 
     static let width: CGFloat = 560
 
+    @Test func localServerRowLeadsAFailureWithFailed() {
+        #expect(LocalServerRow.statusLine(for: .failed("Port 8080 is in use.")) == "Failed: Port 8080 is in use.")
+        for (name, state) in Self.states where name != "failed" {
+            #expect(LocalServerRow.statusLine(for: state) == state.summary)
+        }
+    }
+
     private func render(_ view: some View, named name: String) throws -> CGImage {
         let renderer = ImageRenderer(content: view.frame(width: Self.width).padding(8).background(Color(nsColor: .windowBackgroundColor)))
         renderer.scale = 2

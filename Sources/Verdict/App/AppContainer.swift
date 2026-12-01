@@ -14,6 +14,8 @@ final class AppContainer {
     let serverLog: ServerLogModel
     let reporter: IssueReporter
     let updater: SoftwareUpdater
+    let supportPrompt: SupportPrompt
+    let loginItem: LoginItem
 
     init(
         desktop: any DesktopServices,
@@ -24,7 +26,9 @@ final class AppContainer {
         serverLog: ServerLogModel,
         reporter: IssueReporter,
         updater: SoftwareUpdater,
-        onboarding: ModelOnboardingModel
+        onboarding: ModelOnboardingModel,
+        supportPrompt: SupportPrompt,
+        loginItem: LoginItem
     ) {
         self.desktop = desktop
         self.supervisor = supervisor
@@ -35,6 +39,8 @@ final class AppContainer {
         self.reporter = reporter
         self.updater = updater
         self.onboarding = onboarding
+        self.supportPrompt = supportPrompt
+        self.loginItem = loginItem
     }
 
     static func live(bundle: Bundle = .main, paths: AppPaths = .standard) -> AppContainer {
@@ -93,7 +99,9 @@ final class AppContainer {
             serverLog: serverLog,
             reporter: reporter,
             updater: updater,
-            onboarding: onboarding
+            onboarding: onboarding,
+            supportPrompt: SupportPrompt(preferences: preferences),
+            loginItem: LoginItem()
         )
     }
 }

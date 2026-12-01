@@ -21,17 +21,17 @@ struct LocalServerRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Local Server")
                         .font(.headline)
-                    HStack(spacing: 4) {
-                        StatusDot(title: state.statusTitle, color: state.indicatorColor)
-                        Text(verbatim: "·")
-                        Text(state.summary)
-                            .lineLimit(2)
-                    }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                    StatusDot(title: Self.statusLine(for: state), color: state.indicatorColor)
+                        .lineLimit(2)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
             }
         }
+    }
+
+    static func statusLine(for state: ServerState) -> String {
+        if case .failed(let reason) = state { "Failed: " + reason } else { state.summary }
     }
 }
