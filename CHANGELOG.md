@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/PyModel/verdict/compare/v0.3.0...v0.4.0) (2026-12-01)
+
+
+### Features
+
+* notify when a background check finds an update ([#31](https://github.com/PyModel/verdict/issues/31)) ([4374c43](https://github.com/PyModel/verdict/commit/4374c43e9f6cad74a63fc258db6f6e6f7a091f94))
+
 ## [0.3.0](https://github.com/PyModel/verdict/compare/v0.2.0...v0.3.0) (2026-12-01)
 
 
