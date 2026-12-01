@@ -30,36 +30,11 @@ struct DecisionWorkspace: View {
         .navigationTitle(mode.title)
     }
 
-    private var completed: CompletedRun? {
-        if case .finished(let completed) = run { completed } else { nil }
+    private func start() {
+        model.start(mode)
     }
 
-    private var runControls: some View {
-        HStack(spacing: DashboardMetrics.medium) {
-            if !supervisor.state.isReady {
-                Label("The server must be ready to run a request.", systemImage: "info.circle")
-            } else if !model.canRun(mode) {
-                Text("Fill in every required field to run.")
-            }
-            Spacer()
-            if run.isRunning {
-                ProgressView()
-                    .controlSize(.small)
-                Button("Cancel") { model.cancel(mode) }
-                    .keyboardShortcut(.cancelAction)
-            }
-            Button("Run \(mode.title)", systemImage: "play.fill") { model.start(mode) }
-                .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.borderedProminent)
-                .disabled(!supervisor.state.isReady || !model.canRun(mode) || run.isRunning)
-                .help("Send this request to the local server (⌘↩)")
-        }
-        .font(.callout)
-        .foregroundStyle(.secondary)
+    private func cancel() {
+        model.cancel(mode)
     }
-}
-
-private struct TelemetryKey: Equatable {
-    let completedAt: Date?
-    let state: ServerState
 }
