@@ -30,11 +30,18 @@ final class SoftwareUpdater {
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var observers: Set<AnyCancellable> = []
     @ObservationIgnored private let reminder = UpdateReminder()
+    @ObservationIgnored private var notifier: UpdateNotifier?
 
     init(bundle: Bundle = .main) {
         self.configuration = UpdateConfiguration(info: bundle.infoDictionary, bundleURL: bundle.bundleURL)
-        reminder.found = { [weak self] version in self?.pendingUpdate = version }
-        reminder.finished = { [weak self] in self?.pendingUpdate = nil }
+        reminder.found = { [weak self] version in
+            self?.pendingUpdate = version
+            self?.notifier?.announce(version: version)
+        }
+        reminder.finished = { [weak self] in
+            self?.pendingUpdate = nil
+            self?.notifier?.withdraw()
+        }
     }
 
     var isAvailable: Bool { configuration != nil }
@@ -43,6 +50,9 @@ final class SoftwareUpdater {
 
     func start() {
         guard isAvailable, controller == nil else { return }
+        let notifier = UpdateNotifier()
+        notifier.onOpen = { [weak self] in self?.checkForUpdates() }
+        self.notifier = notifier
         let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: reminder)
         self.controller = controller
         let updater = controller.updater
