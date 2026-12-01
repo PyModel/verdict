@@ -28,7 +28,7 @@ struct GeneralSettingsPane: View {
             } header: {
                 Text("Connection")
             } footer: {
-                Text("Changing the port or network access restarts the server.")
+                Text("Press Return to apply a new port. Changing the port or network access restarts the server.")
                     .foregroundStyle(.secondary)
             }
 
