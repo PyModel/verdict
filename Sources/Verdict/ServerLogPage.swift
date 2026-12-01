@@ -71,8 +71,8 @@ struct ServerLogPage: View {
         }
     }
 
-    private func scrollToEnd(_ proxy: ScrollViewProxy) {
-        guard follows, let last = shownLines.last else { return }
+    private func scrollToEnd(_ proxy: ScrollViewProxy, _ shown: [LogLine]) {
+        guard follows, let last = shown.last else { return }
         proxy.scrollTo(last.id, anchor: .bottom)
     }
 
@@ -81,14 +81,18 @@ struct ServerLogPage: View {
     }
 
     private func reload(repeating: Bool) async {
+        let url = ServerSupervisor.logURL
         repeat {
+            let previous = stamp
             do {
-                let text = try await LogTail.read(ServerSupervisor.logURL)
-                let parsed = LogLine.parse(text)
-                if parsed != lines { lines = parsed }
+                if let update = try await Task.detached(operation: { try LogTail.linesIfChanged(url, since: previous) }).value {
+                    stamp = update.stamp
+                    lines = update.lines
+                }
                 error = nil
             } catch {
-                self.error = "Verdict has not written \(ServerSupervisor.logURL.path(percentEncoded: false)) yet."
+                stamp = nil
+                self.error = "Verdict has not written \(url.path(percentEncoded: false)) yet."
             }
             guard repeating else { return }
             try? await Task.sleep(for: .seconds(2))
