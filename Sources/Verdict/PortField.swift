@@ -18,7 +18,7 @@ struct PortField: View {
                 .frame(width: 72)
                 .focused($isFocused)
                 .onSubmit(apply)
-                .help("A port from \(PortInput.allowed.lowerBound) to \(PortInput.allowed.upperBound). Press Return to apply; the server restarts.")
+                .help("A port from \(PortInput.allowed.lowerBound) to \(PortInput.allowed.upperBound). Press Return to apply; the server restarts. Leaving the field without Return keeps the current port.")
             if let problem {
                 Text(problem)
                     .font(.caption)
@@ -29,7 +29,7 @@ struct PortField: View {
         .onAppear(perform: showCurrentPort)
         .onChange(of: supervisor.port, showCurrentPort)
         .onChange(of: isFocused) {
-            if !isFocused { apply() }
+            if !isFocused { showCurrentPort() }
         }
     }
 
