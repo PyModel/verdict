@@ -29,10 +29,6 @@ struct ActivitySegment: Identifiable, Equatable {
         }
     }
 
-    static func tooltipOpensLeading(at start: Date, in domain: ClosedRange<Date>) -> Bool {
-        start >= domain.lowerBound.addingTimeInterval(domain.upperBound.timeIntervalSince(domain.lowerBound) / 2)
-    }
-
     static func peak(_ buckets: [UsageBucket], metric: UsageMetric) -> (start: Date, total: Int)? {
         Dictionary(grouping: buckets, by: \.start)
             .map { (start: $0.key, total: $0.value.reduce(0) { $0 + metric.value($1) }) }
@@ -85,9 +81,9 @@ struct ActivityChart: View {
                 RectangleMark(x: .value("Selected", start, unit: snapshot.range.bucket))
                     .foregroundStyle(.clear)
                     .annotation(
-                        position: ActivitySegment.tooltipOpensLeading(at: start, in: snapshot.domain) ? .leading : .trailing,
-                        alignment: .top,
-                        spacing: 6,
+                        position: .overlay,
+                        alignment: .topLeading,
+                        spacing: 0,
                         overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
                     ) {
                         ActivityTooltip(
