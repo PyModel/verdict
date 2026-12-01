@@ -19,6 +19,7 @@ public struct DecisionResponse: Equatable, Sendable {
     public let model: String?
     public let inputTokens: Int?
     public let requestTime: Duration
+    public let rawJSON: String
 
     public func answer(_ key: String) -> Answer? {
         answers.first { $0.question.key == key }
@@ -43,8 +44,18 @@ public struct DecisionResponse: Equatable, Sendable {
             answers: answers,
             model: raw.model,
             inputTokens: raw.usage?.inputTokens,
-            requestTime: requestTime
+            requestTime: requestTime,
+            rawJSON: prettyPrinted(data)
         )
+    }
+
+    static func prettyPrinted(_ data: Data) -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: data),
+              let pretty = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        else {
+            return String(decoding: data, as: UTF8.self)
+        }
+        return String(decoding: pretty, as: UTF8.self)
     }
 
     private struct Wire: Decodable {
