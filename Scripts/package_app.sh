@@ -51,6 +51,7 @@ PLIST
 cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 cp "$SERVER" "$APP/Contents/MacOS/llama-server"
 cp "$ROOT/THIRD_PARTY_NOTICES" "$APP/Contents/Resources/"
+cp -R "$ROOT/Resources/AgentIcons" "$APP/Contents/Resources/"
 
 chmod -R u+w "$APP"
 xattr -cr "$APP"
