@@ -6,9 +6,9 @@ struct MenuContent: View {
     let downloader: ModelDownloader
     let showOnboarding: () -> Void
 
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @State private var copied: String?
-
-    private static let portChoices = [8080, 8012, 8013, 8014]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -20,16 +20,16 @@ struct MenuContent: View {
 
             Divider().padding(.vertical, 6)
 
+            PanelRow(title: "Overview…", action: openDashboard) {
+                Image(systemName: "rectangle.split.2x1")
+            }
+
             HStack {
                 Text("Port")
                 Spacer()
-                Picker("Port", selection: $supervisor.port) {
-                    ForEach(portOptions, id: \.self) { port in
-                        Text(verbatim: String(port)).tag(port)
-                    }
-                }
-                .labelsHidden()
-                .fixedSize()
+                PortPicker(supervisor: supervisor)
+                    .labelsHidden()
+                    .fixedSize()
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
