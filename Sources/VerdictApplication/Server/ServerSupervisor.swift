@@ -206,7 +206,7 @@ public final class ServerSupervisor {
         guard running == nil, !relaunchAfterStopping else { return }
         cancelBackgroundWork()
         crashRestarts = 0
-        guard stoppingProcesses.isEmpty else {
+        guard stoppingProcesses.isEmpty, !runtime.hasLeftoverServer() else {
             state = .loading
             relaunchAfterStopping = true
             drainStoppingProcesses()
@@ -258,6 +258,10 @@ public final class ServerSupervisor {
             await process.stop(gracePeriod: stopGracePeriod)
             guard !Task.isCancelled else { return }
             stoppingProcesses.removeAll { $0 === process }
+        }
+        if runtime.hasLeftoverServer() {
+            await runtime.reclaimLeftoverServer(gracePeriod: stopGracePeriod)
+            guard !Task.isCancelled else { return }
         }
         transition = nil
         guard relaunchAfterStopping else { return }

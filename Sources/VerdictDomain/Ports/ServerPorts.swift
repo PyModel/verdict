@@ -50,6 +50,8 @@ public struct ServerLaunchResult: Sendable {
 
 public protocol InferenceRuntime: Sendable {
     func hasListener(onLoopbackPort port: ServerPort) -> Bool
+    func hasLeftoverServer() -> Bool
+    func reclaimLeftoverServer(gracePeriod: Duration) async
     func start(
         config: ServerConfig,
         secretFile: URL?,

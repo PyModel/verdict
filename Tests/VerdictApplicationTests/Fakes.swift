@@ -285,6 +285,14 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         lock.withLock { $0.busyPorts.contains(port) || $0.leftoverServerPorts.contains(port) }
     }
 
+    func hasLeftoverServer() -> Bool {
+        lock.withLock { !$0.leftoverServerPorts.isEmpty }
+    }
+
+    func reclaimLeftoverServer(gracePeriod: Duration) async {
+        lock.withLock { $0.leftoverServerPorts = [] }
+    }
+
     func start(
         config: ServerConfig,
         secretFile: URL?,
@@ -293,7 +301,7 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
     ) throws -> ServerLaunchResult {
         let (stopGate, crashStatus) = try lock.withLock { state -> (AsyncGate?, Int32?) in
             if let error = state.launchError { throw error }
-            state.leftoverServerPorts.remove(config.port)
+            if state.leftoverServerPorts.contains(config.port) { throw InferenceLaunchError.portInUse(config.port) }
             if state.busyPorts.contains(config.port) { throw InferenceLaunchError.portInUse(config.port) }
             if config.networkBinding.secretKind != nil, secretFile == nil { throw InferenceLaunchError.missingNetworkSecret }
             return (state.stopGate, state.crashOnLaunch)

@@ -111,12 +111,15 @@ struct ServerSupervisorTests {
         #expect(busy.supervisor.state == .failed("Port 8012 is in use"))
     }
 
-    @Test func leftoverServerFromACrashedSessionIsReclaimedInsteadOfBlockingThePort() {
+    @Test func leftoverServerFromACrashedSessionIsReclaimedOffTheMainActorBeforeLaunching() async {
         let fixture = makeFixture()
         fixture.runtime.leftoverServerPorts = [.default]
 
         fixture.supervisor.start()
+        #expect(fixture.supervisor.state == .loading)
+        #expect(fixture.runtime.launches.isEmpty)
 
+        await fixture.supervisor.waitForPendingRestart()
         #expect(fixture.runtime.launches.count == 1)
         #expect(fixture.supervisor.state == .loading)
     }

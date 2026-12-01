@@ -114,7 +114,7 @@ struct LlamaServerRuntimeTests {
         #expect(!FileManager.default.fileExists(atPath: pidFile.path(percentEncoded: false)))
     }
 
-    @Test(.timeLimit(.minutes(1))) func runtimeReclaimsAnOrphanedServerHoldingThePortBeforeLaunching() async throws {
+    @Test(.timeLimit(.minutes(1))) func reclaimingAnOrphanedServerFreesItsPortForTheNextLaunch() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let server = try compileListener(named: "llama-server", in: folder)
@@ -134,6 +134,13 @@ struct LlamaServerRuntimeTests {
 
         let runtime = LlamaServerRuntime(executableURL: server, pidFileURL: pidFile, logURL: folder.appending(path: "server.log"))
         let config = ServerConfig(port: port, modelPath: model.path(percentEncoded: false), mmprojPath: nil)
+        #expect(runtime.hasLeftoverServer())
+        #expect(throws: InferenceLaunchError.portInUse(port)) {
+            try runtime.start(config: config, secretFile: nil, stopGracePeriod: .seconds(2)) { _ in }
+        }
+
+        await runtime.reclaimLeftoverServer(gracePeriod: .seconds(2))
+        #expect(!runtime.hasLeftoverServer())
         let launched = try runtime.start(config: config, secretFile: nil, stopGracePeriod: .seconds(2)) { _ in }
         launched.process.stopSynchronously(gracePeriod: .milliseconds(200))
 

@@ -1,15 +1,20 @@
 import Darwin
 import Foundation
+import os
 
 struct ServerPIDFile: Sendable {
     let url: URL
+
+    private static let ownership = OSAllocatedUnfairLock()
 
     func prepareDirectory() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     }
 
     func record(_ pid: pid_t) throws {
-        try Data("\(pid)\n".utf8).write(to: url, options: .atomic)
+        try Self.ownership.withLock {
+            try Data("\(pid)\n".utf8).write(to: url, options: .atomic)
+        }
     }
 
     func recordedPID() -> pid_t? {
@@ -20,8 +25,10 @@ struct ServerPIDFile: Sendable {
     }
 
     func remove(ifRecording pid: pid_t) {
-        guard recordedPID() == pid else { return }
-        try? FileManager.default.removeItem(at: url)
+        Self.ownership.withLock {
+            guard recordedPID() == pid else { return }
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     func reclaimLeftoverServer(executable: URL, gracePeriod: Duration) {

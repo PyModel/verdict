@@ -70,12 +70,22 @@ public struct FileNetworkSecretStore: NetworkSecretStore {
         } catch {
             throw NetworkSecretError.unwritable(error.localizedDescription)
         }
-        guard FileManager.default.createFile(
-            atPath: url.path(percentEncoded: false),
-            contents: Data("\(secret)\n".utf8),
-            attributes: [.posixPermissions: 0o600]
-        ) else { throw NetworkSecretError.unwritable(url.lastPathComponent) }
-        try restrictPermissions(of: url)
+        let staging = url.deletingLastPathComponent().appending(path: ".\(url.lastPathComponent).\(UUID().uuidString)")
+        let descriptor = open(staging.path(percentEncoded: false), O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard descriptor >= 0 else {
+            throw NetworkSecretError.unwritable(String(cString: strerror(errno)))
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: Data("\(secret)\n".utf8))
+            try handle.close()
+            guard rename(staging.path(percentEncoded: false), url.path(percentEncoded: false)) == 0 else {
+                throw NetworkSecretError.unwritable(String(cString: strerror(errno)))
+            }
+        } catch {
+            unlink(staging.path(percentEncoded: false))
+            throw error as? NetworkSecretError ?? NetworkSecretError.unwritable(error.localizedDescription)
+        }
     }
 
     private static func restrictPermissions(of url: URL) throws {

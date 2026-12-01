@@ -60,6 +60,20 @@ public struct LlamaServerRuntime: InferenceRuntime {
         POSIXPortProbe.hasListener(onLoopbackPort: port)
     }
 
+    public func hasLeftoverServer() -> Bool {
+        pidFile.recordedPID() != nil
+    }
+
+    public func reclaimLeftoverServer(gracePeriod: Duration) async {
+        guard let executableURL else { return }
+        await Self.reclaim(pidFile, executable: executableURL, gracePeriod: gracePeriod)
+    }
+
+    @concurrent
+    private static func reclaim(_ pidFile: ServerPIDFile, executable: URL, gracePeriod: Duration) async {
+        pidFile.reclaimLeftoverServer(executable: executable, gracePeriod: gracePeriod)
+    }
+
     public func start(
         config: ServerConfig,
         secretFile: URL?,
@@ -69,7 +83,6 @@ public struct LlamaServerRuntime: InferenceRuntime {
         guard let executableURL else {
             throw InferenceLaunchError.executableMissing
         }
-        pidFile.reclaimLeftoverServer(executable: executableURL, gracePeriod: stopGracePeriod)
         guard !POSIXPortProbe.hasListener(onLoopbackPort: config.port) else {
             throw InferenceLaunchError.portInUse(config.port)
         }
