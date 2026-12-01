@@ -4,6 +4,7 @@ import VerdictCore
 struct MenuContent: View {
     @Bindable var supervisor: ServerSupervisor
     let downloader: ModelDownloader
+    let updates: UpdateModel
     let showOnboarding: () -> Void
 
     @Environment(\.openWindow) private var openWindow
@@ -53,6 +54,14 @@ struct MenuContent: View {
 
             Divider().padding(.vertical, 6)
 
+            if let release = updates.available {
+                PanelRow(title: "Update Available: \(release.version)", action: openUpdate) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .foregroundStyle(.tint)
+                }
+            }
+            PanelRow("About Verdict", action: AboutPanel.show)
+            PanelRow("Check for Updates…", action: checkForUpdates)
             PanelRow(title: "Settings…", action: showSettings) {
                 Text(verbatim: "⌘,").font(.callout)
             }
@@ -74,6 +83,17 @@ struct MenuContent: View {
 
     private func openDashboard() {
         openWindow(id: DashboardView.windowID)
+        NSApp.activate()
+    }
+
+    private func openUpdate() {
+        guard let release = updates.available else { return }
+        NSWorkspace.shared.open(release.downloadURL ?? release.pageURL)
+    }
+
+    private func checkForUpdates() {
+        Task { await updates.check() }
+        openSettings()
         NSApp.activate()
     }
 
