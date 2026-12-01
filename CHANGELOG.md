@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0](https://github.com/PyModel/verdict/compare/v0.5.0...v0.6.0) (2026-12-01)
+
+
+### Features
+
+* add launch at login, a thank-you note and tidier settings ([#36](https://github.com/PyModel/verdict/issues/36)) ([1fd57b3](https://github.com/PyModel/verdict/commit/1fd57b3c15a34d48416f986a757b314d817b05ff))
+* show real agent traffic on Overview ([#37](https://github.com/PyModel/verdict/issues/37)) ([f819366](https://github.com/PyModel/verdict/commit/f81936604cbbe207d8007f53dd8b552ef69e0bd7))
+* unload the model when the server sits idle ([#39](https://github.com/PyModel/verdict/issues/39)) ([8baabc7](https://github.com/PyModel/verdict/commit/8baabc733fc4853a58e7690b9e4ed9cbbbc2a401))
+
 ## [0.5.0](https://github.com/PyModel/verdict/compare/v0.4.0...v0.5.0) (2026-12-01)
 
 
