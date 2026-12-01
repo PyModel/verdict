@@ -25,11 +25,14 @@ private struct DraftFieldEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
-            HStack {
+            HStack(spacing: DashboardMetrics.medium) {
                 Text(title)
                     .font(.subheadline.bold())
                 Spacer()
                 if field.isMultiline {
+                    Text(TextStats(text: text).summary)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                     EditorActions(text: $text)
                 }
             }
@@ -37,7 +40,7 @@ private struct DraftFieldEditor: View {
                 TextEditor(text: $text)
                     .font(.callout.monospaced())
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 120, idealHeight: 220, maxHeight: .infinity)
+                    .frame(minHeight: 72, maxHeight: .infinity)
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
                             Text(field.prompt)
@@ -49,9 +52,6 @@ private struct DraftFieldEditor: View {
                     }
                     .inputBox()
                     .accessibilityLabel(field.title)
-                Text(TextStats(text: text).summary)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
             } else {
                 TextField(field.title, text: $text, prompt: Text(field.prompt), axis: .vertical)
                     .textFieldStyle(.plain)
@@ -103,7 +103,7 @@ private struct TextStats {
 private extension View {
     func inputBox() -> some View {
         padding(DashboardMetrics.small)
-            .background(.background, in: .rect(cornerRadius: DashboardMetrics.fieldCornerRadius))
+            .background(.quinary, in: .rect(cornerRadius: DashboardMetrics.fieldCornerRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: DashboardMetrics.fieldCornerRadius)
                     .strokeBorder(.separator)
