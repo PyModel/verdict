@@ -3,7 +3,7 @@ import os.path
 application = defines["app"]
 app_name = os.path.basename(application)
 
-format = "UDZO"
+format = "ULFO"
 filesystem = "HFS+"
 
 files = [application]
