@@ -6,6 +6,8 @@ struct NetworkAccessSection: View {
     let copied: String?
     let copy: (_ text: String, _ id: String) -> Void
 
+    @State private var keyError: String?
+
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
@@ -39,6 +41,13 @@ struct NetworkAccessSection: View {
             switch supervisor.networkAuth {
             case .apiKey:
                 PanelRow(title: "Copy API Key", action: copyAPIKey) { CopyIcon(isCopied: copied == "key") }
+                if let keyError {
+                    Label(keyError, systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                }
             case .password:
                 NetworkPasswordField(supervisor: supervisor)
                     .padding(.horizontal, 10)
@@ -56,8 +65,12 @@ struct NetworkAccessSection: View {
     }
 
     private func copyAPIKey() {
-        guard let key = try? ServerAPIKey.read(at: supervisor.apiKeyURL) else { return }
-        copy(key, "key")
+        do {
+            copy(try supervisor.readAPIKey(), "key")
+            keyError = nil
+        } catch {
+            keyError = error.localizedDescription
+        }
     }
 
     private func copyNetworkURL() {
