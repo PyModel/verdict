@@ -12,5 +12,6 @@ struct VerdictApp: App {
                 showOnboarding: appDelegate.showOnboarding
             )
         }
+        .menuBarExtraStyle(.window)
     }
 }

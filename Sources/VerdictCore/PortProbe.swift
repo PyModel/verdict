@@ -1,9 +1,7 @@
 import Darwin
 
 public enum PortProbe {
-    /// True when something accepts connections on the loopback port. Verdict never stops that process.
-    /// Connecting (not binding) ignores TIME_WAIT leftovers from a server that just stopped.
-    public static func isInUse(port: Int) -> Bool {
+    public static func hasListener(onLoopbackPort port: Int) -> Bool {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }
         defer { close(fd) }

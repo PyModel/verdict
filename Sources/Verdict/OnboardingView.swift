@@ -1,7 +1,6 @@
 import SwiftUI
 import VerdictCore
 
-/// First-run window: downloads Decider Flash v1.3, optionally with a Hugging Face token, then starts the server.
 struct OnboardingView: View {
     let supervisor: ServerSupervisor
     let downloader: ModelDownloader
@@ -29,15 +28,20 @@ struct OnboardingView: View {
                 }
                 tokenSection
                 Section("Status") {
-                    StatusView(phase: downloader.phase, serverState: supervisor.state, isDownloaded: downloader.isDownloaded)
+                    OnboardingStatusView(phase: downloader.phase, serverState: supervisor.state, isDownloaded: downloader.isDownloaded)
                 }
             }
             .formStyle(.grouped)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
 
             HStack {
                 Spacer()
                 if downloader.isBusy {
                     Button("Cancel Download", role: .cancel, action: downloader.cancel)
+                } else if downloader.isDownloaded, supervisor.state.isRunning {
+                    Button("Done", action: close)
+                        .keyboardShortcut(.defaultAction)
                 } else {
                     Button("Close", action: close)
                         .keyboardShortcut(.cancelAction)
@@ -76,10 +80,12 @@ struct OnboardingView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Signed-in downloads get higher rate limits. The token is kept in your keychain and sent only to huggingface.co.")
+                    .foregroundStyle(.secondary)
                 Link("Create a read token", destination: Self.tokensURL)
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -103,10 +109,9 @@ struct OnboardingView: View {
             tokenError = error.localizedDescription
             return
         }
-        // Only a config without its model is pointed at the download; a hand-set model is left alone.
-        let adoptRelease = supervisor.needsModel
+        let configHadNoModel = supervisor.needsModel
         downloader.download(release, token: token) { [supervisor, downloader, release] in
-            if adoptRelease {
+            if configHadNoModel {
                 supervisor.useModel(release, root: downloader.root)
             } else {
                 supervisor.start()
@@ -121,55 +126,6 @@ struct OnboardingView: View {
             tokenError = nil
         } catch {
             tokenError = error.localizedDescription
-        }
-    }
-}
-
-private struct OnboardingHeader: View {
-    var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.largeTitle)
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-                .accessibilityHidden(true)
-            Text("Welcome to Verdict")
-                .font(.title2.bold())
-            Text("Verdict serves a local decision model to your apps and agents.")
-                .foregroundStyle(.secondary)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.top, 24)
-        .padding(.horizontal)
-    }
-}
-
-private struct StatusView: View {
-    let phase: ModelDownloader.Phase
-    let serverState: ServerState
-    let isDownloaded: Bool
-
-    var body: some View {
-        switch phase {
-        case .downloading(let received, let total):
-            VStack(alignment: .leading) {
-                ProgressView(value: Double(received), total: Double(max(total, 1)))
-                    .accessibilityLabel("Model download")
-                Text("\(received.formatted(.byteCount(style: .file))) of \(total.formatted(.byteCount(style: .file)))")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-        case .verifying(let file):
-            HStack {
-                ProgressView().controlSize(.small)
-                Text("Checking \(file)…")
-            }
-        case .failed(let message):
-            Label(message, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.red)
-        case .finished, .idle:
-            Text(isDownloaded ? serverState.summary : "Not downloaded yet")
-                .foregroundStyle(.secondary)
         }
     }
 }

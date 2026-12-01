@@ -3,16 +3,11 @@ import Foundation
 import Observation
 import os
 
-/// Downloads a model release from Hugging Face, one file at a time.
-///
-/// A file reaches its final path only after its size and SHA-256 match the pinned values, so a half-written or
-/// corrupted file is never served. There is no automatic retry: a failure is reported, and the user retries.
 @MainActor
 @Observable
 public final class ModelDownloader {
     public enum Phase: Equatable, Sendable {
         case idle
-        /// Bytes received across all files of the release.
         case downloading(received: Int64, total: Int64)
         case verifying(file: String)
         case finished
@@ -20,10 +15,7 @@ public final class ModelDownloader {
     }
 
     public private(set) var phase: Phase = .idle
-    /// Whether every file of the last checked release is in place. The downloader owns this answer, so the
-    /// onboarding window and the menu cannot disagree about it.
     public private(set) var isDownloaded = false
-    /// Where releases are downloaded; the config must point inside it.
     public let root: URL
 
     public var isBusy: Bool {
@@ -33,26 +25,27 @@ public final class ModelDownloader {
         }
     }
 
+    nonisolated static let stallTimeout: TimeInterval = 60
+    nonisolated static let maxDownloadTime: TimeInterval = 12 * 60 * 60
+    nonisolated static let spareBytes: Int64 = 1_000_000_000
+
     private let session: URLSession
     private var job: Task<Void, Never>?
 
     public init(root: URL = ModelRelease.modelsRoot) {
         self.root = root
         let configuration = URLSessionConfiguration.default
-        // Stalls fail after a minute without data; the whole download may take hours on a slow line.
-        configuration.timeoutIntervalForRequest = 60
-        configuration.timeoutIntervalForResource = 12 * 60 * 60
+        configuration.timeoutIntervalForRequest = Self.stallTimeout
+        configuration.timeoutIntervalForResource = Self.maxDownloadTime
         session = URLSession(configuration: configuration)
     }
 
-    /// Rechecks the files on disk, for example after the user deleted them.
     public func refresh(_ release: ModelRelease) {
         guard !isBusy else { return }
-        isDownloaded = release.isDownloaded(in: root)
+        isDownloaded = release.hasExpectedSizes(in: root)
     }
 
-    /// Downloads the missing files of `release`, then calls `onFinish`. Does nothing while a download runs.
-    public func download(_ release: ModelRelease, token: String?, onFinish: @escaping @MainActor () -> Void) {
+    public func download(_ release: ModelRelease, token: String?, onSuccess: @escaping @MainActor () -> Void) {
         guard !isBusy else { return }
         phase = .downloading(received: 0, total: release.downloadSize)
         job = Task {
@@ -60,7 +53,7 @@ public final class ModelDownloader {
                 try await fetchMissingFiles(of: release, token: token)
                 isDownloaded = true
                 phase = .finished
-                onFinish()
+                onSuccess()
             } catch is CancellationError {
                 phase = .idle
             } catch let error as URLError where error.code == .cancelled {
@@ -126,9 +119,12 @@ public final class ModelDownloader {
             try? FileManager.default.removeItem(at: partial)
             throw error
         }
-        // A file of the wrong size may be in the way; rename(2) replaces it with the verified copy atomically.
-        guard rename(partial.path(percentEncoded: false), destination.path(percentEncoded: false)) == 0 else {
-            throw DownloadError(message: "Could not move \(file.name) into place (errno \(errno)).")
+        try Self.replaceAtomically(destination, with: partial, named: file.name)
+    }
+
+    nonisolated static func replaceAtomically(_ destination: URL, with verified: URL, named name: String) throws {
+        guard rename(verified.path(percentEncoded: false), destination.path(percentEncoded: false)) == 0 else {
+            throw DownloadError(message: "Could not move \(name) into place (errno \(errno)).")
         }
     }
 
@@ -152,8 +148,7 @@ public final class ModelDownloader {
     nonisolated static func requireFreeSpace(_ bytes: Int64, at folder: URL) throws {
         guard bytes > 0 else { return }
         let values = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        // Keep 1 GB spare so the download cannot fill the disk.
-        let needed = bytes + 1_000_000_000
+        let needed = bytes + spareBytes
         if let available = values.volumeAvailableCapacityForImportantUsage, available < needed {
             let format = ByteCountFormatStyle(style: .file)
             throw DownloadError(message: "Not enough disk space: \(format.format(needed)) needed, \(format.format(available)) free.")
@@ -178,7 +173,6 @@ struct DownloadError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Exposes the running task for progress, and keeps the token off redirects to other hosts.
 final class DownloadDelegate: NSObject, URLSessionTaskDelegate, Sendable {
     private let current = OSAllocatedUnfairLock<URLSessionTask?>(initialState: nil)
 
@@ -194,11 +188,10 @@ final class DownloadDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> URLRequest? {
-        Self.redirect(request)
+        Self.keepingTokenOnlyOnHuggingFace(request)
     }
 
-    /// Hugging Face redirects file downloads to signed CDN URLs, which need no token.
-    static func redirect(_ request: URLRequest) -> URLRequest {
+    static func keepingTokenOnlyOnHuggingFace(_ request: URLRequest) -> URLRequest {
         guard request.url?.scheme != "https" || request.url?.host() != "huggingface.co" else { return request }
         var stripped = request
         stripped.setValue(nil, forHTTPHeaderField: "Authorization")

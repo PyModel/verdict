@@ -1,8 +1,6 @@
 import Foundation
 import Security
 
-/// The optional Hugging Face access token, kept in the login keychain. Signed-in downloads get higher rate limits.
-/// The token is never logged or written to the config file.
 public enum HuggingFaceToken {
     public static let service = "com.pymodel.verdict"
     static let account = "huggingface-token"
@@ -16,7 +14,6 @@ public enum HuggingFaceToken {
         }
     }
 
-    /// The trimmed token when it has the shape of a Hugging Face token, otherwise nil.
     public static func validated(_ raw: String) -> String? {
         let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let allowed = token.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0) || $0 == "_") }
@@ -24,7 +21,6 @@ public enum HuggingFaceToken {
         return token
     }
 
-    /// Whether a token is saved, without reading the secret.
     public static func exists(service: String = service) throws -> Bool {
         switch SecItemCopyMatching(query(service) as CFDictionary, nil) {
         case errSecSuccess: return true
@@ -33,7 +29,6 @@ public enum HuggingFaceToken {
         }
     }
 
-    /// The saved token, or nil when there is none. A locked or denied keychain throws instead of reading as "no token".
     public static func load(service: String = service) throws -> String? {
         var request = query(service)
         request[kSecReturnData] = true
@@ -45,7 +40,6 @@ public enum HuggingFaceToken {
         return String(data: data, encoding: .utf8)
     }
 
-    /// Replaces the saved token in place, so a failed write never loses the previous one.
     public static func save(_ token: String, service: String = service) throws {
         let secret: [CFString: Any] = [kSecValueData: Data(token.utf8)]
         var status = SecItemUpdate(query(service) as CFDictionary, secret as CFDictionary)

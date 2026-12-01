@@ -10,8 +10,9 @@
 [![llama.cpp](https://img.shields.io/badge/runtime-llama.cpp-1f6feb)](https://github.com/ggml-org/llama.cpp)
 
 Verdict is a macOS menu bar app that runs the Decider Flash v1.3 decision model on your Mac and serves the Decisions
-API on `http://127.0.0.1:<port>/v1/decisions`. Nothing leaves the machine: the server binds to the loopback address
-only.
+API on `http://127.0.0.1:<port>/v1/decisions`. By default nothing leaves the machine: the server binds to the
+loopback address only. Turn on **Allow Network Access** to serve other Macs on your network; any client can call it unless you add an API key
+or a password.
 
 > [!NOTE]
 > Verdict is an independent project. It is not made by, endorsed by or affiliated with Perplexity AI. "Decider" refers
@@ -24,12 +25,15 @@ only.
 - **Decider v1.3 support.** Bundles a llama.cpp server with the protocol v4 changes that v1.3 needs: non-causal
   attention in the full-attention layers and chunked readouts. Stock llama.cpp and Decider.app 0.1.0 do not support v1.3.
 - **Text and images.** `choice`, `score` and `noul` questions over text, images, or both.
-- **Menu bar control.** Server status, port, restart, and quick access to the config file, the model files and the
-  log. No Dock icon.
+- **Menu bar control.** Server status, port, network access, restart, and quick access to the config file, the model
+  files and the log. No Dock icon.
+- **Serve other Macs.** Run Verdict on one Mac, such as a Mac mini, and call it from the others. Network access is
+  off by default. When on, every app can call it with no sign-in, unless you choose an API key or a password.
 - **One self-contained binary.** The bundled `llama-server` links only macOS system libraries, so the app runs on a
   Mac without Homebrew.
-- **Careful process handling.** Verdict never takes over a busy port, reports a crashed server instead of hiding it,
-  and stops the server when it quits.
+- **Careful process handling.** Verdict never takes over a busy port. It restarts a crashed server up to three times,
+  with growing delays, then reports it. It stops the server when it quits, and on the next launch stops a server that a
+  force-quit left behind. A restart never freezes the menu, even when the server is slow to stop.
 
 ## Requirements
 
@@ -38,12 +42,9 @@ only.
 
 ## Install
 
-Download `Verdict-<version>.zip` from the [latest release](https://github.com/PyModel/verdict/releases/latest), check
-it against the `.sha256` file next to it, unzip it, and move `Verdict.app` to `/Applications`.
-
-Release builds are signed ad hoc, not with a Developer ID, so macOS blocks the first launch. Open
-**System Settings → Privacy & Security** and choose **Open Anyway** for Verdict, or run
-`xattr -dr com.apple.quarantine /Applications/Verdict.app`.
+Download `Verdict-<version>.dmg` from the [latest release](https://github.com/PyModel/verdict/releases/latest), check
+it against the `.sha256` file next to it, open it, and drag `Verdict.app` to `Applications`. Release builds are signed
+with the PyModel LLC Developer ID and notarized by Apple, so they open without a Gatekeeper warning.
 
 On first launch Verdict opens a welcome window that downloads the model files into
 `~/models/gguf/pplx-decider-flash-v1.3-GGUF/`:
@@ -81,7 +82,8 @@ and fails if that binary links anything outside macOS. To build from a llama.cpp
 `LLAMA_DIR`.
 
 `package_app.sh` signs the app ad hoc. To sign with a Developer ID, set `APP_IDENTITY="Developer ID Application: …"`,
-which also turns on the hardened runtime.
+which also turns on the hardened runtime. `Scripts/make_dmg.sh build/Verdict.app build/Verdict.dmg` wraps the app in a
+disk image, signed with the same identity, and `Scripts/notarize.sh build/Verdict.dmg` notarizes and staples it.
 
 ## Usage
 
@@ -105,7 +107,27 @@ Images go in an `images` array of data URLs next to `state`. The vision projecto
 ### Use with AI agents
 
 Any client of the Decisions API can use Verdict. To point a client at Verdict, set its base URL to
-`http://127.0.0.1:<port>/v1/decisions`. No API key is needed.
+`http://127.0.0.1:<port>/v1/decisions`. No API key is needed while network access is off.
+
+### Use from another Mac
+
+1. On the Mac that runs the model, open the Verdict menu and turn on **Allow Network Access**. Verdict restarts the
+   server on `0.0.0.0`. Then pick how clients sign in:
+   - **None** (default): no sign-in. Every app on this Mac and anyone on your network can use the model.
+   - **API Key**: Verdict creates a random key in `~/Library/Application Support/Verdict/api-key`.
+   - **Password**: you set your own, at least 8 characters with no spaces. It is kept in `network-password` next to
+     the key. The server stays stopped until a password is set.
+
+   The key and password files are readable only by you.
+2. If macOS asks whether `llama-server` may accept incoming connections, choose **Allow**. If the firewall is on and
+   no prompt appears, allow it under **System Settings › Network › Firewall › Options**.
+3. Choose **Copy Network URL**, plus **Copy API Key** or your password if you set one, and give them to the client.
+   Clients send the key or password as `Authorization: Bearer <key>`. For [verdict-mcp](https://github.com/PyModel/verdict-mcp), set
+   `JEV_API_BASE_URL=http://<host>.local:<port>/v1/systemone` and, with a key or password, `JEV_API_KEY=<key>`.
+
+While network access is on with a key or password, every client needs it, including ones on the same Mac; `/health`
+stays open. Requests
+travel as plain HTTP, so use it on a network you trust, or over a VPN such as Tailscale.
 
 ## Configuration
 
@@ -114,7 +136,9 @@ edits, choose **Restart Server** from the menu.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `port` | `8012` | port on `127.0.0.1`; also set from the menu |
+| `port` | `8012` | port to serve on; also set from the menu |
+| `shareOnNetwork` | `false` | serve on `0.0.0.0` instead of `127.0.0.1`; also set from the menu |
+| `networkAuth` | `none` | sign-in while sharing: `none`, `apiKey` or `password`; also set from the menu |
 | `modelPath` | `~/models/gguf/pplx-decider-flash-v1.3-GGUF/pplx-decider-flash-v1.3-Q8_0.gguf` | model file |
 | `mmprojPath` | the BF16 projector next to it | vision projector; `null` for text only |
 | `modelAlias` | `pplx-decider-flash-v1.3` | the `model` name reported in responses |
@@ -122,7 +146,7 @@ edits, choose **Restart Server** from the menu.
 | `parallelSlots` | `2` | requests served at once |
 | `batchSize` | `32768` | batch size; must hold the longest prompt, since a question is read in one pass |
 
-The server log is `~/Library/Logs/Verdict/server.log`.
+The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 
 ## Performance
 
@@ -138,7 +162,7 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 
 - `locate` questions are not supported yet; the server answers them with HTTP 400.
 - Verdict does not start at login.
-- If the server crashes, Verdict reports it and waits for **Restart Server**.
+- After a fourth crash in a row, Verdict reports it and waits for **Restart Server**.
 
 ## Project layout
 
@@ -147,21 +171,26 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 | `Sources/Verdict` | the SwiftUI menu bar app |
 | `Sources/VerdictCore` | configuration, port probe and server supervisor |
 | `Tests/VerdictCoreTests` | Swift Testing tests |
-| `Scripts` | server build, binary check and app packaging |
+| `Scripts` | server build, binary check, app packaging, disk image, notarization and the comment check |
 | `patches` | changes applied to the llama.cpp fork |
 | `.github` | CI, release automation and Dependabot |
 
 ## Development
 
-Every pull request runs the `ci` check: Conventional Commit title, shellcheck, `swift build` and `swift test` with
-warnings as errors, and a llama-server build. The server build is cached until `Scripts/build_server.sh` or
+Every pull request runs the `ci` check: Conventional Commit title, shellcheck, no comments, `swift build` and
+`swift test` with warnings as errors, and a llama-server build. The server build is cached until `Scripts/build_server.sh` or
 `patches/` changes. Dependabot proposes GitHub Actions updates weekly, two weeks after each release.
 
 Releases are automatic. Each push to `main` updates a release pull request, written by
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commit subjects. Every release
 bumps the minor version: 0.1.0, then 0.2.0, then 0.3.0. Merging that pull request tags the version, creates the
-GitHub release, and attaches the packaged `Verdict-<version>.zip` with its SHA-256. The version lives in `version.txt`; the
-build number is the commit count.
+GitHub release, and attaches `Verdict-<version>.dmg`, signed with the PyModel LLC Developer ID, notarized and stapled,
+with its SHA-256. The version lives in `version.txt`; the build number is the commit count. Running the release
+workflow by hand builds, signs and notarizes a dry-run disk image without publishing it.
+
+The code carries no comments: names, types and tests say what it does. `Scripts/check_comments.sh` fails the `ci`
+check on any comment in Swift, shell or workflow files, except SwiftPM's tools-version line, shebangs and the version
+tags on pinned actions.
 
 Run `VERDICT_NETWORK_TESTS=1 swift test` to include a test that downloads two small files from Hugging Face.
 

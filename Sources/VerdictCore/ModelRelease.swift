@@ -1,24 +1,19 @@
 import Foundation
 
-/// A model file pinned by size and SHA-256, so a download can be checked before it is used.
 public struct ModelFile: Hashable, Sendable {
     public let name: String
     public let size: Int64
     public let sha256: String
 }
 
-/// The model Verdict downloads and serves: a set of GGUF files at one pinned Hugging Face commit.
 public struct ModelRelease: Hashable, Sendable {
     public let name: String
     public let repo: String
     public let revision: String
     public let model: ModelFile
     public let projector: ModelFile
-    /// The name the server reports in the `model` field of each response.
     public let alias: String
 
-    /// Decider Flash v1.3, Q8_0, with its vision projector. The GGUF conversion is the community one that carries
-    /// the protocol v4 metadata the bundled server needs.
     public static let deciderFlash = ModelRelease(
         name: "Decider Flash v1.3",
         repo: "vblanco/pplx-decider-flash-v1.3-GGUF",
@@ -36,7 +31,6 @@ public struct ModelRelease: Hashable, Sendable {
         alias: "pplx-decider-flash-v1.3"
     )
 
-    /// Where downloaded models are kept, one folder per repository.
     public static let modelsRoot = URL.homeDirectory.appending(path: "models/gguf")
 
     public var files: [ModelFile] { [model, projector] }
@@ -58,12 +52,10 @@ public struct ModelRelease: Hashable, Sendable {
         return url
     }
 
-    /// True when every file is present at its expected size. The SHA-256 is checked once, when a file is downloaded.
-    public func isDownloaded(in root: URL) -> Bool {
+    public func hasExpectedSizes(in root: URL) -> Bool {
         files.allSatisfy { Self.hasExpectedSize(location(of: $0, in: root), $0) }
     }
 
-    /// Points the config at this release's files; every other setting is kept.
     public func apply(to config: inout ServerConfig, root: URL) {
         config.modelPath = location(of: model, in: root).path(percentEncoded: false)
         config.mmprojPath = location(of: projector, in: root).path(percentEncoded: false)
@@ -71,7 +63,6 @@ public struct ModelRelease: Hashable, Sendable {
     }
 
     static func hasExpectedSize(_ url: URL, _ file: ModelFile) -> Bool {
-        // A symlinked model counts by the size of the file it points to.
         let path = url.resolvingSymlinksInPath().path(percentEncoded: false)
         let attributes = try? FileManager.default.attributesOfItem(atPath: path)
         return (attributes?[.size] as? NSNumber)?.int64Value == file.size
