@@ -2,6 +2,8 @@ import SwiftUI
 import VerdictApplication
 
 struct SettingsView: View {
+    static let width: CGFloat = 860
+
     let supervisor: ServerSupervisor
     let updater: SoftwareUpdater
     let reporter: IssueReporter
@@ -21,7 +23,7 @@ struct SettingsView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }
-        .frame(width: 540)
+        .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         .background(InitialFocusClearer(onClose: leaveAbout))
     }

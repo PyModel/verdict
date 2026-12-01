@@ -10,6 +10,15 @@ struct GeneralSettingsPane: View {
     @State private var copyFeedback = CopyFeedback()
 
     var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            serverColumn
+            modelColumn
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+    }
+
+    private var serverColumn: some View {
         Form {
             Section {
                 LocalServerRow(state: supervisor.state, restart: supervisor.restart)
@@ -33,7 +42,11 @@ struct GeneralSettingsPane: View {
                 Text("Press Return to apply a new port. Changing the port or network access restarts the server.")
                     .foregroundStyle(.secondary)
             }
+        }
+    }
 
+    private var modelColumn: some View {
+        Form {
             Section("Model") {
                 CurrentModelRows(supervisor: supervisor, showOnboarding: showOnboarding)
             }
@@ -44,7 +57,6 @@ struct GeneralSettingsPane: View {
                 DiagnosticRow(title: "Diagnostic information", systemImage: "stethoscope", actionTitle: copyFeedback.isCopied ? "Copied" : "Copy", action: copyDiagnostics)
             }
         }
-        .formStyle(.grouped)
     }
 
     private func copyDiagnostics() {
