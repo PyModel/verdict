@@ -26,24 +26,37 @@ struct GeneralSettingsPane: View {
                 }
                 AddressRow(title: "Server address", url: supervisor.config.baseURL)
             } header: {
-                Text("Server")
+                Text("Connection")
             } footer: {
                 Text("Changing the port or network access restarts the server.")
                     .foregroundStyle(.secondary)
             }
 
             Section("Model") {
-                LabeledContent("Quantization", value: supervisor.config.modelVariant ?? "—")
-                LabeledContent("Status", value: supervisor.state.summary)
-                Button(supervisor.needsModel ? "Download Model…" : "Change Model…", action: showOnboarding)
+                CurrentModelRows(supervisor: supervisor, showOnboarding: showOnboarding)
             }
 
             Section("Diagnostics") {
-                Button("Open Config File", action: ServerActions.openConfigFile)
-                Button("Open Server Log", action: ServerActions.openServerLog)
-                Button("Restart Server", action: supervisor.restart)
+                DiagnosticRow(title: "Configuration file", systemImage: "doc.badge.gearshape", actionTitle: "Open", action: ServerActions.openConfigFile)
+                DiagnosticRow(title: "Server logs", systemImage: "doc.text", actionTitle: "Open", action: ServerActions.openServerLog)
+                DiagnosticRow(title: "Diagnostic information", systemImage: "stethoscope", actionTitle: copiedDiagnostics ? "Copied" : "Copy", action: copyDiagnostics)
             }
         }
         .formStyle(.grouped)
+        .task(id: copiedDiagnostics) {
+            guard copiedDiagnostics else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            copiedDiagnostics = false
+        }
+    }
+
+    private func copyDiagnostics() {
+        ServerActions.copy(supervisor.config.diagnosticSummary(
+            state: supervisor.state,
+            appVersion: AppBuild.versionLine,
+            systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+            home: NSHomeDirectory()
+        ))
+        copiedDiagnostics = true
     }
 }
