@@ -2,6 +2,10 @@ import AppKit
 import SwiftUI
 
 struct AboutPane: View {
+    let reporter: IssueReporter
+
+    @Environment(\.openWindow) private var openWindow
+
     var body: some View {
         VStack(spacing: 14) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -20,7 +24,7 @@ struct AboutPane: View {
             VStack(spacing: 5) {
                 Label("Local Only", systemImage: "lock")
                     .bold()
-                Text("Verdict answers every request with the model on this Mac. It reaches a website only to download the model from Hugging Face and to check GitHub for updates.")
+                Text("Verdict answers every request with the model on this Mac. It goes online only to download the model from Hugging Face, to check verdict.pymodel.com for updates, and to send crash summaries if you turn that on.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -52,6 +56,7 @@ struct AboutPane: View {
     }
 
     private func openNewIssue() {
-        NSWorkspace.shared.open(AppBuild.newIssueURL)
+        reporter.start(kind: .bug)
+        openWindow(id: IssueReporter.windowID)
     }
 }
