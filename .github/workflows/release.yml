@@ -41,6 +41,34 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Read the version
+        run: |
+          version=$(tr -d '[:space:]' < version.txt)
+          if [[ "$GITHUB_EVENT_NAME" == push && "$TAG" != "v$version" ]]; then
+            echo "::error::tag $TAG does not match version.txt $version"
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && ! -s Resources/sparkle-public-ed-key ]]; then
+            echo "::error::Resources/sparkle-public-ed-key is missing, so this release could never update itself"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Keep the update feed served while this release builds
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName --jq '.[].tagName' | grep -vxF "$TAG" | head -n 1 || true)
+          if [[ -z "$previous" ]]; then
+            echo "No earlier release, so there is no feed to carry over"
+            exit 0
+          fi
+          seed="$RUNNER_TEMP/seed"
+          if gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern appcast.xml --dir "$seed"; then
+            gh release upload "$TAG" "$seed/appcast.xml" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "$previous has no appcast.xml to carry over"
+          fi
       - name: Xcode version
         id: xcode
         run: echo "hash=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
@@ -85,7 +113,7 @@ jobs:
       - name: Package
         run: Scripts/package_app.sh
       - name: Make the disk image
-        run: Scripts/make_dmg.sh build/Verdict.app "build/Verdict-$TAG.dmg"
+        run: Scripts/make_dmg.sh build/Verdict.app "build/Verdict-$VERSION.dmg"
       - name: Notarize
         env:
           NOTARY_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
@@ -104,23 +132,39 @@ jobs:
           fi
           chmod 600 "$NOTARY_KEY_PATH"
           export NOTARY_KEY_PATH
-          Scripts/notarize.sh "build/Verdict-$TAG.dmg"
+          Scripts/notarize.sh "build/Verdict-$VERSION.dmg"
       - name: Checksum
         working-directory: build
-        run: shasum -a 256 "Verdict-$TAG.dmg" > "Verdict-$TAG.dmg.sha256"
+        run: shasum -a 256 "Verdict-$VERSION.dmg" > "Verdict-$VERSION.dmg.sha256"
+      - name: Sign the update feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$SPARKLE_PRIVATE_KEY" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              echo "::error::SPARKLE_PRIVATE_KEY must be available to this repository"
+              exit 1
+            fi
+            echo "No SPARKLE_PRIVATE_KEY, so the dry run makes no update feed"
+            exit 0
+          fi
+          Scripts/generate_appcast.sh "build/Verdict-$VERSION.dmg" build/appcast.xml
       - name: Attach to the release
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "build/Verdict-$TAG.dmg" "build/Verdict-$TAG.dmg.sha256" --repo "$GITHUB_REPOSITORY"
+        run: |
+          gh release upload "$TAG" "build/Verdict-$VERSION.dmg" "build/Verdict-$VERSION.dmg.sha256" --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" build/appcast.xml --repo "$GITHUB_REPOSITORY" --clobber
       - name: Keep the dry-run disk image
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Verdict-${{ env.TAG }}
           path: |
-            build/Verdict-${{ env.TAG }}.dmg
-            build/Verdict-${{ env.TAG }}.dmg.sha256
+            build/Verdict-${{ env.VERSION }}.dmg
+            build/Verdict-${{ env.VERSION }}.dmg.sha256
+            build/appcast.xml
           retention-days: 7
           if-no-files-found: error
       - name: Remove the signing keychain and notary key
