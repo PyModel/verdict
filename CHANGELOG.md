@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.0](https://github.com/PyModel/verdict/compare/v0.1.0...v0.2.0) (2026-12-01)
+
+
+### Features
+
+* add a configurable offset to the download count ([#14](https://github.com/PyModel/verdict/issues/14)) ([7cd720e](https://github.com/PyModel/verdict/commit/7cd720e4b02d87718b1fd7758162ea9bb4ec54d6))
+* add Decider 27B, upstream engine, and modular architecture ([#23](https://github.com/PyModel/verdict/issues/23)) ([8cbd537](https://github.com/PyModel/verdict/commit/8cbd5370b04b56338e633c24af2c7e8bbd85441c))
+* count Download clicks at the edge for the site and README ([#12](https://github.com/PyModel/verdict/issues/12)) ([196e91d](https://github.com/PyModel/verdict/commit/196e91dc7f94672306db49828ce0e94cde5cdef6))
+* give the disk image the app icon and a drag-to-install window ([#15](https://github.com/PyModel/verdict/issues/15)) ([3e4394c](https://github.com/PyModel/verdict/commit/3e4394cbb42ad5bba2b767e24755b43019b61b21))
+* guide first launch through welcome, model and agent setup ([#18](https://github.com/PyModel/verdict/issues/18)) ([4493c49](https://github.com/PyModel/verdict/commit/4493c49b6ab7f913ba37c31d64feb24f1cd90b50))
+* serve the latest disk image at verdict.pymodel.com/download ([#8](https://github.com/PyModel/verdict/issues/8)) ([eb085ae](https://github.com/PyModel/verdict/commit/eb085ae31ae00f8cc9968b29073b127641163c53))
+
+
+### Bug Fixes
+
+* close the menu bar panel when the user clicks elsewhere ([#16](https://github.com/PyModel/verdict/issues/16)) ([55686e4](https://github.com/PyModel/verdict/commit/55686e4a1322b7b5a40ba15005a1d21c179ffbc2))
+
+
+### Performance Improvements
+
+* compress the disk image with LZFSE ([#21](https://github.com/PyModel/verdict/issues/21)) ([eea5c6f](https://github.com/PyModel/verdict/commit/eea5c6ff475330f935bda2661d2731b3e9ecefbf))
+* **edge:** serve download stats from the edge cache for a minute ([#20](https://github.com/PyModel/verdict/issues/20)) ([e525a38](https://github.com/PyModel/verdict/commit/e525a38224e940381bef2217f461bb7520e65936))
+
 ## 0.1.0 (2026-12-01)
 
 
