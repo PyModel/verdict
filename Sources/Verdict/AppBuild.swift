@@ -2,7 +2,6 @@ import Foundation
 
 enum AppBuild {
     static let repositoryURL = URL(string: "https://github.com/PyModel/verdict")!
-    static let newIssueURL = URL(string: "https://github.com/PyModel/verdict/issues/new")!
 
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development"
