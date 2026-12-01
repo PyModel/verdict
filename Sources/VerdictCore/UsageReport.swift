@@ -21,8 +21,18 @@ public struct UsageReport: Equatable, Sendable {
         return first...last
     }
 
-    public static func load(_ url: URL) throws -> UsageReport {
+    public static let storedURL = URL.applicationSupportDirectory.appending(path: "Verdict/usage.json")
+
+    public static func load(_ url: URL = storedURL) throws -> UsageReport {
         try decode(Data(contentsOf: url))
+    }
+
+    public static func importFile(_ source: URL, to destination: URL = storedURL) throws -> UsageReport {
+        let data = try Data(contentsOf: source)
+        let report = try decode(data)
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: destination, options: .atomic)
+        return report
     }
 
     public static func decode(_ data: Data) throws -> UsageReport {
