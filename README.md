@@ -34,6 +34,12 @@ or a password.
 - **Careful process handling.** Verdict never takes over a busy port. It restarts a crashed server up to three times,
   with growing delays, then reports it. It stops the server when it quits, and on the next launch stops a server that a
   force-quit left behind. A restart never freezes the menu, even when the server is slow to stop.
+- **Updates itself.** Signed releases check `https://verdict.pymodel.com/appcast.xml` once a day through Sparkle and
+  install only updates signed with the PyModel EdDSA key.
+- **Report an Issue.** From the menu, the Help menu or About, Verdict opens a prefilled GitHub issue and shows exactly
+  what it includes. After a crash it offers to report it on the next launch. Sending crash summaries automatically to
+  `verdict.pymodel.com` is off until you turn it on, and sends only the process, versions, exception and crashed
+  thread, never file paths, prompts or keys.
 
 ## Requirements
 
@@ -54,9 +60,10 @@ On first launch Verdict opens a welcome window that downloads the model files in
 | `pplx-decider-flash-v1.3-Q8_0.gguf` | 5.2 GB | the model |
 | `mmproj-pplx-decider-flash-v1.3-BF16.gguf` | 0.7 GB | vision projector (without it, text only) |
 
-Both come from [vblanco/pplx-decider-flash-v1.3-GGUF](https://huggingface.co/vblanco/pplx-decider-flash-v1.3-GGUF), a
-community conversion of [perplexity-ai/pplx-decider-flash-v1.3](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.3),
-pinned to commit `27e8d8e`. A file is moved into place only after its size and SHA-256 match. A failed or cancelled
+Both come from [py-model/pplx-decider-flash-v1.3-GGUF](https://huggingface.co/py-model/pplx-decider-flash-v1.3-GGUF),
+pinned to commit `044f697`. That repository is an unchanged mirror of
+[vblanco/pplx-decider-flash-v1.3-GGUF](https://huggingface.co/vblanco/pplx-decider-flash-v1.3-GGUF), the community
+conversion of [perplexity-ai/pplx-decider-flash-v1.3](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.3). A file is moved into place only after its size and SHA-256 match. A failed or cancelled
 download leaves no partial file; files already checked are kept, and **Download and Start** fetches the rest.
 
 The Hugging Face token field is optional. A [read token](https://huggingface.co/settings/tokens) raises the rate
@@ -174,6 +181,7 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 | `Scripts` | server build, binary check, app packaging, disk image, notarization and the comment check |
 | `patches` | changes applied to the llama.cpp fork |
 | `.github` | CI, release automation and Dependabot |
+| `edge` | the `verdict.pymodel.com` Cloudflare Worker: update feed, crash reports, `npm test` and `npm run deploy` |
 
 ## Development
 
