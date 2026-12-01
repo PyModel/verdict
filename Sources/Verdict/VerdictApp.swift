@@ -5,12 +5,15 @@ struct VerdictApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra("Verdict", systemImage: "checkmark.seal") {
+        MenuBarExtra {
             MenuContent(
                 supervisor: appDelegate.supervisor,
                 downloader: appDelegate.downloader,
                 showOnboarding: appDelegate.showOnboarding
             )
+        } label: {
+            MenuBarIcon(register: appDelegate.registerDashboardOpener)
+                .accessibilityLabel("Verdict")
         }
         .menuBarExtraStyle(.window)
 
