@@ -19,11 +19,11 @@ struct CodingAgentTests {
 
     @Test func cliAgentsGetTheirOwnAddCommand() {
         #expect(Self.agent("claude-code").snippet(baseURL: Self.base, needsKey: false)
-            == "claude mcp add verdict -e JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone -- verdict-mcp")
+            == "claude mcp add verdict \\\n  -e JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone \\\n  -- verdict-mcp")
         #expect(Self.agent("codex").snippet(baseURL: Self.base, needsKey: true)
-            == "codex mcp add verdict --env JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone --env JEV_API_KEY=<your key> -- verdict-mcp")
+            == "codex mcp add verdict \\\n  --env JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone \\\n  --env JEV_API_KEY=<your key> \\\n  -- verdict-mcp")
         #expect(Self.agent("gemini").snippet(baseURL: Self.base, needsKey: false)
-            == "gemini mcp add -e JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone verdict verdict-mcp")
+            == "gemini mcp add \\\n  -e JEV_API_BASE_URL=http://127.0.0.1:8080/v1/systemone \\\n  verdict verdict-mcp")
     }
 
     @Test func jsonAgentsGetTheirConfigShape() throws {
