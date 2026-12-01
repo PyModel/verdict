@@ -15,7 +15,7 @@ struct UsagePage: View {
 
     private var subtitle: String {
         guard let fileURL, let range = report?.dateRange else { return "" }
-        return "\(fileURL.lastPathComponent) · \(range.lowerBound.formatted(date: .abbreviated, time: .omitted)) – \(range.upperBound.formatted(date: .abbreviated, time: .omitted))"
+        return "Imported API usage, not Verdict traffic · \(fileURL.lastPathComponent) · \(range.lowerBound.formatted(date: .abbreviated, time: .omitted)) – \(range.upperBound.formatted(date: .abbreviated, time: .omitted))"
     }
 
     var body: some View {
