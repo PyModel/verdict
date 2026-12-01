@@ -52,6 +52,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleDisplayName</key><string>${APP_NAME}</string>
     <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
     <key>CFBundleExecutable</key><string>${APP_NAME}</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${MARKETING_VERSION}</string>
     <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
@@ -64,9 +65,13 @@ ${UPDATE_KEYS}
 PLIST
 
 cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
+while IFS= read -r RPATH; do
+  install_name_tool -delete_rpath "$RPATH" "$APP/Contents/MacOS/$APP_NAME"
+done < <(otool -l "$APP/Contents/MacOS/$APP_NAME" | awk '$1 == "path" { p = $0; sub(/^ *path /, "", p); sub(/ \(offset [0-9]+\)$/, "", p); if (p ~ /^\// && p != "/usr/lib/swift") print p }')
 cp "$SERVER" "$APP/Contents/MacOS/llama-server"
 cp "$ROOT/THIRD_PARTY_NOTICES" "$APP/Contents/Resources/"
 cp -R "$ROOT/Resources/AgentIcons" "$APP/Contents/Resources/"
+cp "$ROOT/assets/verdict/04-macos/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 ditto "$BIN_DIR/Sparkle.framework" "$SPARKLE"
 rm -rf "${SPARKLE:?}/XPCServices" "${SPARKLE:?}/Versions/B/XPCServices"
