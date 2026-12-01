@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return try await DecisionsClient().send(request, to: url, secretFile: secretFile)
     }
     private let onboarding = OnboardingWindow()
+    private var openDashboard: (() -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if supervisor.needsModel {
@@ -22,6 +23,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         downloader.cancel()
         supervisor.stop()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { openDashboard?() }
+        return true
+    }
+
+    func registerDashboardOpener(_ open: @escaping () -> Void) {
+        openDashboard = open
     }
 
     func showOnboarding() {
