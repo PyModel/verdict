@@ -9,57 +9,55 @@ import VerdictCore
 final class SoftwareUpdater {
     let configuration = UpdateConfiguration(info: Bundle.main.infoDictionary, bundleURL: Bundle.main.bundleURL)
     private(set) var canCheckForUpdates = false
+    private(set) var allowsAutomaticUpdates = false
     private(set) var lastCheck: Date?
+
+    var automaticallyChecksForUpdates = false {
+        didSet {
+            guard let updater, updater.automaticallyChecksForUpdates != automaticallyChecksForUpdates else { return }
+            updater.automaticallyChecksForUpdates = automaticallyChecksForUpdates
+        }
+    }
+
+    var automaticallyDownloadsUpdates = false {
+        didSet {
+            guard let updater, updater.automaticallyDownloadsUpdates != automaticallyDownloadsUpdates else { return }
+            updater.automaticallyDownloadsUpdates = automaticallyDownloadsUpdates
+        }
+    }
 
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var observers: Set<AnyCancellable> = []
 
     var isAvailable: Bool { configuration != nil }
 
-    var automaticallyChecksForUpdates: Bool {
-        get {
-            access(keyPath: \.automaticallyChecksForUpdates)
-            return controller?.updater.automaticallyChecksForUpdates ?? false
-        }
-        set {
-            withMutation(keyPath: \.automaticallyChecksForUpdates) {
-                controller?.updater.automaticallyChecksForUpdates = newValue
-            }
-        }
-    }
-
-    var automaticallyDownloadsUpdates: Bool {
-        get {
-            access(keyPath: \.automaticallyDownloadsUpdates)
-            return controller?.updater.automaticallyDownloadsUpdates ?? false
-        }
-        set {
-            withMutation(keyPath: \.automaticallyDownloadsUpdates) {
-                controller?.updater.automaticallyDownloadsUpdates = newValue
-            }
-        }
-    }
+    private var updater: SPUUpdater? { controller?.updater }
 
     func start() {
         guard isAvailable, controller == nil else { return }
         let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         self.controller = controller
         let updater = controller.updater
-        canCheckForUpdates = updater.canCheckForUpdates
-        lastCheck = updater.lastUpdateCheckDate
-        updater.publisher(for: \.canCheckForUpdates)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] value in self?.canCheckForUpdates = value }
-            .store(in: &observers)
-        updater.publisher(for: \.lastUpdateCheckDate)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] value in self?.lastCheck = value }
-            .store(in: &observers)
+        mirror(updater, \.canCheckForUpdates) { $0.canCheckForUpdates = $1 }
+        mirror(updater, \.allowsAutomaticUpdates) { $0.allowsAutomaticUpdates = $1 }
+        mirror(updater, \.lastUpdateCheckDate) { $0.lastCheck = $1 }
+        mirror(updater, \.automaticallyChecksForUpdates) { $0.automaticallyChecksForUpdates = $1 }
+        mirror(updater, \.automaticallyDownloadsUpdates) { $0.automaticallyDownloadsUpdates = $1 }
     }
 
     func checkForUpdates() {
         guard let controller else { return }
         NSApp.activate()
         controller.checkForUpdates(nil)
+    }
+
+    private func mirror<Value>(_ updater: SPUUpdater, _ keyPath: KeyPath<SPUUpdater, Value>, into apply: @escaping (SoftwareUpdater, Value) -> Void) {
+        updater.publisher(for: keyPath, options: [.initial, .new])
+            .receive(on: RunLoop.main)
+            .sink { [weak self] value in
+                guard let self else { return }
+                apply(self, value)
+            }
+            .store(in: &observers)
     }
 }
