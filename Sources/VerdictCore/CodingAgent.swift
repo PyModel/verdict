@@ -62,11 +62,11 @@ public struct CodingAgent: Identifiable, Equatable, Sendable {
         }
         switch setup {
         case .claudeCLI:
-            return (["claude mcp add verdict"] + env.map { "-e \($0.0)=\($0.1)" } + ["-- verdict-mcp"]).joined(separator: " ")
+            return (["claude mcp add verdict"] + env.map { "-e \($0.0)=\($0.1)" } + ["-- verdict-mcp"]).joined(separator: Self.lineBreak)
         case .codexCLI:
-            return (["codex mcp add verdict"] + env.map { "--env \($0.0)=\($0.1)" } + ["-- verdict-mcp"]).joined(separator: " ")
+            return (["codex mcp add verdict"] + env.map { "--env \($0.0)=\($0.1)" } + ["-- verdict-mcp"]).joined(separator: Self.lineBreak)
         case .geminiCLI:
-            return (["gemini mcp add"] + env.map { "-e \($0.0)=\($0.1)" } + ["verdict verdict-mcp"]).joined(separator: " ")
+            return (["gemini mcp add"] + env.map { "-e \($0.0)=\($0.1)" } + ["verdict verdict-mcp"]).joined(separator: Self.lineBreak)
         case .mcpServersJSON:
             return Self.json(["mcpServers": ["verdict": ["command": "verdict-mcp", "env": Dictionary(uniqueKeysWithValues: env)]]])
         case .vsCodeJSON:
@@ -75,6 +75,8 @@ public struct CodingAgent: Identifiable, Equatable, Sendable {
             return Self.json(["mcp": ["verdict": ["type": "local", "command": ["verdict-mcp"], "environment": Dictionary(uniqueKeysWithValues: env)]]])
         }
     }
+
+    private static let lineBreak = " \\\n  "
 
     private static func json(_ object: [String: Any]) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else {
