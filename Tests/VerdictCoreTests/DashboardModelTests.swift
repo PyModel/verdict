@@ -11,7 +11,8 @@ struct DashboardModelTests {
             answers: [.init(question: question, rows: rows, choice: question.options.first { $0.key == choice })],
             model: nil,
             inputTokens: nil,
-            requestTime: .milliseconds(5)
+            requestTime: .milliseconds(5),
+            rawJSON: "{}"
         )
     }
 
@@ -107,5 +108,18 @@ actor Counter {
     func next() -> Int {
         value += 1
         return value
+    }
+}
+
+@MainActor
+struct DashboardNavigationTests {
+    @Test func leavingTheWorkspaceKeepsTheLastModeAndAModeShortcutReturnsToIt() {
+        let model = DashboardModel { _ in throw CancellationError() }
+        model.mode = .gate
+        model.destination = .server
+        #expect(model.mode == .gate)
+        #expect(model.destination == .server)
+        model.mode = .screen
+        #expect(model.destination == .decision(.screen))
     }
 }
