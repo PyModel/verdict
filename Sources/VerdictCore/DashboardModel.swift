@@ -6,7 +6,7 @@ import Observation
 public final class DashboardModel {
     public typealias Send = @Sendable (DecisionRequest) async throws -> DecisionResponse
 
-    public var destination: DashboardDestination = .decision(.verify) {
+    public var destination: DashboardDestination = .usage {
         didSet {
             if let mode = destination.mode {
                 lastMode = mode
