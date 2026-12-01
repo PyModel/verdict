@@ -78,6 +78,27 @@ struct IssueReportTests {
         #expect(report.body.contains("_No description._"))
     }
 
+    @Test func theIssueLinkStaysUnderGitHubsLengthLimitWhenEncodingGrowsTheText() throws {
+        let wide = String(repeating: "<é>&👍 ", count: 2_000)
+        let report = IssueReport(kind: .bug, title: "C++ & friends", details: wide, diagnostics: wide)
+        let url = report.newIssueURL(repository: URL(string: "https://github.com/PyModel/verdict")!)
+
+        #expect(url.absoluteString.utf8.count <= IssueReport.urlLimit)
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(components.percentEncodedQuery?.contains("C%2B%2B%20%26%20friends") == true)
+        let body = try #require(components.queryItems?.first { $0.name == "body" }?.value)
+        #expect(body.hasSuffix("_Report shortened to fit._"))
+        #expect(body.hasPrefix("### Description"))
+    }
+
+    @Test func aShortReportKeepsItsWholeBodyInTheLink() throws {
+        let report = IssueReport(kind: .feature, title: "Dark icon", details: "Please add one.")
+        let url = report.newIssueURL(repository: URL(string: "https://github.com/PyModel/verdict")!)
+        let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(items.first { $0.name == "body" }?.value == report.body)
+        #expect(items.first { $0.name == "title" }?.value == "Feature: Dark icon")
+    }
+
     @Test func aLongReportIsShortenedAndItsCodeBlockClosed() {
         let report = IssueReport(kind: .bug, title: "x", details: "short", diagnostics: String(repeating: "line\n", count: 3_000))
         let fence = String(repeating: "`", count: 3)
