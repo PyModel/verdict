@@ -4,6 +4,7 @@ import VerdictCore
 struct SettingsView: View {
     let supervisor: ServerSupervisor
     let updater: SoftwareUpdater
+    let reporter: IssueReporter
     let showOnboarding: () -> Void
 
     @AppStorage(SettingsTab.storageKey) private var tab = SettingsTab.general
@@ -16,7 +17,7 @@ struct SettingsView: View {
             UpdatesPane(updater: updater)
                 .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
                 .tag(SettingsTab.updates)
-            AboutPane()
+            AboutPane(reporter: reporter)
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }
