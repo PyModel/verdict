@@ -40,7 +40,7 @@ public struct AppPaths: Equatable, Sendable {
         appSupportDirectory.appending(path: "verified-models")
     }
 
-    public var usageURL: URL {
-        appSupportDirectory.appending(path: "usage.json")
+    public var requestLogURL: URL {
+        serverLogURL.deletingLastPathComponent().appending(path: "requests.jsonl")
     }
 }

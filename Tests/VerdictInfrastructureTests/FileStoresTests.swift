@@ -75,24 +75,6 @@ struct FileStoresTests {
         FileNetworkSecretStore(apiKeyURL: folder.appending(path: "api-key"), passwordURL: folder.appending(path: "network-password"))
     }
 
-    @Test func usageStoreCopiesImportedFileAndLeavesValidCopyOnBadImport() throws {
-        let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let source = folder.appending(path: "export.json")
-        let stored = folder.appending(path: "Verdict/usage.json")
-        let store = FileUsageStore(storedURL: stored)
-        try Data(#"[{"day":"2026-10-30","apiKeyId":"key_a","apiKeyName":"Codex","requests":3,"inputTokens":10,"outputTokens":1}]"#.utf8).write(to: source)
-
-        let imported = try store.importFile(from: source)
-        try FileManager.default.removeItem(at: source)
-        #expect(store.hasStoredReport)
-        #expect(try store.load() == imported)
-
-        let bad = folder.appending(path: "bad.json")
-        try Data("not json".utf8).write(to: bad)
-        #expect(throws: UsageReportError.self) { try store.importFile(from: bad) }
-        #expect(try store.load() == imported)
-    }
 
     @Test func logReaderTailsWholeLinesKeepsStableIDsAndSkipsUnchanged() throws {
         let folder = try temporaryFolder()

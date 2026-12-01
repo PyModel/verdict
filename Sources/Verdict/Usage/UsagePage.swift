@@ -1,82 +1,132 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import VerdictApplication
+import VerdictDomain
 
 struct UsagePage: View {
-    let model: UsageModel
+    static let refreshInterval: Duration = .seconds(5)
+
+    @Bindable var model: UsageModel
+    let connectAgent: () -> Void
 
     @State private var metric = UsageMetric.requests
-    @State private var importing = false
+    @State private var hoveredAgent: String?
 
     private var subtitle: String {
-        guard let range = model.report?.dateRange else { return "" }
-        let source = model.fileName.isEmpty ? "" : "\(model.fileName) · "
-        return "Imported API usage, not Verdict traffic · \(source)\(range.lowerBound.formatted(date: .abbreviated, time: .omitted)) – \(range.upperBound.formatted(date: .abbreviated, time: .omitted))"
+        guard let last = model.lastRequest else { return "Requests from your coding agents" }
+        return "Last request \(last.formatted(.relative(presentation: .named)))"
+    }
+
+    private var visibleAgents: [String] {
+        model.agentOrder.filter { agent in model.snapshot.agents.contains { $0.agent == agent } }
+    }
+
+    private var peak: String? {
+        guard let peak = ActivitySegment.peak(model.focus.buckets, metric: metric) else { return nil }
+        let date = peak.start.formatted(model.range == .day ? .dateTime.hour() : .dateTime.month(.abbreviated).day())
+        return "Peak \(date) · \(peak.total.formatted(.number.notation(.compactName)))"
     }
 
     var body: some View {
         Group {
-            switch model.state {
-            case .loaded(let report, _):
-                VStack(spacing: 0) {
-                    if let importError = model.importError {
-                        HStack(spacing: DashboardMetrics.small) {
-                            Label(importError, systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                            Spacer()
-                            Button("Dismiss", action: model.clearImportError)
-                                .buttonStyle(.link)
+            if model.hasRequests {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
+                        toolbar
+                        UsageSummaryRow(snapshot: model.focus)
+                        if model.snapshot.isEmpty {
+                            ContentUnavailableView("No Requests in This Range", systemImage: "calendar", description: Text("Pick a longer range to see earlier requests."))
+                                .frame(height: 220)
+                        } else {
+                            UsageCard(title: "Activity", detail: peak) {
+                                Picker("Measure", selection: $metric) {
+                                    ForEach(UsageMetric.allCases) { metric in
+                                        Text(metric.title).tag(metric)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .controlSize(.small)
+                                .fixedSize()
+                            } content: {
+                                ActivityLegend(agents: visibleAgents, order: model.agentOrder, selected: $model.selectedAgent, hovered: $hoveredAgent)
+                                ActivityChart(snapshot: model.focus, order: model.agentOrder, metric: metric, highlighted: hoveredAgent ?? model.selectedAgent)
+                            }
+                            UsageCard(title: "Agents", detail: "Click an agent to show only its activity") {
+                                AgentUsageTable(agents: model.snapshot.agents, order: model.agentOrder, selected: $model.selectedAgent, hovered: $hoveredAgent)
+                            }
                         }
-                        .font(.callout)
-                        .padding(.horizontal, DashboardMetrics.large)
-                        .padding(.vertical, DashboardMetrics.small)
-                        Divider()
+                        UsageCard(title: "Recent Requests") {
+                            RecentRequestsTable(requests: model.focusedRecent)
+                        }
                     }
-                    UsageCharts(report: report, metric: $metric)
+                    .padding(DashboardMetrics.inset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            case .empty:
+            } else if model.hasLoaded {
                 ContentUnavailableView {
-                    Label("No Usage Imported", systemImage: "chart.bar.xaxis")
+                    Label("No Agent Requests Yet", systemImage: "chart.bar.xaxis")
                 } description: {
-                    Text("Import a usage export (JSON) to see requests and tokens for each API key.")
+                    Text(model.readError ?? "When Claude Code, Codex or another agent calls Verdict, each request shows up here: who asked, how long it took and how many tokens it used. Prompts are never saved.")
                 } actions: {
-                    Button("Import Usage…", action: showImporter)
+                    Button("Connect an Agent…", action: connectAgent)
                 }
-            case .failed(let message):
-                ContentUnavailableView {
-                    Label("Can't Read Usage", systemImage: "chart.bar.xaxis")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("Import Usage…", action: showImporter)
-                }
+            } else {
+                ProgressView()
             }
         }
         .navigationTitle("Overview")
         .navigationSubtitle(subtitle)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Import Usage…", systemImage: "square.and.arrow.down", action: showImporter)
-                    .help("Import a usage export (JSON)")
-            }
-            .standalone()
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json], onCompletion: imported)
         .task {
-            await model.load()
+            while !Task.isCancelled {
+                await model.refresh()
+                try? await Task.sleep(for: Self.refreshInterval)
+            }
         }
     }
 
-    private func showImporter() {
-        importing = true
+    private var toolbar: some View {
+        HStack(spacing: DashboardMetrics.small) {
+            Picker("Time Range", selection: $model.range) {
+                ForEach(UsageRange.allCases) { range in
+                    Text(range.title).tag(range)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            Label(rangeText, systemImage: "calendar")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .padding(.leading, DashboardMetrics.tight)
+            Spacer(minLength: DashboardMetrics.small)
+            if let agent = model.selectedAgent {
+                Button {
+                    model.selectedAgent = nil
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(agent)
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(.quaternary, in: .capsule)
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .help("Show every agent")
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .animation(.smooth(duration: 0.2), value: model.selectedAgent)
     }
 
-    private func imported(_ result: Result<URL, any Error>) {
-        switch result {
-        case .success(let url):
-            Task { await model.importUsage(from: url) }
-        case .failure(let failure):
-            model.recordImportFailure(failure.localizedDescription)
-        }
+    private var rangeText: String {
+        let lower = model.snapshot.domain.lowerBound
+        let upper = model.snapshot.domain.upperBound.addingTimeInterval(-1)
+        let style: Date.FormatStyle = model.range == .day ? .dateTime.month(.abbreviated).day().hour() : .dateTime.month(.abbreviated).day()
+        return "\(lower.formatted(style)) – \(upper.formatted(style))"
     }
 }

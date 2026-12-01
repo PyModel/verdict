@@ -30,7 +30,7 @@ struct DashboardView: View {
                 case .serverLog:
                     ServerLogPage(model: serverLog)
                 case .usage:
-                    UsagePage(model: usage)
+                    UsagePage(model: usage) { model.destination = .agents }
                 case .agents:
                     AgentsPage(supervisor: supervisor)
                 }

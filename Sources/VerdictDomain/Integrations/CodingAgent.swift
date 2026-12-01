@@ -33,7 +33,7 @@ public struct CodingAgent: Identifiable, Equatable, Sendable {
 
     public static let installCommand = "npm install -g @pymodel/verdict-mcp"
 
-    public static let featuredIDs = ["claude-code", "codex", "cursor", "gemini"]
+    public static let featuredIDs = ["claude-code", "codex", "antigravity", "cursor"]
 
     public static let all: [CodingAgent] = [
         CodingAgent(icon: "claude-code", name: "Claude Code", setup: .claudeCLI),

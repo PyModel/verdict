@@ -3,40 +3,43 @@ import VerdictDomain
 
 enum UsageMetric: String, CaseIterable, Identifiable {
     case requests
-    case inputTokens
-    case outputTokens
+    case tokens
+    case failures
 
     var id: Self { self }
 
     var title: LocalizedStringKey {
         switch self {
         case .requests: "Requests"
-        case .inputTokens: "Input Tokens"
-        case .outputTokens: "Output Tokens"
+        case .tokens: "Tokens"
+        case .failures: "Failures"
         }
     }
 
     var axisLabel: String {
         switch self {
         case .requests: "Requests"
-        case .inputTokens: "Input tokens"
-        case .outputTokens: "Output tokens"
+        case .tokens: "Tokens"
+        case .failures: "Failures"
         }
     }
 
-    func value(_ day: UsageDay) -> Int {
+    func value(_ bucket: UsageBucket) -> Int {
         switch self {
-        case .requests: day.requests
-        case .inputTokens: day.inputTokens
-        case .outputTokens: day.outputTokens
+        case .requests: bucket.requests
+        case .tokens: bucket.tokens
+        case .failures: bucket.failures
         }
     }
+}
 
-    func value(_ total: UsageTotal) -> Int {
+extension UsageRange {
+    var title: LocalizedStringKey {
         switch self {
-        case .requests: total.requests
-        case .inputTokens: total.inputTokens
-        case .outputTokens: total.outputTokens
+        case .day: "24 Hours"
+        case .week: "7 Days"
+        case .month: "30 Days"
+        case .all: "All"
         }
     }
 }

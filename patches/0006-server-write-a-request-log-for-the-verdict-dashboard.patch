@@ -1,0 +1,106 @@
+diff --git a/tools/server/server-http.cpp b/tools/server/server-http.cpp
+--- a/tools/server/server-http.cpp
++++ b/tools/server/server-http.cpp
+@@ -15,6 +15,8 @@
+ #include <string>
+ #include <thread>
+ #include <mutex>
++#include <chrono>
++#include <cstdlib>
+ 
+ //
+ // HTTP implementation using cpp-httplib
+@@ -96,6 +98,80 @@
+ }
+ 
+ // the name of a Host header value, lowercase, without port and IPv6 brackets
++// Verdict: one JSON line per decision request, for the app's usage dashboard.
++// Never records request or response bodies; only who called, when, the outcome and token counts.
++struct verdict_request_log {
++    std::string path;
++    std::mutex mutex;
++
++    explicit verdict_request_log(std::string file) : path(std::move(file)) {}
++
++    static std::string client_name(const httplib::Request & req) {
++        std::string raw = req.get_header_value("X-Verdict-Client");
++        if (raw.empty()) {
++            raw = req.get_header_value("User-Agent");
++            const auto end = raw.find_first_of(" /");
++            raw = raw.substr(0, end);
++        }
++        std::string out;
++        for (const unsigned char c : raw) {
++            if (out.size() >= 32) {
++                break;
++            }
++            if (std::isalnum(c) || c == '-' || c == '_' || c == '.') {
++                out.push_back((char) std::tolower(c));
++            }
++        }
++        return out;
++    }
++
++    void write(const httplib::Request & req, const httplib::Response & res) {
++        if (req.method != "POST" || (req.path != "/v1/decisions" && req.path != "/v1/systemone")) {
++            return;
++        }
++        try {
++            const auto now = std::chrono::system_clock::now();
++            int64_t duration_ms = -1;
++            if (req.start_time_ != (std::chrono::steady_clock::time_point::min)()) {
++                duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - req.start_time_).count();
++            }
++            json line = {
++                {"time_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count()},
++                {"client", client_name(req)},
++                {"status", res.status},
++                {"duration_ms", duration_ms},
++                {"remote", addr_is_loopback(req.remote_addr) ? "local" : "network"},
++            };
++            json body;
++            try {
++                body = json::parse(res.body);
++            } catch (...) {
++                body = json();
++            }
++            if (body.is_object()) {
++                if (body.contains("usage") && body["usage"].is_object()) {
++                    line["input_tokens"] = body["usage"].value("input_tokens", 0);
++                    line["output_tokens"] = body["usage"].value("output_tokens", 0);
++                }
++                if (body.contains("answers") && body["answers"].is_object()) {
++                    line["questions"] = body["answers"].size();
++                }
++                if (body.contains("error") && body["error"].is_object()) {
++                    line["error"] = body["error"].value("type", std::string("error"));
++                }
++            }
++            const std::string text = line.dump() + "\n";
++            std::lock_guard<std::mutex> lock(mutex);
++            if (FILE * file = std::fopen(path.c_str(), "a")) {
++                std::fwrite(text.data(), 1, text.size(), file);
++                std::fclose(file);
++            }
++        } catch (...) {
++            SRV_WRN("%s", "could not write the request log line\n");
++        }
++    }
++};
++
+ static std::string host_name(const std::string & host) {
+     if (!host.empty() && host[0] == '[') {
+         const size_t end = host.find(']');
+@@ -266,6 +342,12 @@
+ 
+     srv->set_default_headers({{"Server", "llama.cpp"}});
+     // srv->set_logger(log_server_request); // TODO @ngxson : this is too spamy, no very useful; improve it in the future
++    if (const char * request_log_path = std::getenv("VERDICT_REQUEST_LOG"); request_log_path != nullptr && *request_log_path != '\0') {
++        auto request_log = std::make_shared<verdict_request_log>(request_log_path);
++        srv->set_logger([request_log](const httplib::Request & req, const httplib::Response & res) {
++            request_log->write(req, res);
++        });
++    }
+     srv->set_exception_handler([](const httplib::Request &, httplib::Response & res, const std::exception_ptr & ep) {
+         // this is fail-safe; exceptions should already handled by `ex_wrapper`
+ 

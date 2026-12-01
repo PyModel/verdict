@@ -47,12 +47,16 @@ public struct LlamaServerRuntime: InferenceRuntime {
     public let executableURL: URL?
     private let pidFile: ServerPIDFile
     private let logURL: URL
+    private let requestLogURL: URL?
     private let session: URLSession
 
-    public init(executableURL: URL?, pidFileURL: URL, logURL: URL, session: URLSession = .shared) {
+    static let requestLogVariable = "VERDICT_REQUEST_LOG"
+
+    public init(executableURL: URL?, pidFileURL: URL, logURL: URL, requestLogURL: URL? = nil, session: URLSession = .shared) {
         self.executableURL = executableURL
         self.pidFile = ServerPIDFile(url: pidFileURL)
         self.logURL = logURL
+        self.requestLogURL = requestLogURL
         self.session = session
     }
 
@@ -110,6 +114,7 @@ public struct LlamaServerRuntime: InferenceRuntime {
         child.arguments = arguments
         child.standardOutput = log
         child.standardError = log
+        child.environment = environment()
         let pidFile = pidFile
         child.terminationHandler = { finished in
             pidFile.remove(ifRecording: finished.processIdentifier)
@@ -130,6 +135,14 @@ public struct LlamaServerRuntime: InferenceRuntime {
             throw InferenceLaunchError.pidUnrecorded(error.localizedDescription)
         }
         return ServerLaunchResult(process: managed, imagesEnabled: runConfig.mmprojPath != nil)
+    }
+
+    func environment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var environment = base
+        environment[Self.requestLogVariable] = nil
+        guard let requestLogURL else { return environment }
+        environment[Self.requestLogVariable] = requestLogURL.path(percentEncoded: false)
+        return environment
     }
 
     private struct HealthPayload: Decodable {
