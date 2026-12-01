@@ -31,8 +31,7 @@ struct ReportIssueView: View {
         supervisor.config.diagnosticSummary(
             state: supervisor.state,
             appVersion: AppBuild.versionLine,
-            systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
-            home: NSHomeDirectory()
+            systemVersion: ProcessInfo.processInfo.operatingSystemVersionString
         )
     }
 
