@@ -362,10 +362,10 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
     }
 
     func matches(_ release: ModelRelease, config: ServerConfig) -> Bool {
-        release.matches(config: config, root: root)
+        config.modelPath == release.location(of: release.model, in: root).path(percentEncoded: false)
     }
 
-    func siblingProjector(nextTo modelURL: URL) -> URL? {
+    func siblingProjector(nextTo modelURL: URL) throws -> URL? {
         lock.withLock { $0.siblingProjectors[modelURL] }
     }
 

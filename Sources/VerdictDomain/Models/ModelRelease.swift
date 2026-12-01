@@ -243,16 +243,6 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         folder(in: root).appending(path: file.name)
     }
 
-    public func matches(config: ServerConfig, root: URL) -> Bool {
-        let configured = URL(filePath: config.modelPath).standardizedFileURL.path(percentEncoded: false)
-        let expected = location(of: model, in: root).standardizedFileURL.path(percentEncoded: false)
-        return configured == expected
-    }
-
-    public static func matching(config: ServerConfig, root: URL, in releases: [ModelRelease] = catalog) -> ModelRelease? {
-        releases.first { $0.matches(config: config, root: root) }
-    }
-
     public func apply(to config: inout ServerConfig, root: URL) {
         config.modelPath = location(of: model, in: root).path(percentEncoded: false)
         config.mmprojPath = location(of: projector, in: root).path(percentEncoded: false)
@@ -265,29 +255,5 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         config.parallelSlots = defaults.parallelSlots
         config.batchSize = defaults.batchSize
         config.kvCacheType = defaults.kvCacheType
-    }
-
-    public static func preferredProjector(among candidates: [URL]) -> URL? {
-        let projectors = candidates
-            .filter {
-                let name = $0.lastPathComponent.lowercased()
-                return name.hasPrefix("mmproj") && name.hasSuffix(".gguf")
-            }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        return projectors.first { $0.lastPathComponent.localizedCaseInsensitiveContains("bf16") }
-            ?? projectors.first { $0.lastPathComponent.localizedCaseInsensitiveContains("f16") }
-            ?? projectors.first
-    }
-
-    public static func inferredAlias(from modelURL: URL) -> String {
-        let stem = modelURL.deletingPathExtension().lastPathComponent
-        let parts = stem.split(separator: "-")
-        guard parts.count > 1, let suffix = parts.last else { return stem }
-        let upper = suffix.uppercased()
-        let isQuantSuffix = upper.hasPrefix("Q") || upper.hasPrefix("IQ") || upper == "BF16" || upper == "F16" || upper == "F32"
-        if isQuantSuffix {
-            return parts.dropLast().joined(separator: "-")
-        }
-        return stem
     }
 }

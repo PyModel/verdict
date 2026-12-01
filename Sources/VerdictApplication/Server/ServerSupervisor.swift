@@ -178,24 +178,24 @@ public final class ServerSupervisor {
         }
     }
 
-    public func useLocalModel(at modelURL: URL) {
-        let projectorURL = modelStorage.siblingProjector(nextTo: modelURL)
-        useLocalModel(
-            modelPath: modelURL.path(percentEncoded: false),
-            mmprojPath: projectorURL?.path(percentEncoded: false),
-            alias: ModelRelease.inferredAlias(from: modelURL)
-        )
-    }
-
-    private func useLocalModel(modelPath: String, mmprojPath: String?, alias: String? = nil) {
+    public func useLocalModel(at modelURL: URL) throws {
+        let path = modelURL.path(percentEncoded: false)
+        guard let name = GGUFFileName(path: path) else {
+            throw LocalModelError.notGGUF(modelURL.lastPathComponent)
+        }
+        guard !name.isProjector else {
+            throw LocalModelError.isProjector(name.fileName)
+        }
+        let candidate = ServerConfig(modelPath: path, mmprojPath: nil)
+        if let release = ModelRelease.catalog.first(where: { modelStorage.matches($0, config: candidate) }) {
+            useModel(release)
+            return
+        }
+        let projector = try modelStorage.siblingProjector(nextTo: modelURL)
         updateConfig { config in
-            config.modelPath = modelPath
-            config.mmprojPath = mmprojPath
-            if let alias, !alias.isEmpty {
-                config.modelAlias = alias
-            } else {
-                config.modelAlias = URL(filePath: modelPath).deletingPathExtension().lastPathComponent
-            }
+            config.modelPath = path
+            config.mmprojPath = projector?.path(percentEncoded: false)
+            config.modelAlias = name.alias
         }
     }
 

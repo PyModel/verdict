@@ -23,6 +23,20 @@ struct FileModelStorageTests {
         #expect(storage.hasExpectedSizes(for: release))
     }
 
+    @Test func siblingProjectorIgnoresProjectorsForOtherModelsInAMixedFolder() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let storage = FileModelStorage(root: folder)
+        for name in ["pplx-decider-v1.3-Q4_K_M.gguf", "mmproj-pplx-decider-flash-v1.3-BF16.gguf", "notes.txt"] {
+            try Data().write(to: folder.appending(path: name))
+        }
+        let model = folder.appending(path: "pplx-decider-v1.3-Q4_K_M.gguf")
+        #expect(try storage.siblingProjector(nextTo: model) == nil)
+
+        try Data().write(to: folder.appending(path: "mmproj-pplx-decider-v1.3-BF16.gguf"))
+        #expect(try storage.siblingProjector(nextTo: model)?.lastPathComponent == "mmproj-pplx-decider-v1.3-BF16.gguf")
+    }
+
     @Test func aSymlinkedFileCountsByItsTargetSize() throws {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -50,7 +64,7 @@ struct FileModelStorageTests {
         try Data().write(to: q8Proj)
         try Data().write(to: bf16Proj)
 
-        #expect(storage.siblingProjector(nextTo: model)?.lastPathComponent == "mmproj-pplx-decider-v1.3-BF16.gguf")
+        #expect(try storage.siblingProjector(nextTo: model)?.lastPathComponent == "mmproj-pplx-decider-v1.3-BF16.gguf")
     }
 
     @Test func checksumAndFreeSpaceChecksWork() async throws {

@@ -16,12 +16,6 @@ struct ServerDomainTests {
         }
     }
 
-    @Test func modelVariantIsTheQuantizationSuffix() {
-        #expect(ServerConfig(modelPath: "/m/pplx-decider-flash-v1.3-Q8_0.gguf", mmprojPath: nil).modelVariant == "Q8_0")
-        #expect(ServerConfig(modelPath: "/m/model.gguf", mmprojPath: nil).modelVariant == nil)
-        #expect(ServerConfig(modelPath: "", mmprojPath: nil).modelVariant == nil)
-    }
-
     @Test func urlsUsePortAndHost() throws {
         let config = ServerConfig(port: try #require(ServerPort(rawValue: 8080)), modelPath: "/m.gguf", mmprojPath: nil)
         #expect(config.baseURL.absoluteString == "http://127.0.0.1:8080")

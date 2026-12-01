@@ -9,6 +9,7 @@ struct ModelPage: View {
 
     @Environment(\.desktopServices) private var desktop
     @State private var modelFileSize: Int64?
+    @State private var localModelError: String?
 
     private var config: ServerConfig { supervisor.config }
 
@@ -71,9 +72,16 @@ struct ModelPage: View {
                             .buttonStyle(.link)
                         Button("Choose Local GGUF…", systemImage: "doc.badge.plus", action: chooseLocalModel)
                             .buttonStyle(.link)
+                            .disabled(downloader.isBusy)
                     }
                     .padding(.horizontal, DashboardMetrics.large)
                     .padding(.vertical, DashboardMetrics.medium)
+                    if let localModelError {
+                        Label(localModelError, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, DashboardMetrics.large)
+                            .padding(.bottom, DashboardMetrics.medium)
+                    }
                 }
             }
             .padding(DashboardMetrics.inset)
@@ -92,8 +100,12 @@ struct ModelPage: View {
     }
 
     private func chooseLocalModel() {
-        if let modelURL = desktop.chooseLocalModelURL() {
-            supervisor.useLocalModel(at: modelURL)
+        guard let modelURL = desktop.chooseLocalModelURL() else { return }
+        do {
+            try supervisor.useLocalModel(at: modelURL)
+            localModelError = nil
+        } catch {
+            localModelError = error.localizedDescription
         }
     }
 }

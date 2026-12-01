@@ -60,22 +60,53 @@ struct ModelReleaseDomainTests {
             == ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16))
     }
 
-    @Test func matchingFindsTheConfiguredReleaseInCatalog() {
-        let root = URL(filePath: "/models")
-        var config = ServerConfig(modelPath: "", mmprojPath: nil)
-        ModelRelease.decider27BQ4.apply(to: &config, root: root)
-        #expect(ModelRelease.matching(config: config, root: root) == .decider27BQ4)
+    @Test(arguments: [
+        ("/m/pplx-decider-flash-v1.3-Q8_0.gguf", "Q8_0", "pplx-decider-flash-v1.3", false),
+        ("/m/pplx-decider-v1.3-Q4_K_M.gguf", "Q4_K_M", "pplx-decider-v1.3", false),
+        ("/m/model.IQ3_XXS.gguf", "IQ3_XXS", "model", false),
+        ("/m/Qwen3-8B.gguf", nil, "Qwen3-8B", false),
+        ("/m/my-model.gguf", nil, "my-model", false),
+        ("/m/custom-Qwen.gguf", nil, "custom-Qwen", false),
+        ("/m/model-v1.3.gguf", nil, "model-v1.3", false),
+        ("/m/mmproj-pplx-decider-v1.3-BF16.gguf", "BF16", "pplx-decider-v1.3", true),
+        ("/m/mmproj-F16.gguf", "F16", "", true),
+    ] as [(String, String?, String, Bool)])
+    func fileNamesSplitIntoModelNameAndQuantization(path: String, quantization: String?, modelName: String, isProjector: Bool) throws {
+        let name = try #require(GGUFFileName(path: path))
+        #expect(name.quantization == quantization)
+        #expect(name.modelName == modelName)
+        #expect(name.isProjector == isProjector)
     }
 
-    @Test func preferredProjectorPrefersBF16AndAliasStripsQuantSuffix() {
-        let candidates = [
-            URL(filePath: "/models/pplx-decider-v1.3-Q4_K_M.gguf"),
-            URL(filePath: "/models/mmproj-pplx-decider-v1.3-Q8_0.gguf"),
-            URL(filePath: "/models/mmproj-pplx-decider-v1.3-BF16.gguf"),
-        ]
-        #expect(ModelRelease.preferredProjector(among: candidates)?.lastPathComponent == "mmproj-pplx-decider-v1.3-BF16.gguf")
-        #expect(ModelRelease.inferredAlias(from: URL(filePath: "/models/pplx-decider-v1.3-Q4_K_M.gguf")) == "pplx-decider-v1.3")
-        #expect(ModelRelease.inferredAlias(from: URL(filePath: "/models/custom.gguf")) == "custom")
+    @Test func pathsThatAreNotGGUFFilesHaveNoName() {
+        for path in ["", "/", "/m/model.bin", "/m/.gguf", "relative-dir-name"] {
+            #expect(GGUFFileName(path: path) == nil, "\(path)")
+        }
+        #expect(ServerConfig(modelPath: "", mmprojPath: nil).modelVariant == nil)
+        #expect(ServerConfig(modelPath: "/m/Qwen3-8B.gguf", mmprojPath: nil).modelVariant == nil)
+        #expect(ServerConfig(modelPath: "/m/pplx-decider-flash-v1.3-Q8_0.gguf", mmprojPath: nil).modelVariant == "Q8_0")
+    }
+
+    @Test func projectorMustBelongToTheModelUnlessItIsTheOnlyOne() throws {
+        let model = try #require(GGUFFileName(path: "/m/pplx-decider-v1.3-Q4_K_M.gguf"))
+        let names = [
+            "/m/pplx-decider-v1.3-Q4_K_M.gguf",
+            "/m/mmproj-pplx-decider-flash-v1.3-BF16.gguf",
+            "/m/mmproj-pplx-decider-v1.3-Q8_0.gguf",
+            "/m/mmproj-pplx-decider-v1.3-BF16.gguf",
+        ].compactMap { GGUFFileName(path: $0) }
+        #expect(model.projector(among: names)?.fileName == "mmproj-pplx-decider-v1.3-BF16.gguf")
+
+        let otherModelsOnly = names.filter { $0.modelName != "pplx-decider-v1.3" || !$0.isProjector }
+        #expect(model.projector(among: otherModelsOnly + [try #require(GGUFFileName(path: "/m/mmproj-other-F16.gguf"))]) == nil)
+
+        let generic = try #require(GGUFFileName(path: "/m/mmproj-F16.gguf"))
+        #expect(model.projector(among: [generic]) == generic)
+        let genericModel = try #require(GGUFFileName(path: "/m/mmproj-model-f16.gguf"))
+        #expect(model.projector(among: [genericModel]) == genericModel)
+        let soleOther = try #require(GGUFFileName(path: "/m/mmproj-pplx-decider-flash-v1.3-BF16.gguf"))
+        #expect(model.projector(among: [soleOther]) == nil)
+        #expect(model.projector(among: []) == nil)
     }
 
     @Test func aWellFormedTokenIsTrimmedAcceptedAndRedacted() throws {

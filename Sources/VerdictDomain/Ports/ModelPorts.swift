@@ -19,7 +19,7 @@ public protocol ModelStorage: Sendable {
     func hasExpectedSize(for file: ModelFile, of release: ModelRelease) -> Bool
     func hasExpectedSizes(for release: ModelRelease) -> Bool
     func matches(_ release: ModelRelease, config: ServerConfig) -> Bool
-    func siblingProjector(nextTo modelURL: URL) -> URL?
+    func siblingProjector(nextTo modelURL: URL) throws -> URL?
     func prepareFolder(for release: ModelRelease) throws -> URL
     func requireFreeSpace(_ bytes: Int64, for release: ModelRelease) throws
     func installVerifiedFile(from temporaryURL: URL, file: ModelFile, of release: ModelRelease) async throws

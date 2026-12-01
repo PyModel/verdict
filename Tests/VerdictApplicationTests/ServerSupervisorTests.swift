@@ -173,6 +173,46 @@ struct ServerSupervisorTests {
         #expect(try fixture.configStore.loadOrCreate().kvCacheType == .f16)
     }
 
+    @Test func useLocalModelAttachesSiblingProjectorAndInfersAlias() async throws {
+        let fixture = makeFixture()
+        let modelURL = URL(filePath: "/custom/pplx-decider-v1.3-Q4_K_M.gguf")
+        let projectorURL = URL(filePath: "/custom/mmproj-pplx-decider-v1.3-BF16.gguf")
+        fixture.storage.setSiblingProjector(projectorURL, for: modelURL)
+
+        try fixture.supervisor.useLocalModel(at: modelURL)
+        await fixture.supervisor.waitForPendingRestart()
+
+        let saved = try fixture.configStore.loadOrCreate()
+        #expect(saved.modelPath == modelURL.path(percentEncoded: false))
+        #expect(saved.mmprojPath == projectorURL.path(percentEncoded: false))
+        #expect(saved.modelAlias == "pplx-decider-v1.3")
+    }
+
+    @Test func choosingAProjectorOrANonGGUFFileIsRejected() throws {
+        let fixture = makeFixture()
+        #expect(throws: LocalModelError.isProjector("mmproj-pplx-decider-v1.3-BF16.gguf")) {
+            try fixture.supervisor.useLocalModel(at: URL(filePath: "/custom/mmproj-pplx-decider-v1.3-BF16.gguf"))
+        }
+        #expect(throws: LocalModelError.notGGUF("notes.txt")) {
+            try fixture.supervisor.useLocalModel(at: URL(filePath: "/custom/notes.txt"))
+        }
+        #expect(fixture.configStore.saveCount == 0)
+    }
+
+    @Test func choosingACatalogFileLocallyAppliesThatReleaseAndItsRuntimeDefaults() async throws {
+        let fixture = makeFixture(physicalMemory: 32 * ModelRelease.gibibyte)
+        let release = ModelRelease.decider27BQ4
+        let modelURL = release.location(of: release.model, in: fixture.storage.root)
+
+        try fixture.supervisor.useLocalModel(at: modelURL)
+        await fixture.supervisor.waitForPendingRestart()
+
+        let saved = try fixture.configStore.loadOrCreate()
+        #expect(saved.mmprojPath == release.location(of: release.projector, in: fixture.storage.root).path(percentEncoded: false))
+        #expect(saved.contextSize == 16_384)
+        #expect(saved.kvCacheType == .q8_0)
+    }
+
     @Test func restartReturnsWhileTheOldServerStopsAndStopCancelsIt() async throws {
         let fixture = makeFixture()
         let firstStop = AsyncGate()

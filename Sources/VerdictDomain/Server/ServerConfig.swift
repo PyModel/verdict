@@ -64,9 +64,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     }
 
     public var modelVariant: String? {
-        let name = URL(filePath: modelPath).deletingPathExtension().lastPathComponent
-        guard let variant = name.split(separator: "-").last, variant != Substring(name) else { return nil }
-        return String(variant)
+        GGUFFileName(path: modelPath)?.quantization
     }
 
     public var requiresNetworkSecret: Bool {

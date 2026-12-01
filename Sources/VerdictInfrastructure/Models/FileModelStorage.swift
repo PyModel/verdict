@@ -37,12 +37,13 @@ public struct FileModelStorage: ModelStorage {
         return configured == expected
     }
 
-    public func siblingProjector(nextTo modelURL: URL) -> URL? {
+    public func siblingProjector(nextTo modelURL: URL) throws -> URL? {
+        guard let model = GGUFFileName(path: modelURL.path(percentEncoded: false)) else { return nil }
         let folder = modelURL.deletingLastPathComponent()
-        guard let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {
-            return nil
-        }
-        return ModelRelease.preferredProjector(among: items)
+        let siblings = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        let names = siblings.compactMap { GGUFFileName(path: $0.path(percentEncoded: false)) }
+        guard let projector = model.projector(among: names) else { return nil }
+        return folder.appending(path: projector.fileName)
     }
 
     public func prepareFolder(for release: ModelRelease) throws -> URL {
