@@ -14,12 +14,12 @@ struct CurrentModelRows: View {
 
     private var status: (title: String, color: Color) {
         if supervisor.needsModel { return ("Not downloaded", .orange) }
-        switch supervisor.state {
-        case .ready: return ("Loaded", .green)
-        case .loading, .restarting: return ("Loading", .orange)
-        case .failed: return ("Not loaded", .red)
-        case .stopped: return ("Not loaded", .gray)
+        let title = switch supervisor.state {
+        case .ready: "Loaded"
+        case .loading, .restarting: "Loading"
+        case .failed, .stopped: "Not loaded"
         }
+        return (title, supervisor.state.indicatorColor)
     }
 
     var body: some View {

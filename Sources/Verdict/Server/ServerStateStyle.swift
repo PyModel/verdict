@@ -13,10 +13,10 @@ extension ServerState {
 
     var symbolName: String {
         switch self {
-        case .ready: "checkmark.circle"
+        case .ready: "checkmark"
         case .loading, .restarting: "hourglass"
         case .failed: "exclamationmark.triangle"
-        case .stopped: "stop.circle"
+        case .stopped: "stop"
         }
     }
 
@@ -37,16 +37,6 @@ extension ServerState {
         case .restarting: "Restarting"
         case .failed: "Failed"
         case .stopped: "Stopped"
-        }
-    }
-
-    var statusDetail: String {
-        switch self {
-        case .ready: "Ready for requests"
-        case .loading: "Loading the model…"
-        case .restarting(let attempt, let limit): "Restarting after a stop (\(attempt) of \(limit))…"
-        case .failed(let reason): reason
-        case .stopped: "Not serving requests"
         }
     }
 }

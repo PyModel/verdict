@@ -8,16 +8,16 @@ struct ServerStatusCard: View {
 
     var body: some View {
         HStack(spacing: DashboardMetrics.large) {
-            Image(systemName: state.cardSymbolName)
+            Image(systemName: state.symbolName)
                 .font(.title2.bold())
                 .foregroundStyle(state.indicatorColor)
                 .frame(width: 44, height: 44)
                 .background(state.indicatorColor.opacity(0.16), in: .rect(cornerRadius: DashboardMetrics.fieldCornerRadius))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(state.cardTitle)
+                Text(state.shortTitle)
                     .font(.title3.bold())
-                Text(state.cardDetail)
+                Text(state.summary)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                 if let configError {
@@ -38,37 +38,5 @@ struct ServerStatusCard: View {
                 .strokeBorder(.separator.opacity(0.6))
         }
         .accessibilityElement(children: .contain)
-    }
-}
-
-private extension ServerState {
-    var cardTitle: String {
-        switch self {
-        case .ready: "Server running"
-        case .loading: "Starting"
-        case .restarting: "Restarting"
-        case .failed: "Server error"
-        case .stopped: "Server stopped"
-        }
-    }
-
-    var cardDetail: String {
-        switch self {
-        case .ready(images: true): "Ready for text and image requests"
-        case .ready(images: false): "Ready for text requests"
-        case .loading: "Loading the model…"
-        case .restarting(let attempt, let limit): "Restarting after a stop (\(attempt) of \(limit))…"
-        case .failed(let reason): reason
-        case .stopped: "Not serving requests"
-        }
-    }
-
-    var cardSymbolName: String {
-        switch self {
-        case .ready: "checkmark"
-        case .loading, .restarting: "hourglass"
-        case .failed: "exclamationmark.triangle"
-        case .stopped: "stop"
-        }
     }
 }

@@ -7,11 +7,11 @@ public enum ServerState: Equatable, Sendable {
 
     public var summary: String {
         switch self {
-        case .stopped: "Stopped"
-        case .loading: "Loading model…"
-        case .ready(images: true): "Ready (text + images)"
-        case .ready(images: false): "Ready (text only)"
-        case .restarting(let attempt, let limit): "Server stopped, restarting (\(attempt) of \(limit))…"
+        case .stopped: "Not serving requests"
+        case .loading: "Loading the model…"
+        case .ready(images: true): "Ready for text and image requests"
+        case .ready(images: false): "Ready for text requests"
+        case .restarting(let attempt, let limit): "Restarting after a stop (\(attempt) of \(limit))…"
         case .failed(let reason): reason
         }
     }

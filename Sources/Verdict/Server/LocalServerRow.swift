@@ -23,7 +23,7 @@ struct LocalServerRow: View {
                     HStack(spacing: 4) {
                         StatusDot(title: state.statusTitle, color: state.indicatorColor)
                         Text(verbatim: "·")
-                        Text(state.statusDetail)
+                        Text(state.summary)
                             .lineLimit(2)
                     }
                     .font(.callout)

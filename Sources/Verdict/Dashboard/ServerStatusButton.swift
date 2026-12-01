@@ -14,6 +14,7 @@ struct ServerStatusButton: View {
                 Text(supervisor.state.shortTitle)
             } icon: {
                 Image(systemName: supervisor.state.symbolName)
+                    .symbolVariant(.circle)
                     .foregroundStyle(supervisor.state.indicatorColor)
             }
             .labelStyle(.titleAndIcon)
@@ -23,6 +24,7 @@ struct ServerStatusButton: View {
         .popover(isPresented: $showsDetails, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
                 Label(supervisor.state.summary, systemImage: supervisor.state.symbolName)
+                    .symbolVariant(.circle)
                     .font(.headline)
                 Text(supervisor.config.decisionsURL.absoluteString)
                     .font(.callout.monospaced())

@@ -117,3 +117,10 @@ struct ReportIssueView: View {
         }
     }
 }
+
+extension OpenWindowAction {
+    func reportBug(with reporter: IssueReporter) {
+        reporter.kind = .bug
+        self(id: ReportIssueView.windowID)
+    }
+}
