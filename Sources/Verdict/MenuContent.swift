@@ -5,6 +5,7 @@ struct MenuContent: View {
     @Bindable var supervisor: ServerSupervisor
     let downloader: ModelDownloader
     let updater: SoftwareUpdater
+    let reporter: IssueReporter
     let showOnboarding: () -> Void
 
     @Environment(\.openWindow) private var openWindow
@@ -56,6 +57,7 @@ struct MenuContent: View {
             Divider().padding(.vertical, 6)
 
             PanelRow("About Verdict", action: showAbout)
+            PanelRow("Report an Issue…", action: reportIssue)
             if updater.isAvailable {
                 PanelRow("Check for Updates…", action: updater.checkForUpdates)
             }
@@ -86,6 +88,12 @@ struct MenuContent: View {
     private func showAbout() {
         settingsTab = .about
         openSettings()
+        NSApp.activate()
+    }
+
+    private func reportIssue() {
+        reporter.start(kind: .bug)
+        openWindow(id: IssueReporter.windowID)
         NSApp.activate()
     }
 
