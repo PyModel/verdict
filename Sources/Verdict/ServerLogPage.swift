@@ -42,8 +42,10 @@ struct ServerLogPage: View {
             Divider()
             if let error {
                 ContentUnavailableView("No Server Log", systemImage: "doc.text", description: Text(error))
-            } else if shownLines.isEmpty {
+            } else if shownLines.isEmpty && !search.isEmpty {
                 ContentUnavailableView.search(text: search)
+            } else if shownLines.isEmpty {
+                ContentUnavailableView(level == .errors ? "No Errors" : "No Warnings", systemImage: "checkmark.circle", description: Text("The last 256 KB of the server log has none."))
             } else {
                 ScrollViewReader { proxy in
                     List(shownLines) { line in
