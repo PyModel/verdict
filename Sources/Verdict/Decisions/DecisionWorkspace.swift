@@ -43,6 +43,7 @@ struct DecisionWorkspace: View {
                     .keyboardShortcut("i", modifiers: [.command, .option])
                     .help("Show the endpoint, request body and raw response (⌥⌘I)")
             }
+            .standalone()
         }
     }
 

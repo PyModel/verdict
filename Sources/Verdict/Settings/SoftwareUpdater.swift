@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Observation
+import os
 import Sparkle
 import VerdictDomain
 
@@ -27,7 +28,7 @@ final class SoftwareUpdater {
         }
     }
 
-    @ObservationIgnored private var controller: SPUStandardUpdaterController?
+    @ObservationIgnored private var updater: SPUUpdater?
     @ObservationIgnored private var observers: Set<AnyCancellable> = []
     @ObservationIgnored private let reminder = UpdateReminder()
     @ObservationIgnored private var notifier: UpdateNotifier?
@@ -46,27 +47,31 @@ final class SoftwareUpdater {
 
     var isAvailable: Bool { configuration != nil }
 
-    private var updater: SPUUpdater? { controller?.updater }
-
     func start() {
-        guard isAvailable, controller == nil else { return }
+        guard isAvailable, updater == nil else { return }
         let notifier = UpdateNotifier()
         notifier.onOpen = { [weak self] in self?.checkForUpdates() }
         self.notifier = notifier
-        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: reminder)
-        self.controller = controller
-        let updater = controller.updater
+        let driver = UpdateUserDriver(hostBundle: .main, delegate: reminder)
+        let updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: driver, delegate: nil)
+        self.updater = updater
         mirror(updater, \.canCheckForUpdates) { $0.canCheckForUpdates = $1 }
         mirror(updater, \.allowsAutomaticUpdates) { $0.allowsAutomaticUpdates = $1 }
         mirror(updater, \.lastUpdateCheckDate) { $0.lastCheck = $1 }
         mirror(updater, \.automaticallyChecksForUpdates) { $0.automaticallyChecksForUpdates = $1 }
         mirror(updater, \.automaticallyDownloadsUpdates) { $0.automaticallyDownloadsUpdates = $1 }
+        do {
+            try updater.start()
+        } catch {
+            Logger(subsystem: "com.pymodel.verdict", category: "updates").error("The updater could not start: \(error.localizedDescription, privacy: .public)")
+            DispatchQueue.main.async { NSAlert(error: error).runModal() }
+        }
     }
 
     func checkForUpdates() {
-        guard let controller else { return }
+        guard let updater else { return }
         NSApp.activate()
-        controller.checkForUpdates(nil)
+        updater.checkForUpdates()
     }
 
     private func mirror<Value>(_ updater: SPUUpdater, _ keyPath: KeyPath<SPUUpdater, Value>, into apply: @escaping (SoftwareUpdater, Value) -> Void) {
@@ -102,5 +107,13 @@ final class UpdateReminder: NSObject, @preconcurrency SPUStandardUserDriverDeleg
 
     func standardUserDriverWillFinishUpdateSession() {
         finished()
+    }
+
+    func standardUserDriverWillShowModalAlert() {
+        RunLoop.main.perform(inModes: [.modalPanel]) {
+            MainActor.assumeIsolated {
+                _ = NSApp.modalWindow?.makeFirstResponder(nil)
+            }
+        }
     }
 }

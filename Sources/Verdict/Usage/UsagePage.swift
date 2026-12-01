@@ -59,6 +59,7 @@ struct UsagePage: View {
                 Button("Import Usage…", systemImage: "square.and.arrow.down", action: showImporter)
                     .help("Import a usage export (JSON)")
             }
+            .standalone()
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json], onCompletion: imported)
         .task {
