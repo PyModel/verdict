@@ -11,6 +11,7 @@ final class SoftwareUpdater {
     private(set) var canCheckForUpdates = false
     private(set) var allowsAutomaticUpdates = false
     private(set) var lastCheck: Date?
+    private(set) var pendingUpdate: String?
 
     var automaticallyChecksForUpdates = false {
         didSet {
@@ -28,9 +29,12 @@ final class SoftwareUpdater {
 
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var observers: Set<AnyCancellable> = []
+    @ObservationIgnored private let reminder = UpdateReminder()
 
     init(bundle: Bundle = .main) {
         self.configuration = UpdateConfiguration(info: bundle.infoDictionary, bundleURL: bundle.bundleURL)
+        reminder.found = { [weak self] version in self?.pendingUpdate = version }
+        reminder.finished = { [weak self] in self?.pendingUpdate = nil }
     }
 
     var isAvailable: Bool { configuration != nil }
@@ -39,7 +43,7 @@ final class SoftwareUpdater {
 
     func start() {
         guard isAvailable, controller == nil else { return }
-        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: reminder)
         self.controller = controller
         let updater = controller.updater
         mirror(updater, \.canCheckForUpdates) { $0.canCheckForUpdates = $1 }
@@ -63,5 +67,30 @@ final class SoftwareUpdater {
                 apply(self, value)
             }
             .store(in: &observers)
+    }
+}
+
+@MainActor
+final class UpdateReminder: NSObject, @preconcurrency SPUStandardUserDriverDelegate {
+    var found: (String) -> Void = { _ in }
+    var finished: () -> Void = {}
+
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool {
+        false
+    }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        guard !state.userInitiated else { return }
+        found(update.displayVersionString)
+    }
+
+    func standardUserDriverDidReceiveUserAttention(forUpdate update: SUAppcastItem) {
+        finished()
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        finished()
     }
 }
