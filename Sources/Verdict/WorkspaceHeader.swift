@@ -13,10 +13,8 @@ struct WorkspaceHeader: View {
     var body: some View {
         HStack(alignment: .top, spacing: DashboardMetrics.large) {
             VStack(alignment: .leading, spacing: DashboardMetrics.small) {
-                Text(mode.title)
-                    .font(.largeTitle.bold())
                 Text(mode.summary)
-                    .foregroundStyle(.secondary)
+                    .font(.title3)
                 HStack(spacing: DashboardMetrics.small) {
                     Text(verbatim: "POST \(endpoint.path())")
                         .font(.callout.monospaced())
