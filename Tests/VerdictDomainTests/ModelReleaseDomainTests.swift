@@ -73,6 +73,9 @@ struct ModelReleaseDomainTests {
         ("/m/model-v1.3.gguf", nil, "model-v1.3", false),
         ("/m/mmproj-pplx-decider-v1.3-BF16.gguf", "BF16", "pplx-decider-v1.3", true),
         ("/m/mmproj-F16.gguf", "F16", "", true),
+        ("/m/Qwen3-235B-A22B-Q4_K_M-00001-of-00003.gguf", "Q4_K_M", "Qwen3-235B-A22B", false),
+        ("/m/gpt-oss-20b-MXFP4.gguf", "MXFP4", "gpt-oss-20b", false),
+        ("/m/BitNet-2B-TQ1_0.gguf", "TQ1_0", "BitNet-2B", false),
     ] as [(String, String?, String, Bool)])
     func fileNamesSplitIntoModelNameAndQuantization(path: String, quantization: String?, modelName: String, isProjector: Bool) throws {
         let name = try #require(GGUFFileName(path: path))

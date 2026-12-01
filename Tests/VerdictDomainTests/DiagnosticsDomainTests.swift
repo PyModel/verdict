@@ -110,4 +110,31 @@ struct DiagnosticsDomainTests {
             #expect(UpdateConfiguration(info: ["SUPublicEDKey": "key", "SUFeedURL": badFeed], bundleURL: app) == nil)
         }
     }
+
+    @Test func aFourLetterSourceFollowedByOneSpaceIsStillItsSource() {
+        let lines = LogLine.parse(Data("""
+        0.10.177.845 I slot launch_slot_: id  0 | task 0 | processing task
+        0.10.177.900 W some message without a source
+        """.utf8))
+        #expect(lines[0].source == "slot")
+        #expect(lines[0].message == "launch_slot_: id  0 | task 0 | processing task")
+        #expect(lines[1].source == nil)
+        #expect(lines[1].message == "some message without a source")
+    }
+
+    @Test func aLongDescriptionIsShortenedSoTheCrashAndEnvironmentStay() throws {
+        let report = IssueReport(category: .crash(try Self.crash()), title: "x", details: String(repeating: "word ", count: 3_000), diagnostics: "Verdict 0.1.0")
+        let body = report.body
+        #expect(body.count <= IssueReport.bodyLimit)
+        #expect(body.contains("_Description shortened to fit._"))
+        #expect(body.contains("EXC_BAD_ACCESS"))
+        #expect(body.hasSuffix("Verdict 0.1.0\n```"))
+    }
+
+    @Test func aVeryLongTitleIsCutSoTheLinkStillFits() {
+        let stacked = String(repeating: "e" + String(repeating: "\u{301}", count: 40), count: 300)
+        let report = IssueReport(category: .bug, title: stacked, details: "x")
+        let url = report.newIssueURL(repository: URL(string: "https://github.com/PyModel/verdict")!)
+        #expect(url.absoluteString.utf8.count <= IssueReport.urlLimit)
+    }
 }

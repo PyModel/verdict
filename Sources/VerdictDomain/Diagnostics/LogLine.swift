@@ -37,7 +37,7 @@ public struct LogLine: Identifiable, Equatable, Sendable {
     }
 
     private static func parseLine(_ line: String, id: Int) -> LogLine {
-        guard let match = line.wholeMatch(of: /(\d+\.\d+\.\d+\.\d+) ([DIWE]) (?:([a-z]{2,4}) {2,})?(.*)/) else {
+        guard let match = line.wholeMatch(of: /(\d+\.\d+\.\d+\.\d+) ([DIWE]) (?:([a-z]{2,4})(?: {2,}| (?=[^ ]{1,12}:)))?(.*)/) else {
             return LogLine(id: id, time: nil, level: nil, source: nil, message: line)
         }
         return LogLine(

@@ -52,8 +52,8 @@ public struct IssueReport: Equatable, Sendable {
     }
 
     public func body(limit: Int) -> String {
-        let description = details.trimmed.isEmpty ? "_No description._" : details.trimmed
-        var sections = ["### Description\n\n\(description)"]
+        var description = details.trimmed.isEmpty ? "_No description._" : details.trimmed
+        var sections: [String] = []
         switch category {
         case .crash(let crash?):
             sections.append("### Crash\n\n\(Self.block(crash.summary))")
@@ -63,6 +63,12 @@ public struct IssueReport: Equatable, Sendable {
         if let diagnostics {
             sections.append("### Environment\n\n\(Self.block(diagnostics))")
         }
+        let fixedLength = sections.reduce("### Description\n\n".count) { $0 + $1.count + 2 }
+        let shortened = "\n\n_Description shortened to fit._"
+        if fixedLength + description.count > limit, limit - fixedLength > shortened.count + 200 {
+            description = String(description.prefix(limit - fixedLength - shortened.count)) + shortened
+        }
+        sections.insert("### Description\n\n\(description)", at: 0)
         let body = sections.joined(separator: "\n\n")
         guard body.count > limit else { return body }
         let kept = String(body.prefix(max(0, limit - 40)))
@@ -73,10 +79,15 @@ public struct IssueReport: Equatable, Sendable {
     public func newIssueURL(repository: URL) -> URL {
         let base = repository.appending(path: "issues/new")
         var limit = Self.bodyLimit
+        var titleLimit = Self.titleLimit
         while true {
-            let url = Self.url(base, title: String(fullTitle.prefix(Self.titleLimit)), body: body(limit: limit))
-            if url.absoluteString.utf8.count <= Self.urlLimit || limit <= 0 { return url }
-            limit = limit > 400 ? limit * 3 / 4 : 0
+            let url = Self.url(base, title: String(fullTitle.prefix(titleLimit)), body: body(limit: limit))
+            if url.absoluteString.utf8.count <= Self.urlLimit || (limit <= 0 && titleLimit <= 0) { return url }
+            if limit > 0 {
+                limit = limit > 400 ? limit * 3 / 4 : 0
+            } else {
+                titleLimit = titleLimit > 8 ? titleLimit / 2 : 0
+            }
         }
     }
 

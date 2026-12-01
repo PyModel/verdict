@@ -309,7 +309,7 @@ public final class ServerSupervisor {
         do {
             let stored = try configStore.load()
             config = stored.config
-            configNotice = stored.repairs.first
+            configNotice = stored.repairs.isEmpty ? nil : stored.repairs.joined(separator: " ")
             configStatus = .loaded
         } catch {
             let reason = "Config file unreadable: \(error.localizedDescription)"

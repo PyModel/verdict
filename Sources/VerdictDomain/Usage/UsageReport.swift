@@ -33,6 +33,7 @@ public struct UsageReport: Equatable, Sendable {
             throw UsageReportError.unreadable
         }
         var merged: [UsageDay.ID: UsageDay] = [:]
+        var totals: [String: (Int, Int, Int)] = [:]
         for row in rows {
             guard row.requests >= 0, row.inputTokens >= 0, row.outputTokens >= 0 else {
                 throw UsageReportError.negativeCount(row.day)
@@ -43,6 +44,12 @@ public struct UsageReport: Equatable, Sendable {
             let agent = row.apiKeyName?.trimmed.nonEmpty ?? row.apiKeyId
             let id = UsageDay.ID(date: date, agent: agent)
             let previous = merged[id]
+            let total = totals[agent] ?? (0, 0, 0)
+            guard let totalRequests = Self.sum(row.requests, total.0),
+                  let totalInput = Self.sum(row.inputTokens, total.1),
+                  let totalOutput = Self.sum(row.outputTokens, total.2)
+            else { throw UsageReportError.countTooLarge(agent) }
+            totals[agent] = (totalRequests, totalInput, totalOutput)
             merged[id] = UsageDay(
                 date: date,
                 agent: agent,
@@ -52,6 +59,11 @@ public struct UsageReport: Equatable, Sendable {
             )
         }
         return UsageReport(days: merged.values.sorted { ($0.date, $0.agent) < ($1.date, $1.agent) })
+    }
+
+    private static func sum(_ lhs: Int, _ rhs: Int) -> Int? {
+        let (value, overflow) = lhs.addingReportingOverflow(rhs)
+        return overflow ? nil : value
     }
 
     private struct Row: Decodable {

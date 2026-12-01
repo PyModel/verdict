@@ -52,8 +52,11 @@ public struct ServerPort: RawRepresentable, Codable, Hashable, Comparable, Custo
 
     public static func parse(_ text: String) -> Result<ServerPort, PortValidationError> {
         let digits = text.trimmed
-        guard !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber), let value = Int(digits) else {
+        guard !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber) else {
             return .failure(.notANumber)
+        }
+        guard let value = Int(digits) else {
+            return .failure(.outOfRange)
         }
         guard let port = ServerPort(rawValue: value) else {
             return .failure(.outOfRange)

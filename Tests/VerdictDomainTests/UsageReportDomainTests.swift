@@ -61,4 +61,21 @@ import Testing
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
         #expect(parts.year == 2026 && parts.month == 10 && parts.day == 31)
     }
+
+    @Test func countsTooLargeToAddUpAreRejectedInsteadOfCrashing() throws {
+        let big = Int.max - 1
+        #expect(throws: UsageReportError.countTooLarge("a")) {
+            try report([row("2026-11-22", "a", requests: big), row("2026-11-22", "a", requests: 5)])
+        }
+        #expect(throws: UsageReportError.countTooLarge("a")) {
+            try report([row("2026-11-22", "a", requests: 1, input: big), row("2026-11-23", "a", requests: 1, input: 5)])
+        }
+        #expect(throws: UsageReportError.countTooLarge("a")) {
+            try report([row("2026-11-22", "a", requests: 1, output: big), row("2026-11-24", "a", requests: 1, output: 5)])
+        }
+        #expect(throws: UsageReportError.countTooLarge("a")) {
+            try report([row("2026-11-22", "a", requests: big), row("2026-11-25", "a", requests: 5)])
+        }
+        #expect(try report([row("2026-11-22", "a", requests: big), row("2026-11-23", "b", requests: big)]).totals.count == 2)
+    }
 }

@@ -78,4 +78,32 @@ struct ServerDomainTests {
             #expect(Mirror(reflecting: secret).children.isEmpty)
         }
     }
+
+    @Test func storedCountsBelowOneAndUnknownChoicesLoadWithDefaultsAndSaySo() throws {
+        let json = #"{"batchSize":-5,"contextSize":0,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":0,"port":8080,"kvCacheType":"q2","networkAuth":"oauth"}"#
+        let stored = try ServerConfig.decodeStored(from: Data(json.utf8))
+        let fallback = ServerConfig(modelPath: "", mmprojPath: nil)
+
+        #expect(stored.config.contextSize == fallback.contextSize)
+        #expect(stored.config.parallelSlots == fallback.parallelSlots)
+        #expect(stored.config.batchSize == fallback.batchSize)
+        #expect(stored.config.kvCacheType == .f16)
+        #expect(stored.config.networkAuth == .none)
+        #expect(stored.repairs.count == 5)
+        for key in ["contextSize", "parallelSlots", "batchSize", "kvCacheType", "networkAuth"] {
+            #expect(stored.repairs.contains { $0.contains(key) }, "\(key)")
+        }
+    }
+
+    @Test func aPortTooLongForAnIntegerIsOutOfRangeNotNonNumeric() {
+        #expect(ServerPort.parse("99999999999999999999") == .failure(.outOfRange))
+        #expect(ServerPort.parse("80a") == .failure(.notANumber))
+    }
+
+    @Test func passwordsAreLimitedToPrintableASCII() throws {
+        for weak in ["tab\there1", "pässwörd12", "emoji👍pass", "line\nbreak1", "nb\u{00A0}space12"] {
+            #expect(throws: NetworkSecretError.weakPassword) { try NetworkPassword(weak) }
+        }
+        #expect(try NetworkPassword("A~!@#$%^&*()_+").rawValue == "A~!@#$%^&*()_+")
+    }
 }

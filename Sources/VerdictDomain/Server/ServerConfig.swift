@@ -45,12 +45,13 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         modelPath = try container.decode(String.self, forKey: .modelPath)
         mmprojPath = try container.decodeIfPresent(String.self, forKey: .mmprojPath)
         modelAlias = try container.decode(String.self, forKey: .modelAlias)
-        contextSize = try container.decode(Int.self, forKey: .contextSize)
-        parallelSlots = try container.decode(Int.self, forKey: .parallelSlots)
-        batchSize = try container.decode(Int.self, forKey: .batchSize)
-        kvCacheType = try container.decodeIfPresent(KVCacheType.self, forKey: .kvCacheType) ?? .f16
+        let fallback = ServerConfig(modelPath: "", mmprojPath: nil)
+        contextSize = Self.positive(try container.decode(Int.self, forKey: .contextSize)) ?? fallback.contextSize
+        parallelSlots = Self.positive(try container.decode(Int.self, forKey: .parallelSlots)) ?? fallback.parallelSlots
+        batchSize = Self.positive(try container.decode(Int.self, forKey: .batchSize)) ?? fallback.batchSize
+        kvCacheType = (try? container.decodeIfPresent(KVCacheType.self, forKey: .kvCacheType)) ?? .f16
         shareOnNetwork = try container.decodeIfPresent(Bool.self, forKey: .shareOnNetwork) ?? false
-        networkAuth = try container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth) ?? .none
+        networkAuth = (try? container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth)) ?? .none
     }
 
     public static func defaultConfig(modelsRoot: URL, physicalMemory: UInt64) -> ServerConfig {
@@ -61,13 +62,38 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     }
 
     public static func decodeStored(from data: Data) throws -> StoredServerConfig {
-        struct StoredPort: Decodable { let port: Int }
-        let storedPort = try JSONDecoder().decode(StoredPort.self, from: data).port
+        struct Stored: Decodable {
+            let port: Int
+            let contextSize: Int
+            let parallelSlots: Int
+            let batchSize: Int
+            let kvCacheType: String?
+            let networkAuth: String?
+        }
+        let stored = try JSONDecoder().decode(Stored.self, from: data)
         let config = try JSONDecoder().decode(ServerConfig.self, from: data)
-        let repairs = ServerPort(rawValue: storedPort) == nil
-            ? ["config.json asks for port \(storedPort), outside \(ServerPort.allowed.lowerBound)–\(ServerPort.allowed.upperBound). Verdict uses \(config.port) until you choose another port."]
-            : []
+        var repairs: [String] = []
+        if ServerPort(rawValue: stored.port) == nil {
+            repairs.append("config.json asks for port \(stored.port), outside \(ServerPort.allowed.lowerBound)–\(ServerPort.allowed.upperBound). Verdict uses \(config.port) until you choose another port.")
+        }
+        for (key, value, used) in [
+            ("contextSize", stored.contextSize, config.contextSize),
+            ("parallelSlots", stored.parallelSlots, config.parallelSlots),
+            ("batchSize", stored.batchSize, config.batchSize),
+        ] where value != used {
+            repairs.append("config.json sets \(key) to \(value), which must be at least 1. Verdict uses \(used).")
+        }
+        if let raw = stored.kvCacheType, KVCacheType(rawValue: raw) == nil {
+            repairs.append("config.json sets kvCacheType to \"\(raw)\", which Verdict does not know. Verdict uses \(config.kvCacheType.rawValue).")
+        }
+        if let raw = stored.networkAuth, NetworkAuth(rawValue: raw) == nil {
+            repairs.append("config.json sets networkAuth to \"\(raw)\", which Verdict does not know. Verdict uses \(config.networkAuth.rawValue).")
+        }
         return StoredServerConfig(config: config, repairs: repairs)
+    }
+
+    private static func positive(_ value: Int) -> Int? {
+        value >= 1 ? value : nil
     }
 
     public var networkBinding: NetworkBinding {

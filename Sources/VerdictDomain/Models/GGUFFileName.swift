@@ -11,7 +11,10 @@ public struct GGUFFileName: Equatable, Hashable, Sendable {
               fileName.lowercased().hasSuffix(".gguf"),
               fileName.count > ".gguf".count
         else { return nil }
-        let stem = String(fileName.dropLast(".gguf".count))
+        var stem = String(fileName.dropLast(".gguf".count))
+        if let shard = stem.firstMatch(of: /-\d{5}-of-\d{5}$/) {
+            stem = String(stem[..<shard.range.lowerBound])
+        }
         let projectorPrefix = "mmproj"
         let isProjector = stem.lowercased().hasPrefix(projectorPrefix)
 
@@ -45,8 +48,8 @@ public struct GGUFFileName: Equatable, Hashable, Sendable {
 
     public static func isQuantization(_ text: String) -> Bool {
         let upper = text.uppercased()
-        if ["BF16", "F16", "F32", "FP16", "FP32"].contains(upper) { return true }
-        let body = upper.hasPrefix("IQ") ? upper.dropFirst(2) : upper.hasPrefix("Q") ? upper.dropFirst() : ""
+        if ["BF16", "F16", "F32", "FP16", "FP32", "MXFP4"].contains(upper) { return true }
+        let body = upper.hasPrefix("IQ") || upper.hasPrefix("TQ") ? upper.dropFirst(2) : upper.hasPrefix("Q") ? upper.dropFirst() : ""
         guard let first = body.first, first.isASCII, first.isNumber else { return false }
         return body.allSatisfy { ($0.isASCII && ($0.isNumber || $0.isUppercase)) || $0 == "_" }
     }
