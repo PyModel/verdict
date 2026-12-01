@@ -19,6 +19,7 @@ struct NetworkAccessSection: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .labelsHidden()
+                .focusable(false)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
@@ -31,6 +32,7 @@ struct NetworkAccessSection: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .focusable(false)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
 
