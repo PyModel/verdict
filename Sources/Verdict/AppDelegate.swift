@@ -5,6 +5,10 @@ import VerdictCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let supervisor = ServerSupervisor(executableURL: Bundle.main.url(forAuxiliaryExecutable: "llama-server"))
     let downloader = ModelDownloader()
+    lazy var dashboard = DashboardModel { [supervisor] request in
+        let (url, secretFile) = await MainActor.run { (supervisor.config.decisionsURL, supervisor.requestSecretURL) }
+        return try await DecisionsClient().send(request, to: url, secretFile: secretFile)
+    }
     private let onboarding = OnboardingWindow()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
