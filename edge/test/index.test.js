@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import worker, { signatureOf, validate } from "../src/index.js";
+import worker, { DownloadCounter, signatureOf, validate } from "../src/index.js";
 
 const report = {
   process: "Verdict",
@@ -179,4 +179,46 @@ test("the daily cap stops GitHub writes once reached", async () => {
   const response = await worker.fetch(post(report), { GITHUB_TOKEN: "t", CRASHES: memoryStore({ [day]: "100" }) });
   assert.equal(response.status, 429);
   assert.equal(calls.length, 0);
+});
+
+function counterEnv() {
+  const values = new Map();
+  const object = new DownloadCounter({ storage: { get: async (key) => values.get(key), put: async (key, value) => values.set(key, value) } });
+  const env = { COUNTER: { idFromName: (name) => name, get: () => ({ fetch: (url, init) => object.fetch(new Request(url, init)) }) } };
+  const pending = [];
+  return { env, ctx: { waitUntil: (promise) => pending.push(promise) }, settle: () => Promise.all(pending) };
+}
+
+function stubFeed() {
+  globalThis.fetch = async () => new Response('<enclosure url="https://github.com/PyModel/verdict/releases/download/v0.1.0/Verdict-0.1.0.dmg"/>');
+}
+
+test("only a person clicking Download is counted", async () => {
+  stubFeed();
+  const { env, ctx, settle } = counterEnv();
+  const click = new Request("https://verdict.pymodel.com/download", { headers: { "sec-fetch-mode": "navigate" } });
+  assert.equal((await worker.fetch(click, env, ctx)).status, 302);
+  await worker.fetch(new Request("https://verdict.pymodel.com/download"), env, ctx);
+  await worker.fetch(new Request("https://verdict.pymodel.com/download", { method: "HEAD", headers: { "sec-fetch-mode": "navigate" } }), env, ctx);
+  await settle();
+  const stats = await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats"), env, ctx);
+  assert.deepEqual(await stats.json(), { downloads: 1 });
+  assert.equal(stats.headers.get("cache-control"), "public, max-age=60");
+});
+
+test("the README badge reads the same count in the shields format", async () => {
+  stubFeed();
+  const { env, ctx, settle } = counterEnv();
+  for (let i = 0; i < 1234; i++) {
+    await worker.fetch(new Request("https://verdict.pymodel.com/download", { headers: { "sec-fetch-mode": "navigate" } }), env, ctx);
+  }
+  await settle();
+  const badge = await (await worker.fetch(new Request("https://verdict.pymodel.com/v1/badges/downloads.json"), env, ctx)).json();
+  assert.deepEqual(badge, { schemaVersion: 1, label: "downloads", message: "1.2K", color: "1f6feb", cacheSeconds: 300 });
+});
+
+test("stats refuse writes and report a missing counter", async () => {
+  const post = await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats", { method: "POST" }), {}, {});
+  assert.equal(post.status, 405);
+  assert.equal((await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats"), {}, {})).status, 503);
 });

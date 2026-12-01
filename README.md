@@ -3,9 +3,8 @@
 </p>
 
 [![CI](https://github.com/PyModel/verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/PyModel/verdict/actions/workflows/ci.yml)
-[![Downloads](https://img.shields.io/github/downloads/PyModel/verdict/total?label=downloads&color=1f6feb)](https://github.com/PyModel/verdict/releases)
-[![Latest release downloads](https://img.shields.io/github/downloads/PyModel/verdict/latest/total?label=latest%20release)](https://github.com/PyModel/verdict/releases/latest)
-[![Visitors](https://hits.sh/github.com/PyModel/verdict.svg?label=visitors&color=1f6feb)](https://hits.sh/github.com/PyModel/verdict/)
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fverdict.pymodel.com%2Fv1%2Fbadges%2Fdownloads.json)](https://verdict.pymodel.com/download)
+[![README views](https://hits.sh/github.com/PyModel/verdict.svg?label=README%20views&color=555555)](https://hits.sh/github.com/PyModel/verdict/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](#requirements)
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
@@ -184,7 +183,7 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 | `Scripts` | server build, binary check, app packaging, disk image, notarization and the comment check |
 | `patches` | changes applied to the llama.cpp fork |
 | `.github` | CI, release automation and Dependabot |
-| `edge` | the `verdict-edge` Cloudflare Worker behind `verdict.pymodel.com`: update feed, `/download` (latest disk image), crash reports, `npm test` and `npm run deploy` |
+| `edge` | the `verdict-edge` Cloudflare Worker behind `verdict.pymodel.com`: update feed, `/download` (latest disk image), a count of Download clicks on the website, not of app updates (`/v1/stats`), crash reports, `npm test` and `npm run deploy` |
 
 ## Development
 
