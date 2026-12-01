@@ -45,6 +45,7 @@ jobs:
       - name: No comments
         run: |
           python3 -I -B Scripts/test_find_comments.py
+          python3 -I -B Scripts/test_release_notes.py
           Scripts/check_comments.sh
       - name: Edge worker tests
         working-directory: edge

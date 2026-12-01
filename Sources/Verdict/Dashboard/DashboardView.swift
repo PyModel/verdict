@@ -25,6 +25,8 @@ struct DashboardView: View {
                     ServerPage(supervisor: supervisor)
                 case .model:
                     ModelPage(supervisor: supervisor, downloader: downloader, picker: modelPicker)
+                case .connection:
+                    ConnectionPage(supervisor: supervisor)
                 case .serverLog:
                     ServerLogPage(model: serverLog)
                 case .usage:
