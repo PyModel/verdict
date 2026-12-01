@@ -24,7 +24,7 @@ struct UpdatesPane: View {
                 Section {
                     Toggle("Check for updates automatically", isOn: $updater.automaticallyChecksForUpdates)
                     Toggle("Download and install updates automatically", isOn: $updater.automaticallyDownloadsUpdates)
-                        .disabled(!updater.automaticallyChecksForUpdates)
+                        .disabled(!updater.allowsAutomaticUpdates)
                 } footer: {
                     Text("Once a day, Verdict asks GitHub for a newer signed release. Nothing about you or your requests is sent.")
                         .foregroundStyle(.secondary)
