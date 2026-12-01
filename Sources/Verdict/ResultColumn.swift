@@ -5,8 +5,8 @@ struct ResultColumn: View {
     let mode: VerificationMode
     let run: RunState
     let isStale: Bool
+    let inspect: () -> Void
 
-    @State private var showsRawResponse = false
     @State private var copied = false
 
     private var completed: CompletedRun? {
@@ -14,48 +14,45 @@ struct ResultColumn: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
-                HStack {
-                    Text("Result")
-                        .font(.headline)
-                    Spacer()
-                    if completed != nil {
-                        Button(copied ? "Copied" : "Copy JSON", action: copyJSON)
-                            .buttonStyle(.link)
-                            .font(.callout)
-                    }
-                }
-                switch run {
-                case .idle:
-                    VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
-                        Label("Ready to \(mode.title.lowercased())", systemImage: mode.symbolName)
-                            .font(.title3.bold())
-                        Text("Fill in the request, then choose Run \(mode.title) or press ⌘↩. The model on this Mac answers.")
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, DashboardMetrics.small)
-                case .running:
-                    HStack(spacing: DashboardMetrics.small) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Asking the model…")
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, DashboardMetrics.small)
-                case .failed(let message):
-                    FailedRunView(message: message)
-                case .finished(let completed):
-                    FinishedRunView(mode: mode, completed: completed, isStale: isStale, inspect: inspectRawResponse)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Result")
+                    .font(.headline)
+                Spacer()
+                if completed != nil {
+                    Button(copied ? "Copied" : "Copy JSON", action: copyJSON)
+                        .buttonStyle(.link)
                 }
             }
-            .padding(DashboardMetrics.large)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding([.horizontal, .top], DashboardMetrics.inset)
+            switch run {
+            case .idle:
+                ContentUnavailableView {
+                    Label("No Result Yet", systemImage: mode.symbolName)
+                } description: {
+                    Text("Run \(mode.title) to ask the model on this Mac.")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .running:
+                ContentUnavailableView {
+                    ProgressView()
+                } description: {
+                    Text("Asking the model…")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let message):
+                ScrollView {
+                    FailedRunView(message: message)
+                        .padding(DashboardMetrics.inset)
+                }
+            case .finished(let completed):
+                ScrollView {
+                    FinishedRunView(mode: mode, completed: completed, isStale: isStale, inspect: inspect)
+                        .padding(DashboardMetrics.inset)
+                }
+            }
         }
         .background(.background.secondary)
-        .sheet(isPresented: $showsRawResponse) {
-            RawResponseSheet(json: completed?.response.rawJSON ?? "")
-        }
         .task(id: copied) {
             await resetCopied()
         }
