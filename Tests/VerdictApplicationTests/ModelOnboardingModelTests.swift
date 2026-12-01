@@ -1,0 +1,281 @@
+import Foundation
+import Testing
+import VerdictDomain
+@testable import VerdictApplication
+
+@MainActor
+struct ModelOnboardingModelTests {
+    private func makeFixture(savedToken: HuggingFaceToken? = nil) -> (ModelOnboardingModel, ServerSupervisor, ModelDownloader, InMemoryTokenStore, InMemoryModelStorage, FakeArtifactTransfer, FakeInferenceRuntime) {
+        let storage = InMemoryModelStorage()
+        let configStore = InMemoryConfigStore(initial: ServerConfig.defaultConfig(modelsRoot: storage.root, physicalMemory: 64 * ModelRelease.gibibyte))
+        let secretStore = InMemorySecretStore()
+        let runtime = FakeInferenceRuntime()
+        let system = FakeSystemEnvironment(physicalMemoryBytes: 64 * ModelRelease.gibibyte)
+        let supervisor = ServerSupervisor(
+            configStore: configStore,
+            secretStore: secretStore,
+            runtime: runtime,
+            modelStorage: storage,
+            system: system,
+            stopGracePeriod: .milliseconds(10),
+            crashRestartDelay: .milliseconds(10),
+            healthPolicy: .fast
+        )
+        let transfer = FakeArtifactTransfer()
+        let downloader = ModelDownloader(storage: storage, transfer: transfer)
+        let tokenStore = InMemoryTokenStore(initial: savedToken)
+        let model = ModelOnboardingModel(supervisor: supervisor, downloader: downloader, tokenStore: tokenStore, system: system)
+        return (model, supervisor, downloader, tokenStore, storage, transfer, runtime)
+    }
+
+    @Test func rejectsInvalidTokenWithoutSavingOrDownloading() throws {
+        let (model, _, _, tokenStore, _, transfer, _) = makeFixture()
+        model.tokenField = "not-a-valid-token"
+
+        model.startSelected()
+
+        #expect(model.tokenError != nil)
+        #expect(try !tokenStore.exists())
+        #expect(transfer.requests.isEmpty)
+    }
+
+    @Test func savesValidTokenDownloadsSelectedAndSwitchesModelWithDefaults() async throws {
+        let (model, supervisor, downloader, tokenStore, storage, transfer, _) = makeFixture()
+        model.loadState()
+        #expect(!model.hasSavedToken)
+
+        model.tokenField = "hf_validtoken1234"
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        #expect(try tokenStore.load()?.rawValue == "hf_validtoken1234")
+        #expect(model.hasSavedToken)
+        #expect(model.tokenField.isEmpty)
+        #expect(transfer.requests.count == 2)
+        #expect(storage.hasExpectedSizes(for: .deciderFlash))
+        #expect(supervisor.config.modelAlias == ModelRelease.deciderFlash.alias)
+    }
+
+    @Test func removesSavedTokenCleanly() throws {
+        let saved = try #require(HuggingFaceToken("hf_existing123456"))
+        let (model, _, _, tokenStore, _, _, _) = makeFixture(savedToken: saved)
+        model.loadState()
+        #expect(model.hasSavedToken)
+
+        model.removeToken()
+
+        #expect(!model.hasSavedToken)
+        #expect(try !tokenStore.exists())
+    }
+
+    @Test func openingOnboardingWithAReadyModelDoesNotSkipAheadUntilTheUserStarts() async {
+        let (model, supervisor, _, _, storage, _, runtime) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        runtime.healthy = true
+        supervisor.start()
+        #expect(await eventually { supervisor.state.isReady })
+        model.loadState()
+
+        #expect(model.isSelectedReady)
+        #expect(!model.shouldAdvance)
+        model.tokenField = "nope"
+        model.startSelected()
+        #expect(model.tokenError != nil)
+        #expect(!model.shouldAdvance)
+
+        model.tokenField = ""
+        model.startSelected()
+        #expect(await eventually { model.shouldAdvance })
+    }
+
+    @Test func switchingModelsAdvancesOnlyAfterTheNewServerIsReady() async {
+        let (model, supervisor, downloader, _, storage, _, runtime) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        storage.markPresent(.decider27BQ4)
+        runtime.healthy = true
+        supervisor.start()
+        #expect(await eventually { supervisor.state.isReady })
+
+        let stopGate = AsyncGate()
+        runtime.stopGate = stopGate
+        model.loadState()
+        model.select(.decider27BQ4)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+
+        #expect(model.selectedIsActive)
+        #expect(!model.shouldAdvance)
+        await stopGate.open()
+        await supervisor.waitForPendingRestart()
+        #expect(await eventually { model.shouldAdvance })
+    }
+
+    @Test func reopeningDuringADownloadSelectsTheDownloadingRelease() async {
+        let (model, _, downloader, _, _, transfer, _) = makeFixture()
+        model.select(.decider27BQ4)
+        let gate = AsyncGate()
+        transfer.setGate(gate)
+        downloader.download(.deciderFlash, token: nil) {}
+
+        model.prepare(selecting: .decider27BQ8)
+
+        #expect(model.selectedRelease == .deciderFlash)
+        #expect(model.isBusy)
+        downloader.cancel()
+        await gate.open()
+        await downloader.waitForCurrentDownload()
+
+        model.prepare(selecting: .decider27BQ8)
+        #expect(model.selectedRelease == .decider27BQ8)
+    }
+
+    @Test func rowStatusDistinguishesInUseOnDiskAndLocalOnly() {
+        let (model, _, _, _, storage, _, _) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        model.loadState()
+
+        #expect(model.rowStatus(for: .deciderFlash) == .inUse)
+        #expect(model.rowStatus(for: .decider27BQ4) == .localOnly)
+        storage.markPresent(.decider27BQ4)
+        model.loadState()
+        #expect(model.rowStatus(for: .decider27BQ4) == .onDisk)
+    }
+
+    @Test func choosingAHandPlacedCatalogFileVerifiesItBeforeSwitching() async throws {
+        let (model, supervisor, downloader, _, storage, transfer, _) = makeFixture()
+        let release = ModelRelease.decider27BQ4
+        storage.markPresent(release)
+        model.loadState()
+
+        let finished = try model.useLocalFile(at: release.location(of: release.model, in: storage.root))
+        #expect(!finished)
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        #expect(Set(storage.verifiedFiles) == Set(release.files.map(\.name)))
+        #expect(transfer.requests.isEmpty)
+        #expect(supervisor.config.modelAlias == release.alias)
+        #expect(model.hasSwitchedToSelection)
+    }
+
+    @Test func aCorruptHandPlacedCatalogFileIsNotUsed() async throws {
+        let (model, supervisor, downloader, _, storage, _, _) = makeFixture()
+        let release = ModelRelease.decider27BQ4
+        storage.markPresent(release)
+        storage.setVerifyError(ModelDownloadError(message: "checksum mismatch"))
+        model.loadState()
+        let before = supervisor.config
+
+        _ = try model.useLocalFile(at: release.location(of: release.model, in: storage.root))
+        await downloader.waitForCurrentDownload()
+
+        #expect(supervisor.config == before)
+        #expect(!model.hasSwitchedToSelection)
+        #expect(model.phase.failure(for: release.id) != nil)
+    }
+
+    @Test func choosingAnUnlistedFileSwitchesAtOnceAndShowsAsCustom() async throws {
+        let (model, supervisor, _, _, _, _, _) = makeFixture()
+
+        let finished = try model.useLocalFile(at: URL(filePath: "/custom/Qwen3-VL-8B-Q4_K_M.gguf"))
+        #expect(finished)
+        await supervisor.waitForPendingRestart()
+
+        #expect(model.customModelName == "Qwen3-VL-8B")
+        #expect(model.releases(in: [.inUse]).isEmpty)
+    }
+
+    @Test func pickerSectionsSplitReleasesByWhereTheyAre() {
+        let (model, _, _, _, storage, _, _) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        model.loadState()
+
+        #expect(model.releases(in: [.inUse, .onDisk]) == [.deciderFlash])
+        #expect(model.releases(in: [.notDownloaded]).allSatisfy { $0.isDownloadable })
+        #expect(model.releases(in: [.localOnly]).allSatisfy { !$0.isDownloadable })
+        #expect(model.customModelName == nil)
+    }
+
+    @Test func choosingAFileOfAHostedModelWithPartsMissingSelectsItWithoutDownloading() throws {
+        let (model, _, downloader, _, storage, transfer, _) = makeFixture()
+        let release = ModelRelease.deciderFlash
+        storage.setFile(atPath: release.location(of: release.model, in: storage.root).path(percentEncoded: false), size: release.model.size)
+
+        #expect(try !model.useLocalFile(at: release.location(of: release.model, in: storage.root)))
+
+        #expect(model.selectedRelease == release)
+        #expect(model.selectedNeedsDownload)
+        #expect(!downloader.isBusy)
+        #expect(transfer.requests.isEmpty)
+    }
+
+    @Test func anotherModelsFailureIsNotShownForTheSelection() async throws {
+        let (model, _, downloader, _, _, transfer, _) = makeFixture()
+        transfer.setError(ModelDownloadError(message: "offline"))
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        #expect(model.selectedPhase.failure(for: model.selectedRelease.id) != nil)
+
+        transfer.setError(nil)
+        model.select(.decider27BQ4)
+        #expect(model.selectedPhase == .idle)
+    }
+
+    @Test func reopeningAfterAStartDoesNotAdvanceOnTheNextReadyServer() async {
+        let (model, supervisor, downloader, _, storage, _, runtime) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        runtime.healthy = true
+        model.prepare(selecting: nil)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        #expect(await eventually { model.shouldAdvance })
+
+        model.prepare(selecting: nil)
+        supervisor.restart()
+        await supervisor.waitForPendingRestart()
+        #expect(await eventually { supervisor.state.isReady })
+        #expect(!model.shouldAdvance)
+    }
+
+    @Test func theConfiguredModelIsNotInUseUntilItsFilesAreOnDisk() {
+        let (model, _, _, _, storage, _, _) = makeFixture()
+        model.loadState()
+        #expect(model.rowStatus(for: .deciderFlash) == .notDownloaded)
+        #expect(model.releases(in: [.inUse, .onDisk]).isEmpty)
+
+        storage.markPresent(.deciderFlash)
+        model.loadState()
+        #expect(model.rowStatus(for: .deciderFlash) == .inUse)
+    }
+
+    @Test func aHandPlacedFileOfAHostedModelIsVerifiedOnceBeforeUse() async throws {
+        let (model, _, downloader, _, storage, transfer, _) = makeFixture()
+        let release = ModelRelease.deciderFlash
+        storage.markPresent(release)
+
+        _ = try model.useLocalFile(at: release.location(of: release.model, in: storage.root))
+        await downloader.waitForCurrentDownload()
+
+        #expect(Set(storage.verifiedFiles) == Set(release.files.map(\.name)))
+        #expect(transfer.requests.isEmpty)
+    }
+
+    @Test func pickingTheInUseModelsFileKeepsTheSheetOpenUntilItsCheckEndsAndShowsAFailure() async throws {
+        let (model, _, downloader, _, storage, _, _) = makeFixture()
+        let release = ModelRelease.deciderFlash
+        storage.markPresent(release)
+        storage.setVerifyError(ModelDownloadError(message: "checksum mismatch"))
+        let checking = AsyncGate()
+        storage.setVerifyGate(checking)
+
+        _ = try model.useLocalFile(at: release.location(of: release.model, in: storage.root))
+        #expect(await eventually { downloader.isBusy })
+        #expect(!model.hasSwitchedToSelection)
+
+        await checking.open()
+        await downloader.waitForCurrentDownload()
+        #expect(!model.hasSwitchedToSelection)
+        #expect(model.selectedPhase.failure(for: release.id) != nil)
+    }
+}
