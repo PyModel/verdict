@@ -183,7 +183,7 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 | `Scripts` | server build, binary check, app packaging, disk image, notarization and the comment check |
 | `patches` | changes applied to the llama.cpp fork |
 | `.github` | CI, release automation and Dependabot |
-| `edge` | the `verdict-edge` Cloudflare Worker behind `verdict.pymodel.com`: update feed, `/download` (latest disk image), a count of Download clicks on the website, not of app updates (`/v1/stats`), crash reports, `npm test` and `npm run deploy` |
+| `edge` | the `verdict-edge` Cloudflare Worker behind `verdict.pymodel.com`: update feed, `/download` (latest disk image), a count of Download clicks on the website starting from 100, not of app updates (`/v1/stats`), crash reports, `npm test` and `npm run deploy` |
 
 ## Development
 

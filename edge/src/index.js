@@ -10,6 +10,7 @@ const MAX_FRAMES = 12;
 const FENCE = "`".repeat(3);
 const DAILY_LIMIT = 100;
 const LABELS = ["crash", "needs-triage"];
+const STARTING_COUNT = 100;
 const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 export class DownloadCounter {
@@ -86,7 +87,7 @@ async function stats(env, pathname) {
   if (!env.COUNTER) return json({ error: "Download counting is not configured" }, 503);
   const response = await counter(env).fetch("https://counter/downloads");
   if (!response.ok) return json({ error: "Download count unavailable" }, 503);
-  const { downloads } = await response.json();
+  const downloads = STARTING_COUNT + (await response.json()).downloads;
   const body = pathname === "/v1/stats"
     ? { downloads }
     : { schemaVersion: 1, label: "downloads", message: COMPACT.format(downloads), color: "1f6feb", cacheSeconds: 300 };

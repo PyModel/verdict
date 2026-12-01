@@ -193,7 +193,7 @@ function stubFeed() {
   globalThis.fetch = async () => new Response('<enclosure url="https://github.com/PyModel/verdict/releases/download/v0.1.0/Verdict-0.1.0.dmg"/>');
 }
 
-test("only a person clicking Download is counted", async () => {
+test("only a person clicking Download is counted, on top of the starting 100", async () => {
   stubFeed();
   const { env, ctx, settle } = counterEnv();
   const click = new Request("https://verdict.pymodel.com/download", { headers: { "sec-fetch-mode": "navigate" } });
@@ -202,7 +202,7 @@ test("only a person clicking Download is counted", async () => {
   await worker.fetch(new Request("https://verdict.pymodel.com/download", { method: "HEAD", headers: { "sec-fetch-mode": "navigate" } }), env, ctx);
   await settle();
   const stats = await worker.fetch(new Request("https://verdict.pymodel.com/v1/stats"), env, ctx);
-  assert.deepEqual(await stats.json(), { downloads: 1 });
+  assert.deepEqual(await stats.json(), { downloads: 101 });
   assert.equal(stats.headers.get("cache-control"), "public, max-age=60");
 });
 
@@ -214,7 +214,7 @@ test("the README badge reads the same count in the shields format", async () => 
   }
   await settle();
   const badge = await (await worker.fetch(new Request("https://verdict.pymodel.com/v1/badges/downloads.json"), env, ctx)).json();
-  assert.deepEqual(badge, { schemaVersion: 1, label: "downloads", message: "1.2K", color: "1f6feb", cacheSeconds: 300 });
+  assert.deepEqual(badge, { schemaVersion: 1, label: "downloads", message: "1.3K", color: "1f6feb", cacheSeconds: 300 });
 });
 
 test("stats refuse writes and report a missing counter", async () => {
