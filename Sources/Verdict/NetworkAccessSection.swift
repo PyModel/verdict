@@ -6,9 +6,6 @@ struct NetworkAccessSection: View {
     let copied: String?
     let copy: (_ text: String, _ id: String) -> Void
 
-    @State private var password = ""
-    @State private var passwordMessage: String?
-
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
@@ -41,7 +38,9 @@ struct NetworkAccessSection: View {
             case .apiKey:
                 PanelRow(title: "Copy API Key", action: copyAPIKey) { CopyIcon(isCopied: copied == "key") }
             case .password:
-                passwordField
+                NetworkPasswordField(supervisor: supervisor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
             case .none:
                 Label("Anyone on your network can use the model.", systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
@@ -51,35 +50,6 @@ struct NetworkAccessSection: View {
             }
 
             PanelRow(title: "Copy Network URL", action: copyNetworkURL) { CopyIcon(isCopied: copied == "network") }
-        }
-    }
-
-    private var passwordField: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                SecureField("Password", text: $password, prompt: Text(supervisor.hasNetworkPassword ? "New password" : "Set a password"))
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(savePassword)
-                Button("Save", action: savePassword)
-                    .disabled(password.isEmpty)
-            }
-            if let passwordMessage {
-                Text(passwordMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-    }
-
-    private func savePassword() {
-        do {
-            try supervisor.setNetworkPassword(password)
-            password = ""
-            passwordMessage = "Saved. Clients send it as the API key."
-        } catch {
-            passwordMessage = error.localizedDescription
         }
     }
 
