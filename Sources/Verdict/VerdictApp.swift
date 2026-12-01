@@ -9,6 +9,7 @@ struct VerdictApp: App {
             MenuContent(
                 supervisor: appDelegate.supervisor,
                 downloader: appDelegate.downloader,
+                updates: appDelegate.updates,
                 showOnboarding: appDelegate.showOnboarding
             )
         } label: {
@@ -27,7 +28,7 @@ struct VerdictApp: App {
         }
 
         Settings {
-            SettingsView(supervisor: appDelegate.supervisor, showOnboarding: appDelegate.showOnboarding)
+            SettingsView(supervisor: appDelegate.supervisor, updates: appDelegate.updates, showOnboarding: appDelegate.showOnboarding)
         }
     }
 }
