@@ -38,7 +38,9 @@ PREFIX="https://github.com/PyModel/verdict/releases/download/v$VERSION/"
 STAGE="$WORK/release"
 mkdir -p "$STAGE"
 ln "$DMG" "$STAGE/" 2>/dev/null || cp "$DMG" "$STAGE/"
+python3 -I -B Scripts/release_notes.py "$VERSION" CHANGELOG.md > "$STAGE/Verdict-$VERSION.html" || fail "CHANGELOG.md has no notes for $VERSION"
 ARGS=(--download-url-prefix "$PREFIX" --link "https://github.com/PyModel/verdict/releases/tag/v$VERSION"
+      --embed-release-notes --full-release-notes-url "https://github.com/PyModel/verdict/releases"
       --maximum-versions 1 --maximum-deltas 0 -o "$STAGE/appcast.xml" "$STAGE")
 if [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]]; then
   printf '%s\n' "$SPARKLE_PRIVATE_KEY" | "$TOOL" --ed-key-file - "${ARGS[@]}"
@@ -51,6 +53,7 @@ FEED="$STAGE/appcast.xml"
 xmllint --noout "$FEED"
 grep -Fq "url=\"${PREFIX}Verdict-$VERSION.dmg\"" "$FEED" || fail "the feed does not point at ${PREFIX}Verdict-$VERSION.dmg"
 grep -Fq 'sparkle:edSignature=' "$FEED" || fail "the feed is not EdDSA-signed"
+grep -Fq '<description>' "$FEED" || fail "the feed carries no release notes"
 grep -Fq "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" "$FEED" || fail "the feed does not name version $VERSION"
 grep -Fq "<sparkle:version>$BUILD</sparkle:version>" "$FEED" || fail "the feed does not name build $BUILD"
 SIGNATURE=$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' "$FEED" | head -n 1)
