@@ -2,15 +2,17 @@ import Foundation
 import Security
 
 public enum ServerAPIKey {
-    public enum KeyError: Error, LocalizedError {
+    public enum KeyError: Error, LocalizedError, Equatable {
         case randomBytesUnavailable(OSStatus)
         case unreadable
+        case missing
         case weakPassword
 
         public var errorDescription: String? {
             switch self {
             case .randomBytesUnavailable(let status): "Could not generate an API key (status \(status))"
             case .unreadable: "The API key file is empty or unreadable"
+            case .missing: "No API key yet. Restart the server to create one."
             case .weakPassword: "Use at least 8 characters, no spaces, not starting with #"
             }
         }
