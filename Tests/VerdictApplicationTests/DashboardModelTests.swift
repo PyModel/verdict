@@ -27,13 +27,6 @@ struct DashboardModelTests {
         model[draft: .verify] = draft
     }
 
-    static func waitUntil(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(10)
-        while !condition(), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     static func choice(of state: RunState) -> String? {
         guard case .finished(let run) = state else { return nil }
         return run.response.answer("relation")?.choice?.key
@@ -43,26 +36,22 @@ struct DashboardModelTests {
         let calls = Counter()
         let firstStarted = AsyncGate()
         let releaseFirst = AsyncGate()
-        let firstReturned = AsyncGate()
         let model = DashboardModel { _ in
             if await calls.next() == 1 {
                 await firstStarted.open()
                 await releaseFirst.wait()
-                await firstReturned.open()
                 return Self.response("supports")
             }
             return Self.response("contradicts")
         }
         Self.ready(model)
 
-        model.start(.verify)
+        let first = model.start(.verify)
         await firstStarted.wait()
-        model.start(.verify)
-        try await Self.waitUntil { Self.choice(of: model.run(for: .verify)) == "contradicts" }
+        await model.start(.verify)?.value
+        #expect(Self.choice(of: model.run(for: .verify)) == "contradicts")
         await releaseFirst.open()
-        await firstReturned.wait()
-        await Task.yield()
-        await Task.yield()
+        await first?.value
 
         #expect(Self.choice(of: model.run(for: .verify)) == "contradicts")
     }
@@ -75,11 +64,9 @@ struct DashboardModelTests {
         }
         Self.ready(model)
 
-        model.start(.verify)
-        try await Self.waitUntil { !model.run(for: .verify).isRunning }
+        await model.start(.verify)?.value
         #expect(Self.choice(of: model.run(for: .verify)) == "supports")
-        model.start(.verify)
-        try await Self.waitUntil { !model.run(for: .verify).isRunning }
+        await model.start(.verify)?.value
 
         #expect(model.run(for: .verify) == .failed(DecisionsError.timedOut.localizedDescription))
     }
@@ -87,8 +74,7 @@ struct DashboardModelTests {
     @Test func editingTheInputsMarksTheResultStaleAndModesKeepTheirOwnState() async throws {
         let model = DashboardModel { _ in Self.response("contradicts") }
         Self.ready(model)
-        model.start(.verify)
-        try await Self.waitUntil { !model.run(for: .verify).isRunning }
+        await model.start(.verify)?.value
         #expect(!model.isStale(.verify))
 
         var draft = model.draft(for: .verify)
@@ -109,10 +95,11 @@ struct DashboardModelTests {
             return Self.response("supports")
         }
         Self.ready(model)
-        model.start(.verify)
+        let run = model.start(.verify)
         await started.wait()
         model.cancel(.verify)
-        try await Self.waitUntil { model.run(for: .verify) == .idle }
+        #expect(model.run(for: .verify) == .idle)
+        await run?.value
         #expect(model.run(for: .verify) == .idle)
     }
 

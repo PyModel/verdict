@@ -10,7 +10,7 @@ public final class ServerSupervisor {
     public private(set) var configError: String?
     public private(set) var configNotice: String?
 
-    public static let maxCrashRestarts = 3
+    static let maxCrashRestarts = 3
 
     private struct RunningHandle {
         let token: UUID
@@ -235,7 +235,7 @@ public final class ServerSupervisor {
         }
     }
 
-    public func waitForPendingRestart() async {
+    func waitForPendingRestart() async {
         await transition?.value
     }
 

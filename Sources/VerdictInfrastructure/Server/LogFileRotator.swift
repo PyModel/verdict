@@ -1,8 +1,8 @@
 import Darwin
 import Foundation
 
-public enum LogFileRotator {
-    public static let defaultLimit: Int64 = 10_000_000
+enum LogFileRotator {
+    static let defaultLimit: Int64 = 10_000_000
 
     public static func open(at url: URL, limit: Int64 = defaultLimit) throws -> FileHandle {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -19,7 +19,7 @@ public enum LogFileRotator {
         return handle
     }
 
-    public static func rotate(at url: URL, beyond limit: Int64) -> String? {
+    static func rotate(at url: URL, beyond limit: Int64) -> String? {
         let path = url.path(percentEncoded: false)
         let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber
         guard let size, size.int64Value > limit else { return nil }

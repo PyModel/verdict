@@ -4,13 +4,18 @@ import VerdictDomain
 public struct DiagnosticReportsStore: CrashReportStore {
     public let folder: URL
 
-    public init(folder: URL = AppPaths.standard.diagnosticReportsDirectory) {
+    public init(folder: URL) {
         self.folder = folder
     }
 
-    public func findReports(after cutoff: Date?) -> [CrashReport] {
+    public func findReports(after cutoff: Date?) throws -> [CrashReport] {
         let keys: Set<URLResourceKey> = [.contentModificationDateKey]
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            return []
+        }
         return files.compactMap { url -> CrashReport? in
             let name = url.lastPathComponent
             guard url.pathExtension == "ips", CrashReport.processes.contains(where: { name.hasPrefix("\($0)-") }) else { return nil }

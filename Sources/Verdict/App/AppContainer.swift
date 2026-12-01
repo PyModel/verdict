@@ -5,8 +5,6 @@ import VerdictInfrastructure
 
 @MainActor
 final class AppContainer {
-    let paths: AppPaths
-    let system: any SystemEnvironment
     let desktop: any DesktopServices
     let supervisor: ServerSupervisor
     let downloader: ModelDownloader
@@ -18,8 +16,6 @@ final class AppContainer {
     let updater: SoftwareUpdater
 
     init(
-        paths: AppPaths,
-        system: any SystemEnvironment,
         desktop: any DesktopServices,
         supervisor: ServerSupervisor,
         downloader: ModelDownloader,
@@ -30,8 +26,6 @@ final class AppContainer {
         updater: SoftwareUpdater,
         onboarding: ModelOnboardingModel
     ) {
-        self.paths = paths
-        self.system = system
         self.desktop = desktop
         self.supervisor = supervisor
         self.downloader = downloader
@@ -91,8 +85,6 @@ final class AppContainer {
         )
 
         return AppContainer(
-            paths: paths,
-            system: system,
             desktop: desktop,
             supervisor: supervisor,
             downloader: downloader,

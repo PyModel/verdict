@@ -73,7 +73,3 @@ public enum VerificationMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
-
-extension String {
-    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
-}

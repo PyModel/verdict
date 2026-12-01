@@ -12,3 +12,11 @@ public struct HuggingFaceToken: RedactedSecret, Equatable, Hashable {
         self.rawValue = token
     }
 }
+
+public enum HuggingFaceTokenError: LocalizedError, Equatable, Sendable {
+    case storedTokenInvalid
+
+    public var errorDescription: String? {
+        "The Hugging Face token saved in the Keychain is not valid. Paste a new token."
+    }
+}

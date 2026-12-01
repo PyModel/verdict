@@ -20,7 +20,7 @@ struct IssueReporterTests {
         )
     }
 
-    @Test func firstLaunchSetsCutoffWithoutPrompting() async {
+    @Test func firstLaunchSetsCutoffWithoutPrompting() async throws {
         let now = Date(timeIntervalSince1970: 1_000)
         let preferences = InMemoryPreferencesStore()
         let reporter = IssueReporter(
@@ -30,11 +30,11 @@ struct IssueReporterTests {
             now: { now }
         )
 
-        #expect(await !reporter.processNewCrashes())
+        #expect(try await !reporter.processNewCrashes())
         #expect(preferences.date(forKey: IssueReporter.seenKey) == now)
     }
 
-    @Test func promptsWhenAutoSendIsOffAndAutoSendsWhenOn() async {
+    @Test func promptsWhenAutoSendIsOffAndAutoSendsWhenOn() async throws {
         let cutoff = Date(timeIntervalSince1970: 1_000)
         let crash = sampleCrash(name: "Verdict-new.ips", modified: Date(timeIntervalSince1970: 2_000))
         let preferences = InMemoryPreferencesStore()
@@ -42,19 +42,19 @@ struct IssueReporterTests {
         let telemetry = FakeCrashTelemetryGateway()
 
         let manual = IssueReporter(crashStore: FakeCrashReportStore(reports: [crash]), telemetry: telemetry, preferences: preferences)
-        #expect(await manual.processNewCrashes())
+        #expect(try await manual.processNewCrashes())
         #expect(manual.kind == .crash)
         #expect(manual.crashes == [crash])
         #expect(telemetry.sent.isEmpty)
 
         preferences.set(true, forKey: IssueReporter.sendsKey)
         let automatic = IssueReporter(crashStore: FakeCrashReportStore(reports: [crash]), telemetry: telemetry, preferences: preferences)
-        #expect(await !automatic.processNewCrashes())
+        #expect(try await !automatic.processNewCrashes())
         #expect(telemetry.sent == [crash])
         #expect(preferences.date(forKey: IssueReporter.seenKey) == crash.modified)
     }
 
-    @Test func partialAutoSendFailurePromptsOnlyForUnsentCrashes() async {
+    @Test func partialAutoSendFailurePromptsOnlyForUnsentCrashes() async throws {
         let cutoff = Date(timeIntervalSince1970: 1_000)
         let first = sampleCrash(name: "Verdict-1.ips", modified: Date(timeIntervalSince1970: 2_000))
         let second = sampleCrash(name: "Verdict-2.ips", modified: Date(timeIntervalSince1970: 3_000))
@@ -66,7 +66,7 @@ struct IssueReporterTests {
 
         let reporter = IssueReporter(crashStore: FakeCrashReportStore(reports: [first, second]), telemetry: telemetry, preferences: preferences)
 
-        #expect(await reporter.processNewCrashes())
+        #expect(try await reporter.processNewCrashes())
         #expect(telemetry.sent == [first])
         #expect(reporter.crashes == [second])
         #expect(preferences.date(forKey: IssueReporter.seenKey) == cutoff)
@@ -75,7 +75,7 @@ struct IssueReporterTests {
         #expect(preferences.date(forKey: IssueReporter.seenKey) == second.modified)
     }
 
-    @Test func anUnsentCrashSurvivesQuittingBeforeThePromptIsHandled() async {
+    @Test func anUnsentCrashSurvivesQuittingBeforeThePromptIsHandled() async throws {
         let cutoff = Date(timeIntervalSince1970: 1_000)
         let older = sampleCrash(name: "Verdict-1.ips", modified: Date(timeIntervalSince1970: 2_000))
         let newer = sampleCrash(name: "Verdict-2.ips", modified: Date(timeIntervalSince1970: 3_000))
@@ -86,10 +86,10 @@ struct IssueReporterTests {
         telemetry.fail(forFileName: older.fileName)
         let store = FakeCrashReportStore(reports: [older, newer])
 
-        #expect(await IssueReporter(crashStore: store, telemetry: telemetry, preferences: preferences).processNewCrashes())
+        #expect(try await IssueReporter(crashStore: store, telemetry: telemetry, preferences: preferences).processNewCrashes())
 
         let relaunched = IssueReporter(crashStore: store, telemetry: telemetry, preferences: preferences)
-        #expect(await relaunched.processNewCrashes())
+        #expect(try await relaunched.processNewCrashes())
         #expect(relaunched.crashes == [older])
     }
 }

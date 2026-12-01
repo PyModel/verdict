@@ -2,8 +2,8 @@ import Darwin
 import Foundation
 import VerdictDomain
 
-public final class LlamaManagedProcess: ManagedProcess {
-    public let processIdentifier: pid_t
+final class LlamaManagedProcess: ManagedProcess {
+    let processIdentifier: pid_t
     private let process: Process
     private let pidFile: ServerPIDFile
 

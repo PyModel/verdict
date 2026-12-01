@@ -42,15 +42,15 @@ public final class ModelOnboardingModel {
     public var phase: ModelDownloader.Phase { downloader.phase }
     public var isBusy: Bool { downloader.isBusy }
     public var selectedIsDownloaded: Bool { downloader.isDownloaded(selectedRelease) }
-    public var selectedIsActive: Bool { isInUse(selectedRelease) }
+    var selectedIsActive: Bool { isInUse(selectedRelease) }
     public var selectedFit: MemoryFit { selectedRelease.memoryFit(forPhysicalMemory: physicalMemoryBytes) }
-    public var selectedFailure: String? { downloader.phase.failure(for: selectedRelease.id) }
+    var selectedFailure: String? { downloader.phase.failure(for: selectedRelease.id) }
 
     public var selectedServerState: ServerState {
         selectedIsActive ? supervisor.state : .stopped
     }
 
-    public var isSelectedReady: Bool {
+    var isSelectedReady: Bool {
         supervisor.state.isReady && selectedIsDownloaded && selectedIsActive
     }
 
@@ -88,7 +88,7 @@ public final class ModelOnboardingModel {
         }
     }
 
-    public func loadState() {
+    func loadState() {
         downloader.refreshAll()
         do {
             hasSavedToken = try tokenStore.exists()

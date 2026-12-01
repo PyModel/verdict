@@ -11,8 +11,8 @@ public final class UsageModel {
         case failed(String)
     }
 
-    public static let fileNameKey = "usageFileName"
-    public static let legacyFilePathKey = "usageFilePath"
+    static let fileNameKey = "usageFileName"
+    static let legacyFilePathKey = "usageFilePath"
 
     public private(set) var state: State = .empty
     public private(set) var fileName: String

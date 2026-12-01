@@ -4,7 +4,7 @@ import VerdictDomain
 public struct FileUsageStore: UsageStore {
     public let storedURL: URL
 
-    public init(storedURL: URL = AppPaths.standard.usageURL) {
+    public init(storedURL: URL) {
         self.storedURL = storedURL
     }
 

@@ -12,7 +12,7 @@ public final class ModelDownloader {
         case finished(releaseID: String)
         case failed(releaseID: String, message: String)
 
-        public var activeReleaseID: String? {
+        var activeReleaseID: String? {
             switch self {
             case .downloading(let id, _, _), .verifying(let id, _): id
             case .idle, .finished, .failed: nil
@@ -25,11 +25,11 @@ public final class ModelDownloader {
     }
 
     public private(set) var phase: Phase = .idle
-    public private(set) var downloadedReleaseIDs: Set<String> = []
+    private(set) var downloadedReleaseIDs: Set<String> = []
 
     public let releases: [ModelRelease]
 
-    public var activeReleaseID: String? { phase.activeReleaseID }
+    var activeReleaseID: String? { phase.activeReleaseID }
 
     public var isBusy: Bool {
         activeReleaseID != nil
@@ -54,7 +54,7 @@ public final class ModelDownloader {
         storage.matches(release, config: config)
     }
 
-    public func matchingRelease(for config: ServerConfig) -> ModelRelease? {
+    func matchingRelease(for config: ServerConfig) -> ModelRelease? {
         releases.first { storage.matches($0, config: config) }
     }
 
@@ -97,7 +97,7 @@ public final class ModelDownloader {
         job?.cancel()
     }
 
-    public func waitForCurrentDownload() async {
+    func waitForCurrentDownload() async {
         await job?.value
     }
 

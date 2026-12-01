@@ -1,6 +1,7 @@
 import Foundation
 import os
 import VerdictDomain
+@testable import VerdictApplication
 
 final class FakeSystemEnvironment: SystemEnvironment, @unchecked Sendable {
     var physicalMemoryBytes: UInt64
@@ -617,7 +618,7 @@ final class FakeCrashReportStore: CrashReportStore, @unchecked Sendable {
         lock.withLock { $0 = reports }
     }
 
-    func findReports(after cutoff: Date?) -> [CrashReport] {
+    func findReports(after cutoff: Date?) throws -> [CrashReport] {
         lock.withLock { reports in
             reports.filter { report in
                 guard let cutoff else { return true }
@@ -677,5 +678,19 @@ final class FakeDecisionsTransport: DecisionsTransport, @unchecked Sendable {
             state.endpoints.append(endpoint)
             return state.response!
         }
+    }
+}
+
+struct ClosureDecisionsGateway: DecisionsGateway {
+    let handler: @Sendable (DecisionRequest) async throws -> DecisionResponse
+
+    func send(_ request: DecisionRequest) async throws -> DecisionResponse {
+        try await handler(request)
+    }
+}
+
+extension DashboardModel {
+    convenience init(send: @escaping @Sendable (DecisionRequest) async throws -> DecisionResponse) {
+        self.init(gateway: ClosureDecisionsGateway(handler: send))
     }
 }

@@ -140,8 +140,12 @@ struct FileStoresTests {
         }
 
         let store = DiagnosticReportsStore(folder: folder)
-        #expect(Set(store.findReports(after: old).map(\.fileName)) == ["Verdict-new.ips", "llama-server-ours.ips"])
-        #expect(store.findReports(after: nil).count == 3)
+        #expect(Set(try store.findReports(after: old).map(\.fileName)) == ["Verdict-new.ips", "llama-server-ours.ips"])
+        #expect(try store.findReports(after: nil).count == 3)
+        #expect(try DiagnosticReportsStore(folder: folder.appending(path: "missing")).findReports(after: nil).isEmpty)
+        let notAFolder = folder.appending(path: "file.txt")
+        try Data("x".utf8).write(to: notAFolder)
+        #expect(throws: (any Error).self) { try DiagnosticReportsStore(folder: notAFolder).findReports(after: nil) }
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_INTERACTIVE_KEYCHAIN_TESTS"] == "1"))

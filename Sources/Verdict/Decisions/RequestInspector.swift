@@ -42,14 +42,22 @@ struct RequestInspector: View {
         if requestBody != nil {
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         }
-        let encoded = await Self.encodeRequestJSON(for: mode, draft: draft)
+        let encoded: String?
+        do {
+            encoded = try await Self.encodeRequestJSON(for: mode, draft: draft)
+        } catch {
+            encoded = "Could not encode the request: \(error.localizedDescription)"
+        }
         guard !Task.isCancelled else { return }
         requestBody = encoded
     }
 
     @concurrent
-    private nonisolated static func encodeRequestJSON(for mode: VerificationMode, draft: VerificationDraft) async -> String? {
-        DashboardModel.encodedRequestJSON(for: mode, draft: draft)
+    private nonisolated static func encodeRequestJSON(for mode: VerificationMode, draft: VerificationDraft) async throws -> String? {
+        guard let request = mode.request(from: draft) else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+        return String(decoding: try encoder.encode(request), as: UTF8.self)
     }
 
     private struct RequestKey: Equatable {

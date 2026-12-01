@@ -5,8 +5,8 @@ import VerdictDomain
 @MainActor
 @Observable
 public final class IssueReporter {
-    public static let seenKey = "crashReportsSeenUntil"
-    public static let sendsKey = "sendsCrashReports"
+    static let seenKey = "crashReportsSeenUntil"
+    static let sendsKey = "sendsCrashReports"
 
     public var kind = IssueKind.bug
     public private(set) var crashes: [CrashReport] = []
@@ -36,12 +36,12 @@ public final class IssueReporter {
         self.sendsCrashReports = preferences.bool(forKey: Self.sendsKey)
     }
 
-    public func processNewCrashes() async -> Bool {
+    public func processNewCrashes() async throws -> Bool {
         guard let cutoff = preferences.date(forKey: Self.seenKey) else {
             preferences.set(now(), forKey: Self.seenKey)
             return false
         }
-        let found = await Self.findReports(using: crashStore, after: cutoff)
+        let found = try await Self.findReports(using: crashStore, after: cutoff)
         guard !found.isEmpty else { return false }
         guard sendsCrashReports else {
             crashes = found
@@ -84,7 +84,7 @@ public final class IssueReporter {
     }
 
     @concurrent
-    private nonisolated static func findReports(using store: any CrashReportStore, after cutoff: Date) async -> [CrashReport] {
-        store.findReports(after: cutoff)
+    private nonisolated static func findReports(using store: any CrashReportStore, after cutoff: Date) async throws -> [CrashReport] {
+        try store.findReports(after: cutoff)
     }
 }

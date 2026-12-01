@@ -27,7 +27,7 @@ public protocol LogReader: Sendable {
 }
 
 public protocol CrashReportStore: Sendable {
-    func findReports(after cutoff: Date?) -> [CrashReport]
+    func findReports(after cutoff: Date?) throws -> [CrashReport]
 }
 
 public protocol CrashTelemetryGateway: Sendable {

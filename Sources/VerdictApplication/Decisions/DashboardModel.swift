@@ -2,50 +2,9 @@ import Foundation
 import Observation
 import VerdictDomain
 
-public struct ClosureDecisionsGateway: DecisionsGateway {
-    private let handler: @Sendable (DecisionRequest) async throws -> DecisionResponse
-
-    public init(_ handler: @escaping @Sendable (DecisionRequest) async throws -> DecisionResponse) {
-        self.handler = handler
-    }
-
-    public func send(_ request: DecisionRequest) async throws -> DecisionResponse {
-        try await handler(request)
-    }
-}
-
-public struct ServerDecisionsGateway: DecisionsGateway {
-    private let resolveConfig: @Sendable () async -> ServerConfig
-    private let secretStore: any NetworkSecretStore
-    private let transport: any DecisionsTransport
-
-    public init(
-        resolveConfig: @escaping @Sendable () async -> ServerConfig,
-        secretStore: any NetworkSecretStore,
-        transport: any DecisionsTransport
-    ) {
-        self.resolveConfig = resolveConfig
-        self.secretStore = secretStore
-        self.transport = transport
-    }
-
-    public func send(_ request: DecisionRequest) async throws -> DecisionResponse {
-        let config = await resolveConfig()
-        let token: NetworkSecret?
-        do {
-            token = try config.networkBinding.secretKind.map(secretStore.readSecret)
-        } catch NetworkSecretError.missing, NetworkSecretError.passwordNotSet {
-            throw DecisionsError.missingSecret
-        }
-        return try await transport.send(request, to: DecisionEndpoint(url: config.decisionsURL, bearerToken: token))
-    }
-}
-
 @MainActor
 @Observable
 public final class DashboardModel {
-    public typealias Send = @Sendable (DecisionRequest) async throws -> DecisionResponse
-
     public var destination: DashboardDestination = .usage {
         didSet {
             if let mode = destination.mode {
@@ -60,7 +19,7 @@ public final class DashboardModel {
     }
 
     private var lastMode: VerificationMode = .verify
-    public private(set) var drafts: [VerificationMode: VerificationDraft] = [:]
+    private(set) var drafts: [VerificationMode: VerificationDraft] = [:]
     public private(set) var runs: [VerificationMode: RunState] = [:]
 
     private let gateway: any DecisionsGateway
@@ -69,10 +28,6 @@ public final class DashboardModel {
 
     public init(gateway: any DecisionsGateway) {
         self.gateway = gateway
-    }
-
-    public convenience init(send: @escaping Send) {
-        self.init(gateway: ClosureDecisionsGateway(send))
     }
 
     public func draft(for mode: VerificationMode) -> VerificationDraft {
@@ -97,9 +52,10 @@ public final class DashboardModel {
         return completed.draft != draft(for: mode)
     }
 
-    public func start(_ mode: VerificationMode) {
+    @discardableResult
+    public func start(_ mode: VerificationMode) -> Task<Void, Never>? {
         let draft = draft(for: mode)
-        guard let request = mode.request(from: draft) else { return }
+        guard let request = mode.request(from: draft) else { return nil }
         tasks[mode]?.cancel()
         let id = UUID()
         runIDs[mode] = id
@@ -117,6 +73,7 @@ public final class DashboardModel {
             }
             self?.finish(mode, id: id, with: outcome)
         }
+        return tasks[mode]
     }
 
     public func cancel(_ mode: VerificationMode) {
@@ -126,14 +83,6 @@ public final class DashboardModel {
         if run(for: mode).isRunning {
             runs[mode] = .idle
         }
-    }
-
-    public nonisolated static func encodedRequestJSON(for mode: VerificationMode, draft: VerificationDraft) -> String? {
-        guard let request = mode.request(from: draft) else { return nil }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(request) else { return nil }
-        return String(decoding: data, as: UTF8.self)
     }
 
     private func finish(_ mode: VerificationMode, id: UUID, with outcome: RunState) {

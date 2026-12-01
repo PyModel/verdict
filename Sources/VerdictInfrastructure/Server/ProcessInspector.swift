@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-public enum ProcessInspector {
+enum ProcessInspector {
     public static func physicalMemoryBytes(of pid: pid_t) -> UInt64? {
         var usage = rusage_info_v4()
         let status = withUnsafeMutablePointer(to: &usage) { pointer in

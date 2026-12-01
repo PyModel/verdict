@@ -1,7 +1,7 @@
 import Foundation
 import VerdictDomain
 
-public enum LlamaServerArguments {
+enum LlamaServerArguments {
     public static func build(for config: ServerConfig, secretFile: URL?) throws -> [String] {
         var arguments = [
             "--model", config.modelPath,

@@ -1,4 +1,4 @@
-public enum HexEncoding {
+enum HexEncoding {
     private static let digits: [UInt8] = Array("0123456789abcdef".utf8)
 
     public static func encode(_ bytes: some Sequence<UInt8>) -> String {

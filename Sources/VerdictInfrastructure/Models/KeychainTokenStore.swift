@@ -45,7 +45,8 @@ public struct KeychainTokenStore: TokenStore {
         guard status == errSecSuccess, let data = item as? Data, let raw = String(data: data, encoding: .utf8) else {
             throw KeychainError(status: status)
         }
-        return HuggingFaceToken(raw)
+        guard let token = HuggingFaceToken(raw) else { throw HuggingFaceTokenError.storedTokenInvalid }
+        return token
     }
 
     public func save(_ token: HuggingFaceToken) throws {

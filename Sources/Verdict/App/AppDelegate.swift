@@ -1,4 +1,5 @@
 import AppKit
+import os
 import VerdictApplication
 import VerdictDomain
 
@@ -34,7 +35,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func promptForNewCrashes() async {
-        guard await container.reporter.processNewCrashes() else { return }
+        do {
+            guard try await container.reporter.processNewCrashes() else { return }
+        } catch {
+            Logger(subsystem: "com.pymodel.verdict", category: "crash-reports")
+                .error("Could not read crash reports: \(error.localizedDescription, privacy: .public)")
+            return
+        }
         openWindow?(ReportIssueView.windowID)
         NSApp.activate()
     }
