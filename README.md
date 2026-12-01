@@ -95,7 +95,7 @@ which also turns on the hardened runtime. `Scripts/make_dmg.sh build/Verdict.app
 disk image, signed with the same identity, and `Scripts/notarize.sh build/Verdict.dmg` notarizes and staples it.
 The disk image carries the app icon and a drag-to-Applications window, built with
 [dmgbuild](https://github.com/dmgbuild/dmgbuild): install it with
-`python3 -m pip install --require-hashes -r Scripts/dmg/requirements.txt`. The window background is drawn in
+`python3 -m pip install --require-hashes -r Scripts/dmg/requirements.txt` (Python 3.11 or later). The window background is drawn in
 `Scripts/dmg/background.svg`; after editing it, run `Scripts/dmg/render_background.sh`.
 
 ## Usage
