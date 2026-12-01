@@ -6,22 +6,24 @@ struct DashboardSidebar: View {
 
     var body: some View {
         List(selection: $model.destination) {
+            SidebarItem(title: "Overview", systemImage: "chart.bar.xaxis")
+                .tag(DashboardDestination.usage)
             Section("Workspace") {
                 ForEach(VerificationMode.allCases) { mode in
-                    Label(mode.title, systemImage: mode.symbolName)
+                    SidebarItem(title: mode.title, systemImage: mode.symbolName)
                         .tag(DashboardDestination.decision(mode))
                 }
             }
             Section("Engine") {
-                Label("Server", systemImage: "server.rack")
+                SidebarItem(title: "Server", systemImage: "server.rack")
                     .tag(DashboardDestination.server)
-                Label("Model", systemImage: "cpu")
+                SidebarItem(title: "Model", systemImage: "cpu")
                     .tag(DashboardDestination.model)
             }
             Section("Development") {
-                Label("Server Log", systemImage: "doc.text")
+                SidebarItem(title: "Server Log", systemImage: "doc.text")
                     .tag(DashboardDestination.serverLog)
-                Label("Connect an Agent", systemImage: "point.3.connected.trianglepath.dotted")
+                SidebarItem(title: "Connect an Agent", systemImage: "point.3.connected.trianglepath.dotted")
                     .tag(DashboardDestination.agents)
             }
         }
