@@ -94,3 +94,51 @@ struct ServerConfigTests {
         return arguments[index + 1]
     }
 }
+
+struct PortInputTests {
+    @Test func acceptsUnprivilegedPortsOnly() {
+        #expect(PortInput("8080") == .valid(8080))
+        #expect(PortInput(" 9001 ") == .valid(9001))
+        #expect(PortInput("1024") == .valid(1024))
+        #expect(PortInput("65535") == .valid(65535))
+        for text in ["", "80", "65536", "80a", "-8080", "８０８０", "99999999999999999999"] {
+            #expect(PortInput(text) != .valid(Int(text) ?? -1), "\(text)")
+            if case .valid = PortInput(text) { Issue.record("\(text) should be rejected") }
+        }
+    }
+}
+
+struct DiagnosticSummaryTests {
+    @Test func summaryNamesTheSetupWithoutSecretsOrHomePath() {
+        let config = ServerConfig(port: 8080, modelPath: "/Users/someone/models/gguf/pplx-decider-flash-v1.3-Q8_0.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey)
+        let summary = config.diagnosticSummary(state: .ready(images: false), appVersion: "0.1.0 (7)", systemVersion: "27.2", home: "/Users/someone")
+
+        #expect(summary.contains("Verdict 0.1.0 (7)"))
+        #expect(summary.contains("Address: http://127.0.0.1:8080/v1/decisions"))
+        #expect(summary.contains("Network access: on, sign-in API Key"))
+        #expect(summary.contains("Model file: ~/models/gguf/pplx-decider-flash-v1.3-Q8_0.gguf"))
+        #expect(!summary.contains("/Users/someone"))
+        #expect(!summary.contains("vk_"))
+    }
+
+    @Test func baseURLIsTheServerRoot() {
+        #expect(ServerConfig(port: 8080, modelPath: "/m.gguf", mmprojPath: nil).baseURL.absoluteString == "http://127.0.0.1:8080")
+    }
+}
+
+struct DraftPasteTests {
+    @Test func pasteAddsToTheTextOnItsOwnLine() {
+        #expect(VerificationDraft.appending("new", to: "") == "new")
+        #expect(VerificationDraft.appending("new", to: "old") == "old\nnew")
+        #expect(VerificationDraft.appending("new", to: "old\n") == "old\nnew")
+    }
+}
+
+struct TextStatsTests {
+    @Test func countsLinesAndCharacters() {
+        #expect(TextStats(counting: "") == .empty)
+        #expect(TextStats(counting: "one") == TextStats(lines: 1, characters: 3))
+        #expect(TextStats(counting: "a\nb\n") == TextStats(lines: 3, characters: 4))
+        #expect(TextStats(counting: "é👍🏽") == TextStats(lines: 1, characters: 2))
+    }
+}
