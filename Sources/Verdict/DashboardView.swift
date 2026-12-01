@@ -8,8 +8,6 @@ struct DashboardView: View {
     let model: DashboardModel
     let showOnboarding: () -> Void
 
-    @FocusState private var contentFocused: Bool
-
     var body: some View {
         NavigationSplitView {
             DashboardSidebar(model: model)
@@ -32,10 +30,6 @@ struct DashboardView: View {
                 }
                 StatusBar(supervisor: supervisor, lastRun: model.run(for: model.mode))
             }
-            .focusable()
-            .focusEffectDisabled()
-            .focused($contentFocused)
-            .defaultFocus($contentFocused, true)
         }
         .navigationTitle("Verdict")
         .toolbar {
@@ -52,5 +46,6 @@ struct DashboardView: View {
             }
         }
         .frame(minWidth: 800, minHeight: 620)
+        .background(InitialFocusClearer())
     }
 }
