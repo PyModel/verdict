@@ -64,3 +64,23 @@ import Testing
         #expect(parts.year == 2026 && parts.month == 10 && parts.day == 31)
     }
 }
+
+struct UsageImportTests {
+    @Test func anImportKeepsItsOwnCopyAndABadFileLeavesTheCopyAlone() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "export.json")
+        let stored = folder.appending(path: "Verdict/usage.json")
+        try Data(#"[{"day":"2026-10-30","apiKeyId":"key_a","apiKeyName":"Codex","requests":3,"inputTokens":10,"outputTokens":1}]"#.utf8).write(to: source)
+
+        let imported = try UsageReport.importFile(source, to: stored)
+        try FileManager.default.removeItem(at: source)
+
+        #expect(try UsageReport.load(stored) == imported)
+        let bad = folder.appending(path: "bad.json")
+        try Data("not json".utf8).write(to: bad)
+        #expect(throws: UsageReportError.self) { try UsageReport.importFile(bad, to: stored) }
+        #expect(try UsageReport.load(stored) == imported)
+    }
+}
