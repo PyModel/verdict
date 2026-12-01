@@ -5,7 +5,7 @@ struct AddressRow: View {
     let url: URL
 
     @Environment(\.desktopServices) private var desktop
-    @State private var copied = false
+    @State private var copyFeedback = CopyFeedback()
 
     var body: some View {
         LabeledContent(title) {
@@ -17,21 +17,19 @@ struct AddressRow: View {
                         .truncationMode(.middle)
                 }
                 .help("Open in your browser")
-                Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc", action: copy)
+                Button(
+                    copyFeedback.isCopied ? "Copied" : "Copy",
+                    systemImage: copyFeedback.isCopied ? "checkmark" : "doc.on.doc",
+                    action: copy
+                )
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .help("Copy the address")
             }
         }
-        .task(id: copied) {
-            guard copied else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            copied = false
-        }
     }
 
     private func copy() {
-        desktop.copyToClipboard(url.absoluteString)
-        copied = true
+        copyFeedback.copy(url.absoluteString, using: desktop)
     }
 }

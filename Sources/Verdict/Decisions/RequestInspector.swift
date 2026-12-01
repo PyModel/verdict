@@ -42,10 +42,14 @@ struct RequestInspector: View {
         if requestBody != nil {
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         }
-        let (mode, draft) = (mode, draft)
-        let encoded = await Task.detached { DashboardModel.encodedRequestJSON(for: mode, draft: draft) }.value
+        let encoded = await Self.encodeRequestJSON(for: mode, draft: draft)
         guard !Task.isCancelled else { return }
         requestBody = encoded
+    }
+
+    @concurrent
+    private nonisolated static func encodeRequestJSON(for mode: VerificationMode, draft: VerificationDraft) async -> String? {
+        DashboardModel.encodedRequestJSON(for: mode, draft: draft)
     }
 
     private struct RequestKey: Equatable {

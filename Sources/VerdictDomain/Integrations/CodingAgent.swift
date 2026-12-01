@@ -95,7 +95,7 @@ public struct CodingAgent: Identifiable, Equatable, Sendable {
     private static let lineBreak = " \\\n  "
 
     public static func shellQuoted(_ value: String) -> String {
-        "'" + value.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+        "'" + value.replacing("'", with: #"'\''"#) + "'"
     }
 
     private static func json(_ object: [String: Any]) -> String {

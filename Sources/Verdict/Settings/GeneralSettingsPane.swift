@@ -7,7 +7,7 @@ struct GeneralSettingsPane: View {
     let showOnboarding: () -> Void
 
     @Environment(\.desktopServices) private var desktop
-    @State private var copiedDiagnostics = false
+    @State private var copyFeedback = CopyFeedback()
 
     var body: some View {
         Form {
@@ -41,19 +41,13 @@ struct GeneralSettingsPane: View {
             Section("Diagnostics") {
                 DiagnosticRow(title: "Configuration file", systemImage: "doc.badge.gearshape", actionTitle: "Open", action: desktop.openConfigFile)
                 DiagnosticRow(title: "Server logs", systemImage: "doc.text", actionTitle: "Open", action: desktop.openServerLog)
-                DiagnosticRow(title: "Diagnostic information", systemImage: "stethoscope", actionTitle: copiedDiagnostics ? "Copied" : "Copy", action: copyDiagnostics)
+                DiagnosticRow(title: "Diagnostic information", systemImage: "stethoscope", actionTitle: copyFeedback.isCopied ? "Copied" : "Copy", action: copyDiagnostics)
             }
         }
         .formStyle(.grouped)
-        .task(id: copiedDiagnostics) {
-            guard copiedDiagnostics else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            copiedDiagnostics = false
-        }
     }
 
     private func copyDiagnostics() {
-        desktop.copyToClipboard(supervisor.diagnosticSummary(appVersion: AppBuild.versionLine))
-        copiedDiagnostics = true
+        copyFeedback.copy(supervisor.diagnosticSummary(appVersion: AppBuild.versionLine), using: desktop)
     }
 }

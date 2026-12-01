@@ -57,19 +57,13 @@ struct DraftFieldEditor: View {
         if stats != .empty || !text.isEmpty {
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         }
-        let counted = await Task.detached { TextStats(counting: text) }.value
+        let counted = await Self.countStats(for: text)
         guard !Task.isCancelled else { return }
         stats = counted
     }
-}
 
-private extension View {
-    func inputBox() -> some View {
-        padding(DashboardMetrics.small)
-            .background(.quinary, in: .rect(cornerRadius: DashboardMetrics.fieldCornerRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: DashboardMetrics.fieldCornerRadius)
-                    .strokeBorder(.separator)
-            }
+    @concurrent
+    private nonisolated static func countStats(for text: String) async -> TextStats {
+        TextStats(counting: text)
     }
 }

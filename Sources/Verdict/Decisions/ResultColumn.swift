@@ -8,7 +8,7 @@ struct ResultColumn: View {
     let inspect: () -> Void
 
     @Environment(\.desktopServices) private var desktop
-    @State private var copied = false
+    @State private var copyFeedback = CopyFeedback()
 
     private var completed: CompletedRun? {
         if case .finished(let completed) = run { completed } else { nil }
@@ -21,7 +21,7 @@ struct ResultColumn: View {
                     .font(.headline)
                 Spacer()
                 if completed != nil {
-                    Button(copied ? "Copied" : "Copy JSON", action: copyJSON)
+                    Button(copyFeedback.isCopied ? "Copied" : "Copy JSON", action: copyJSON)
                         .buttonStyle(.link)
                 }
             }
@@ -54,21 +54,11 @@ struct ResultColumn: View {
             }
         }
         .background(.background.secondary)
-        .task(id: copied) {
-            await resetCopied()
-        }
     }
 
     private func copyJSON() {
         guard let completed else { return }
-        desktop.copyToClipboard(completed.response.rawJSON)
-        copied = true
-    }
-
-    private func resetCopied() async {
-        guard copied else { return }
-        try? await Task.sleep(for: .seconds(1.5))
-        copied = false
+        copyFeedback.copy(completed.response.rawJSON, using: desktop)
     }
 }
 

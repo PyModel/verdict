@@ -10,7 +10,7 @@ struct AgentLibrary: View {
 
     private var agents: [CodingAgent] {
         guard !search.isEmpty else { return CodingAgent.all }
-        return CodingAgent.all.filter { $0.name.localizedCaseInsensitiveContains(search) }
+        return CodingAgent.all.filter { $0.name.localizedStandardContains(search) }
     }
 
     var body: some View {

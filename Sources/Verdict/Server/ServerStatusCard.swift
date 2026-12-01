@@ -12,6 +12,7 @@ struct ServerStatusCard: View {
                 .foregroundStyle(state.indicatorColor)
                 .frame(width: 44, height: 44)
                 .background(state.indicatorColor.opacity(0.16), in: .rect(cornerRadius: DashboardMetrics.fieldCornerRadius))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.cardTitle)
                     .font(.title3.bold())

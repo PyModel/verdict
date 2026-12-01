@@ -40,7 +40,7 @@ public struct FileNetworkSecretStore: NetworkSecretStore {
         var bytes = [UInt8](repeating: 0, count: 32)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         guard status == errSecSuccess else { throw NetworkSecretError.randomBytesUnavailable(status) }
-        let key = "vk_" + bytes.map { String(format: "%02x", $0) }.joined()
+        let key = "vk_" + HexEncoding.encode(bytes)
         try Self.writeFile(key, to: apiKeyURL)
         return key
     }

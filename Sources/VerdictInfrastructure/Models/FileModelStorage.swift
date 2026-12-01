@@ -107,6 +107,6 @@ public struct FileModelStorage: ModelStorage {
             try Task.checkCancellation()
             hasher.update(data: chunk)
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return HexEncoding.encode(hasher.finalize())
     }
 }

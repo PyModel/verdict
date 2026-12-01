@@ -74,13 +74,6 @@ struct MacDesktopServices: DesktopServices {
     }
 }
 
-private struct DesktopServicesKey: EnvironmentKey {
-    static let defaultValue: any DesktopServices = MacDesktopServices.standard
-}
-
 extension EnvironmentValues {
-    var desktopServices: any DesktopServices {
-        get { self[DesktopServicesKey.self] }
-        set { self[DesktopServicesKey.self] = newValue }
-    }
+    @Entry var desktopServices: any DesktopServices = MacDesktopServices.standard
 }

@@ -14,6 +14,7 @@ struct LinkRow: View {
                 Image(systemName: systemImage)
                     .foregroundStyle(.secondary)
                     .frame(width: 20)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                     Text(detail)
@@ -23,6 +24,7 @@ struct LinkRow: View {
                 Spacer()
                 Image(systemName: "arrow.up.right")
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, DashboardMetrics.large)
             .padding(.vertical, DashboardMetrics.medium)

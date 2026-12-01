@@ -37,6 +37,7 @@ struct AgentsPage: View {
                             } else {
                                 Image(systemName: "ellipsis")
                                     .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
                             }
                         }
                         .popover(isPresented: $showsLibrary, arrowEdge: .bottom) {

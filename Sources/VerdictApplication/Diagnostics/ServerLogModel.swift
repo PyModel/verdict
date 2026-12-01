@@ -34,7 +34,7 @@ public final class ServerLogModel {
 
     public var shownLines: [LogLine] {
         lines.filter { line in
-            level.includes(line) && (search.isEmpty || line.message.localizedCaseInsensitiveContains(search))
+            level.includes(line) && (search.isEmpty || line.message.localizedStandardContains(search))
         }
     }
 
@@ -51,11 +51,10 @@ public final class ServerLogModel {
     }
 
     public func reload(repeating: Bool) async {
-        let reader = reader
         repeat {
             let previous = stamp
             do {
-                if let update = try await Task.detached(operation: { try reader.readLinesIfChanged(since: previous) }).value {
+                if let update = try await Self.readLinesIfChanged(using: reader, since: previous) {
                     stamp = update.stamp
                     state = .loaded(update.lines)
                 }
@@ -66,5 +65,13 @@ public final class ServerLogModel {
             guard repeating else { return }
             try? await Task.sleep(for: pollInterval)
         } while !Task.isCancelled
+    }
+
+    @concurrent
+    private nonisolated static func readLinesIfChanged(
+        using reader: any LogReader,
+        since previous: LogStamp?
+    ) async throws -> LogReadResult? {
+        try reader.readLinesIfChanged(since: previous)
     }
 }

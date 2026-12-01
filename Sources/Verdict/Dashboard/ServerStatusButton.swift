@@ -6,7 +6,7 @@ struct ServerStatusButton: View {
 
     @Environment(\.desktopServices) private var desktop
     @State private var showsDetails = false
-    @State private var copied = false
+    @State private var copyFeedback = CopyFeedback()
 
     var body: some View {
         Button(action: toggleDetails) {
@@ -29,15 +29,16 @@ struct ServerStatusButton: View {
                     .textSelection(.enabled)
                 Divider()
                 HStack {
-                    Button(copied ? "Copied" : "Copy API URL", systemImage: copied ? "checkmark" : "doc.on.doc", action: copyAPIURL)
+                    Button(
+                        copyFeedback.isCopied ? "Copied" : "Copy API URL",
+                        systemImage: copyFeedback.isCopied ? "checkmark" : "doc.on.doc",
+                        action: copyAPIURL
+                    )
                     Button("Restart Server", systemImage: "arrow.clockwise", action: supervisor.restart)
                 }
             }
             .padding(DashboardMetrics.large)
             .frame(width: 340, alignment: .leading)
-        }
-        .task(id: copied) {
-            await resetCopied()
         }
     }
 
@@ -46,13 +47,6 @@ struct ServerStatusButton: View {
     }
 
     private func copyAPIURL() {
-        desktop.copyToClipboard(supervisor.config.decisionsURL.absoluteString)
-        copied = true
-    }
-
-    private func resetCopied() async {
-        guard copied else { return }
-        try? await Task.sleep(for: .seconds(1.5))
-        copied = false
+        copyFeedback.copy(supervisor.config.decisionsURL.absoluteString, using: desktop)
     }
 }

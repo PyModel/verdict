@@ -19,6 +19,7 @@ struct AgentTile<Icon: View>: View {
                         Image(systemName: "chevron.down")
                             .font(.caption2.bold())
                             .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
                     }
                 }
             }

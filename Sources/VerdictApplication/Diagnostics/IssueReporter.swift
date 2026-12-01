@@ -45,8 +45,7 @@ public final class IssueReporter {
             preferences.set(now(), forKey: Self.seenKey)
             return false
         }
-        let store = crashStore
-        let found = await Task.detached { store.findReports(after: cutoff) }.value
+        let found = await Self.findReports(using: crashStore, after: cutoff)
         guard !found.isEmpty else { return false }
         guard sendsCrashReports else {
             crashes = found
@@ -79,5 +78,10 @@ public final class IssueReporter {
         let newest = crashes.map(\.modified).max() ?? now()
         preferences.set(newest, forKey: Self.seenKey)
         crashes = []
+    }
+
+    @concurrent
+    private nonisolated static func findReports(using store: any CrashReportStore, after cutoff: Date) async -> [CrashReport] {
+        store.findReports(after: cutoff)
     }
 }

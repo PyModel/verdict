@@ -107,6 +107,13 @@ public final class ServerSupervisor {
         !modelStorage.fileExists(atPath: config.modelPath)
     }
 
+    public var supportsImages: Bool {
+        if case .ready(let images) = state {
+            return images
+        }
+        return config.mmprojPath != nil
+    }
+
     public var serverMemoryBytes: UInt64? {
         running?.process.memoryBytes
     }
@@ -156,9 +163,12 @@ public final class ServerSupervisor {
     }
 
     public func currentModelFileSize() async -> Int64? {
-        let storage = modelStorage
-        let path = config.modelPath
-        return await Task.detached { storage.fileSize(atPath: path) }.value
+        await Self.fileSize(using: modelStorage, atPath: config.modelPath)
+    }
+
+    @concurrent
+    private nonisolated static func fileSize(using storage: any ModelStorage, atPath path: String) async -> Int64? {
+        storage.fileSize(atPath: path)
     }
 
     public func useModel(
@@ -185,7 +195,7 @@ public final class ServerSupervisor {
         )
     }
 
-    public func useLocalModel(modelPath: String, mmprojPath: String?, alias: String? = nil) {
+    private func useLocalModel(modelPath: String, mmprojPath: String?, alias: String? = nil) {
         updateConfig { config in
             config.modelPath = modelPath
             config.mmprojPath = mmprojPath

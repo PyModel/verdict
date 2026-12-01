@@ -12,7 +12,7 @@ struct MenuContent: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.desktopServices) private var desktop
-    @State private var copied: String?
+    @State private var copyFeedback = CopyFeedback()
     @AppStorage(SettingsTab.storageKey) private var settingsTab = SettingsTab.general
 
     var body: some View {
@@ -27,6 +27,7 @@ struct MenuContent: View {
 
             PanelRow(title: "Overview…", action: openDashboard) {
                 Image(systemName: "chart.bar.xaxis")
+                    .accessibilityHidden(true)
             }
 
             HStack {
@@ -40,10 +41,10 @@ struct MenuContent: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 2)
 
-            NetworkAccessSection(supervisor: supervisor, copied: copied, copy: copy)
+            NetworkAccessSection(supervisor: supervisor, copied: copyFeedback.activeID, copy: copy)
 
             PanelRow("Restart Server", action: supervisor.restart)
-            PanelRow(title: "Copy API URL", action: copyAPIURL) { CopyIcon(isCopied: copied == "url") }
+            PanelRow(title: "Copy API URL", action: copyAPIURL) { CopyIcon(isCopied: copyFeedback.isCopied("url")) }
 
             Divider().padding(.vertical, 6)
 
@@ -76,11 +77,6 @@ struct MenuContent: View {
         .focusEffectDisabled()
         .frame(width: 300)
         .fixedSize(horizontal: false, vertical: true)
-        .task(id: copied) {
-            guard copied != nil else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            copied = nil
-        }
     }
 
     private func openDashboard() {
@@ -110,8 +106,7 @@ struct MenuContent: View {
     }
 
     private func copy(_ text: String, _ id: String) {
-        desktop.copyToClipboard(text)
-        copied = id
+        copyFeedback.copy(text, id: id, using: desktop)
     }
 
     private func quit() {

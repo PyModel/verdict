@@ -169,7 +169,13 @@ struct ServerSupervisorTests {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(readySupervisor.state == .ready(images: true))
+        #expect(readySupervisor.supportsImages)
         readySupervisor.stop()
+        #expect(readySupervisor.supportsImages)
+
+        let textOnlyConfig = ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: nil)
+        let (textOnlySupervisor, _, _, _, _) = makeFixture(config: textOnlyConfig)
+        #expect(!textOnlySupervisor.supportsImages)
 
         let (crashSupervisor, _, _, crashRuntime, _) = makeFixture()
         crashRuntime.autoCrashStatus = 3

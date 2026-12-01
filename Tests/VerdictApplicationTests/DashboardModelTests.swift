@@ -41,9 +41,14 @@ struct DashboardModelTests {
 
     @Test func aSlowEarlierRunNeverOverwritesANewerOne() async throws {
         let calls = Counter()
+        let firstStarted = AsyncGate()
+        let releaseFirst = AsyncGate()
+        let firstReturned = AsyncGate()
         let model = DashboardModel { _ in
             if await calls.next() == 1 {
-                try? await Task.sleep(for: .milliseconds(300))
+                await firstStarted.open()
+                await releaseFirst.wait()
+                await firstReturned.open()
                 return Self.response("supports")
             }
             return Self.response("contradicts")
@@ -51,10 +56,13 @@ struct DashboardModelTests {
         Self.ready(model)
 
         model.start(.verify)
-        try await Task.sleep(for: .milliseconds(50))
+        await firstStarted.wait()
         model.start(.verify)
-        try await Self.waitUntil { Self.choice(of: model.run(for: .verify)) != nil }
-        try await Task.sleep(for: .milliseconds(400))
+        try await Self.waitUntil { Self.choice(of: model.run(for: .verify)) == "contradicts" }
+        await releaseFirst.open()
+        await firstReturned.wait()
+        await Task.yield()
+        await Task.yield()
 
         #expect(Self.choice(of: model.run(for: .verify)) == "contradicts")
     }
@@ -94,14 +102,17 @@ struct DashboardModelTests {
     }
 
     @Test func cancellingStopsARunWithoutAResult() async throws {
+        let started = AsyncGate()
         let model = DashboardModel { _ in
+            await started.open()
             try await Task.sleep(for: .seconds(5))
             return Self.response("supports")
         }
         Self.ready(model)
         model.start(.verify)
+        await started.wait()
         model.cancel(.verify)
-        try await Task.sleep(for: .milliseconds(50))
+        try await Self.waitUntil { model.run(for: .verify) == .idle }
         #expect(model.run(for: .verify) == .idle)
     }
 
@@ -147,5 +158,27 @@ actor Counter {
     func next() -> Int {
         value += 1
         return value
+    }
+}
+
+actor AsyncGate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func open() {
+        guard !isOpen else { return }
+        isOpen = true
+        let pending = waiters
+        waiters.removeAll()
+        for waiter in pending {
+            waiter.resume()
+        }
+    }
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
     }
 }

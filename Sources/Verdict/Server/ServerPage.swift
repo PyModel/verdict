@@ -6,7 +6,7 @@ struct ServerPage: View {
     @Bindable var supervisor: ServerSupervisor
 
     @Environment(\.desktopServices) private var desktop
-    @State private var copied: String?
+    @State private var copyFeedback = CopyFeedback()
 
     private var networkDetail: String {
         guard supervisor.shareOnNetwork else { return "Connections restricted to this Mac" }
@@ -21,7 +21,11 @@ struct ServerPage: View {
                 ControlCard("Connection") {
                     VStack(alignment: .leading, spacing: DashboardMetrics.small) {
                         Text("API endpoint")
-                        EndpointField(url: supervisor.config.decisionsURL.absoluteString, isCopied: copied == "url", copy: copyAPIURL)
+                        EndpointField(
+                            url: supervisor.config.decisionsURL.absoluteString,
+                            isCopied: copyFeedback.isCopied("url"),
+                            copy: copyAPIURL
+                        )
                     }
                     .padding(DashboardMetrics.large)
                     Divider()
@@ -36,7 +40,7 @@ struct ServerPage: View {
                     }
                     if supervisor.shareOnNetwork {
                         Divider()
-                        NetworkSignInRows(supervisor: supervisor, copied: copied, copy: copy)
+                        NetworkSignInRows(supervisor: supervisor, copied: copyFeedback.activeID, copy: copy)
                     }
                 }
                 ControlCard("Diagnostics") {
@@ -50,9 +54,6 @@ struct ServerPage: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Server")
-        .task(id: copied) {
-            await resetCopied()
-        }
     }
 
     private func copyAPIURL() {
@@ -60,13 +61,6 @@ struct ServerPage: View {
     }
 
     private func copy(_ text: String, _ id: String) {
-        desktop.copyToClipboard(text)
-        copied = id
-    }
-
-    private func resetCopied() async {
-        guard copied != nil else { return }
-        try? await Task.sleep(for: .seconds(1.5))
-        copied = nil
+        copyFeedback.copy(text, id: id, using: desktop)
     }
 }

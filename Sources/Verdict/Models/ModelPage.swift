@@ -11,11 +11,6 @@ struct ModelPage: View {
     @State private var modelFileSize: Int64?
 
     private var config: ServerConfig { supervisor.config }
-    private var physicalMemory: UInt64 { supervisor.physicalMemoryBytes }
-
-    private var supportsImages: Bool {
-        if case .ready(let images) = supervisor.state { images } else { config.mmprojPath != nil }
-    }
 
     private var metadata: String {
         let size = modelFileSize.map { $0.formatted(.byteCount(style: .file)) } ?? (supervisor.needsModel ? "Not downloaded" : nil)
@@ -29,16 +24,21 @@ struct ModelPage: View {
                 ModelIdentityCard(
                     name: config.modelAlias,
                     metadata: metadata,
-                    supportsImages: supportsImages,
+                    supportsImages: supervisor.supportsImages,
                     actionTitle: supervisor.needsModel ? "Download Model…" : "Change Model…",
                     action: showOnboarding
                 )
                 ControlCard("Available models") {
-                    ForEach(Array(downloader.releases.enumerated()), id: \.element.id) { index, release in
-                        if index > 0 {
+                    ForEach(downloader.releases) { release in
+                        if release.id != downloader.releases.first?.id {
                             Divider()
                         }
-                        catalogRow(for: release)
+                        ModelCatalogRow(
+                            release: release,
+                            supervisor: supervisor,
+                            downloader: downloader,
+                            showOnboarding: showOnboarding
+                        )
                     }
                 }
                 ControlCard("Runtime configuration") {
@@ -85,48 +85,6 @@ struct ModelPage: View {
             downloader.refreshAll()
             modelFileSize = await supervisor.currentModelFileSize()
         }
-    }
-
-    private func catalogRow(for release: ModelRelease) -> some View {
-        let isActive = downloader.matches(release, config: config)
-        let isDownloaded = downloader.isDownloaded(release)
-        let fit = release.memoryFit(forPhysicalMemory: physicalMemory)
-        return HStack(spacing: DashboardMetrics.medium) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: DashboardMetrics.small) {
-                    Text(release.name)
-                        .font(.headline)
-                    if fit == .insufficient {
-                        Text("\(release.minimumMemoryLabel)+ RAM")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
-                }
-                Text("\(release.summary) · \(release.downloadSize.formatted(.byteCount(style: .file)))")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if isActive {
-                Label("Active", systemImage: "checkmark.circle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.green)
-            } else if isDownloaded {
-                Button("Use") {
-                    supervisor.useModel(release, applyRuntimeDefaults: true)
-                }
-                .disabled(downloader.isBusy)
-            } else if release.isDownloadable {
-                Button("Download…", action: showOnboarding)
-                    .disabled(downloader.isBusy)
-            } else {
-                Text("Place in ~/models/gguf")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, DashboardMetrics.large)
-        .padding(.vertical, DashboardMetrics.medium)
     }
 
     private func showModelFiles() {

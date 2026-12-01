@@ -29,7 +29,6 @@ public final class ModelDownloader {
     public var root: URL { storage.root }
     public var releases: [ModelRelease] { catalog.releases }
     public var activeReleaseID: String? { phase.activeReleaseID }
-    public var isDownloaded: Bool { downloadedReleaseIDs.contains(ModelRelease.deciderFlash.id) }
 
     public var isBusy: Bool {
         activeReleaseID != nil

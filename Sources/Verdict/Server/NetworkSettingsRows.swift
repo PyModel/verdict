@@ -6,7 +6,7 @@ struct NetworkSettingsRows: View {
     @Bindable var supervisor: ServerSupervisor
 
     @Environment(\.desktopServices) private var desktop
-    @State private var copied = false
+    @State private var copyFeedback = CopyFeedback()
     @State private var keyError: String?
 
     var body: some View {
@@ -18,15 +18,10 @@ struct NetworkSettingsRows: View {
         switch supervisor.networkAuth {
         case .apiKey:
             LabeledContent {
-                Button(copied ? "Copied" : "Copy API Key", action: copyAPIKey)
+                Button(copyFeedback.isCopied ? "Copied" : "Copy API Key", action: copyAPIKey)
             } label: {
                 Text("API key")
                 Text(keyError ?? "Clients send it to sign in.")
-            }
-            .task(id: copied) {
-                guard copied else { return }
-                try? await Task.sleep(for: .seconds(1.5))
-                copied = false
             }
         case .password:
             NetworkPasswordField(supervisor: supervisor)
@@ -39,8 +34,7 @@ struct NetworkSettingsRows: View {
 
     private func copyAPIKey() {
         do {
-            desktop.copyToClipboard(try supervisor.readAPIKey())
-            copied = true
+            copyFeedback.copy(try supervisor.readAPIKey(), using: desktop)
             keyError = nil
         } catch {
             keyError = error.localizedDescription

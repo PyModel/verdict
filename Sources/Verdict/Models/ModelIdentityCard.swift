@@ -15,6 +15,7 @@ struct ModelIdentityCard: View {
                     .foregroundStyle(.tint)
                     .frame(width: 56, height: 56)
                     .background(.tint.opacity(0.16), in: .rect(cornerRadius: DashboardMetrics.cornerRadius))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
                     Text(name)
                         .font(.title2.bold())

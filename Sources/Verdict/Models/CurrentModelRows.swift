@@ -8,12 +8,8 @@ struct CurrentModelRows: View {
 
     private var config: ServerConfig { supervisor.config }
 
-    private var supportsImages: Bool {
-        if case .ready(let images) = supervisor.state { images } else { config.mmprojPath != nil }
-    }
-
     private var details: String {
-        [config.modelVariant, supportsImages ? "Text and images" : "Text only"].compactMap(\.self).joined(separator: " · ")
+        [config.modelVariant, supervisor.supportsImages ? "Text and images" : "Text only"].compactMap(\.self).joined(separator: " · ")
     }
 
     private var status: (title: String, color: Color) {

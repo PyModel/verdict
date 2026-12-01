@@ -60,6 +60,8 @@ struct FileModelStorageTests {
         try Data("abc".utf8).write(to: file)
 
         #expect(try await FileModelStorage.sha256(of: file) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        #expect(HexEncoding.encode([0x00, 0x0a, 0x7f, 0xff]) == "000a7fff")
+        #expect(HexEncoding.encode([]) == "")
         #expect(throws: ModelDownloadError.self) { try FileModelStorage.requireFreeSpace(Int64.max / 2, at: root) }
         try FileModelStorage.requireFreeSpace(0, at: root)
         try FileModelStorage.requireFreeSpace(1_000, at: root)

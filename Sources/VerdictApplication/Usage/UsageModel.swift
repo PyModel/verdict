@@ -52,9 +52,8 @@ public final class UsageModel {
             state = .empty
             return
         }
-        let store = store
         do {
-            let loaded = try await Task.detached { try store.load() }.value
+            let loaded = try await Self.loadReport(using: store)
             state = loaded.days.isEmpty ? .empty : .loaded(loaded)
             importError = nil
         } catch {
@@ -63,9 +62,8 @@ public final class UsageModel {
     }
 
     public func importUsage(from url: URL) async {
-        let store = store
         do {
-            let imported = try await Task.detached { try store.importFile(from: url) }.value
+            let imported = try await Self.importReport(using: store, from: url)
             state = imported.days.isEmpty ? .empty : .loaded(imported)
             fileName = url.lastPathComponent
             preferences.set(fileName, forKey: Self.fileNameKey)
@@ -87,5 +85,15 @@ public final class UsageModel {
 
     public func clearImportError() {
         importError = nil
+    }
+
+    @concurrent
+    private nonisolated static func loadReport(using store: any UsageStore) async throws -> UsageReport {
+        try store.load()
+    }
+
+    @concurrent
+    private nonisolated static func importReport(using store: any UsageStore, from url: URL) async throws -> UsageReport {
+        try store.importFile(from: url)
     }
 }
