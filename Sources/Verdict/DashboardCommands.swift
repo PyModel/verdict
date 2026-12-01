@@ -4,6 +4,9 @@ import VerdictCore
 struct DashboardCommands: Commands {
     let supervisor: ServerSupervisor
     let model: DashboardModel
+    let reporter: IssueReporter
+
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandMenu("Decisions") {
@@ -16,5 +19,13 @@ struct DashboardCommands: Commands {
                 .keyboardShortcut("c", modifiers: [.command, .shift])
             Button("Restart Server", action: supervisor.restart)
         }
+        CommandGroup(replacing: .help) {
+            Button("Report an Issue…", action: reportIssue)
+        }
+    }
+
+    private func reportIssue() {
+        reporter.start(kind: .bug)
+        openWindow(id: IssueReporter.windowID)
     }
 }
