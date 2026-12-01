@@ -457,17 +457,26 @@ public final class ServerSupervisor {
 
     private func watchSleep(token: UUID) {
         let url = config.healthURL
+        let port = config.port
         let runtime = runtime
-        let interval = healthPolicy.sleepCheckInterval
+        let policy = healthPolicy
         healthTask = Task { [weak self] in
+            let clock = ContinuousClock()
+            var lastAnswer = clock.now
             while !Task.isCancelled {
-                try? await Task.sleep(for: interval)
+                try? await Task.sleep(for: policy.sleepCheckInterval)
                 let health = await runtime.health(at: url)
                 guard !Task.isCancelled, let self, self.running?.token == token else { return }
                 switch health {
-                case .asleep: if !self.isAsleep { self.isAsleep = true }
-                case .ready: if self.isAsleep { self.isAsleep = false }
-                case .loading, .unreachable, .unexpected: break
+                case .asleep, .ready, .loading:
+                    lastAnswer = clock.now
+                    let asleep = health == .asleep
+                    if health != .loading, self.isAsleep != asleep { self.isAsleep = asleep }
+                case .unreachable, .unexpected:
+                    if clock.now - lastAnswer >= policy.noAnswerLimit {
+                        self.abandonUnresponsiveServer(Self.unresponsiveReason(health, port: port, after: policy.noAnswerLimit))
+                        return
+                    }
                 }
             }
         }
