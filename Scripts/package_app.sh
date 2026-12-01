@@ -70,7 +70,8 @@ while IFS= read -r RPATH; do
 done < <(otool -l "$APP/Contents/MacOS/$APP_NAME" | awk '$1 == "path" { p = $0; sub(/^ *path /, "", p); sub(/ \(offset [0-9]+\)$/, "", p); if (p ~ /^\// && p != "/usr/lib/swift") print p }')
 cp "$SERVER" "$APP/Contents/MacOS/llama-server"
 cp "$ROOT/THIRD_PARTY_NOTICES" "$APP/Contents/Resources/"
-cp -R "$ROOT/Resources/AgentIcons" "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/AgentIcons"
+cp "$ROOT"/Resources/AgentIcons/*.svg "$ROOT/Resources/AgentIcons/NOTICE.md" "$APP/Contents/Resources/AgentIcons/"
 cp "$ROOT/assets/verdict/04-macos/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 ditto "$BIN_DIR/Sparkle.framework" "$SPARKLE"
