@@ -116,7 +116,17 @@ struct ServerSupervisorTests {
         _ = try await stub.waitForLaunch(1)
 
         #expect(try ServerAPIKey.read(at: supervisor.apiKeyURL).hasPrefix("vk_"))
+        #expect(try supervisor.readAPIKey() == ServerAPIKey.read(at: supervisor.apiKeyURL))
         supervisor.stop()
+    }
+
+    @Test func copyingAMissingAPIKeySaysHowToGetOne() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let supervisor = ServerSupervisor(executableURL: nil, configURL: folder.appending(path: "config.json"), logURL: folder.appending(path: "server.log"))
+
+        #expect(throws: ServerAPIKey.KeyError.missing) { try supervisor.readAPIKey() }
+        #expect(!FileManager.default.fileExists(atPath: supervisor.apiKeyURL.path(percentEncoded: false)))
     }
 
     @Test(.timeLimit(.minutes(1))) func passwordAccessWithoutAPasswordRefusesToServeTheNetwork() throws {
