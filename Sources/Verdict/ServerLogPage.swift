@@ -7,6 +7,7 @@ struct ServerLogPage: View {
     @State private var search = ""
     @State private var level = LogLevelFilter.all
     @State private var follows = true
+    @State private var stamp: LogStamp?
 
     private var shownLines: [LogLine] {
         lines.filter { line in
@@ -18,6 +19,7 @@ struct ServerLogPage: View {
     private var errorCount: Int { lines.count { $0.level == .error } }
 
     var body: some View {
+        let shownLines = shownLines
         VStack(spacing: 0) {
             HStack(spacing: DashboardMetrics.medium) {
                 Picker("Level", selection: $level) {
@@ -53,10 +55,10 @@ struct ServerLogPage: View {
                     }
                     .listStyle(.inset(alternatesRowBackgrounds: true))
                     .onChange(of: lines) {
-                        scrollToEnd(proxy)
+                        scrollToEnd(proxy, shownLines)
                     }
                     .onAppear {
-                        scrollToEnd(proxy)
+                        scrollToEnd(proxy, shownLines)
                     }
                 }
             }
