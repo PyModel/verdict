@@ -96,18 +96,18 @@ struct FileStoresTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appending(path: "server.log")
         try Data(((1...20).map { "line \($0)" }.joined(separator: "\n") + "\n").utf8).write(to: file)
-        let reader = FileLogReader(fileURL: file)
+        let reader = FileLogReader(fileURL: file, byteLimit: 60)
 
-        let first = try #require(try reader.readLinesIfChanged(since: nil, limit: 60))
+        let first = try #require(try reader.readLinesIfChanged(since: nil))
         #expect(first.lines.last?.message == "line 20")
-        #expect(try reader.readLinesIfChanged(since: first.stamp, limit: 60) == nil)
+        #expect(try reader.readLinesIfChanged(since: first.stamp) == nil)
 
         let handle = try FileHandle(forWritingTo: file)
         try handle.seekToEnd()
         try handle.write(contentsOf: Data("line 21\nline 22\n".utf8))
         try handle.close()
 
-        let second = try #require(try reader.readLinesIfChanged(since: first.stamp, limit: 60))
+        let second = try #require(try reader.readLinesIfChanged(since: first.stamp))
         let shared = Set(first.lines.map(\.message)).intersection(second.lines.map(\.message))
         #expect(!shared.isEmpty)
         for message in shared {
@@ -160,5 +160,12 @@ struct FileStoresTests {
         #expect(try store.load() == second)
         try store.delete()
         #expect(try !store.exists())
+    }
+
+    @Test func aMissingLogIsReportedAsNotWrittenYet() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reader = FileLogReader(fileURL: folder.appending(path: "server.log"))
+        #expect(throws: LogReadError.notWrittenYet) { try reader.readLinesIfChanged(since: nil) }
     }
 }

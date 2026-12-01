@@ -27,7 +27,7 @@ struct DashboardCommands: Commands {
     }
 
     private func reportIssue() {
-        reporter.start(kind: .bug)
-        openWindow(id: IssueReporter.windowID)
+        reporter.kind = .bug
+        openWindow(id: ReportIssueView.windowID)
     }
 }

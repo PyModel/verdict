@@ -7,7 +7,7 @@ import VerdictDomain
 public final class UsageModel {
     public enum State: Equatable, Sendable {
         case empty
-        case loaded(UsageReport)
+        case loaded(UsageReport, importError: String?)
         case failed(String)
     }
 
@@ -15,7 +15,6 @@ public final class UsageModel {
     public static let legacyFilePathKey = "usageFilePath"
 
     public private(set) var state: State = .empty
-    public private(set) var importError: String?
     public private(set) var fileName: String
 
     @ObservationIgnored private let store: any UsageStore
@@ -28,63 +27,60 @@ public final class UsageModel {
     }
 
     public var report: UsageReport? {
-        if case .loaded(let report) = state { report } else { nil }
+        if case .loaded(let report, _) = state { report } else { nil }
     }
 
-    public var error: String? {
-        switch state {
-        case .failed(let message): message
-        case .loaded: importError
-        case .empty: importError
-        }
+    public var importError: String? {
+        if case .loaded(_, let importError) = state { importError } else { nil }
     }
 
     public func load() async {
-        if let legacyPath = preferences.string(forKey: Self.legacyFilePathKey), !legacyPath.isEmpty {
-            let legacy = URL(filePath: legacyPath)
-            preferences.set("", forKey: Self.legacyFilePathKey)
-            if !store.hasStoredReport {
-                await importUsage(from: legacy)
-                return
-            }
+        let legacyPath = preferences.string(forKey: Self.legacyFilePathKey) ?? ""
+        preferences.set("", forKey: Self.legacyFilePathKey)
+        if !legacyPath.isEmpty, !store.hasStoredReport {
+            await importUsage(from: URL(filePath: legacyPath))
+            return
         }
         guard store.hasStoredReport else {
             state = .empty
             return
         }
         do {
-            let loaded = try await Self.loadReport(using: store)
-            state = loaded.days.isEmpty ? .empty : .loaded(loaded)
-            importError = nil
+            show(try await Self.loadReport(using: store))
         } catch {
             state = .failed(error.localizedDescription)
         }
     }
 
-    public func importUsage(from url: URL) async {
+    @discardableResult
+    public func importUsage(from url: URL) async -> Bool {
         do {
-            let imported = try await Self.importReport(using: store, from: url)
-            state = imported.days.isEmpty ? .empty : .loaded(imported)
+            show(try await Self.importReport(using: store, from: url))
             fileName = url.lastPathComponent
             preferences.set(fileName, forKey: Self.fileNameKey)
-            importError = nil
+            return true
         } catch {
             recordImportFailure(error.localizedDescription)
+            return false
         }
     }
 
     public func recordImportFailure(_ message: String) {
-        switch state {
-        case .loaded:
-            importError = message
-        case .empty, .failed:
+        if case .loaded(let report, _) = state {
+            state = .loaded(report, importError: message)
+        } else {
             state = .failed(message)
-            importError = nil
         }
     }
 
     public func clearImportError() {
-        importError = nil
+        if case .loaded(let report, _) = state {
+            state = .loaded(report, importError: nil)
+        }
+    }
+
+    private func show(_ report: UsageReport) {
+        state = report.days.isEmpty ? .empty : .loaded(report, importError: nil)
     }
 
     @concurrent

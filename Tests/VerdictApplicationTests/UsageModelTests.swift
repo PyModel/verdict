@@ -53,9 +53,44 @@ struct UsageModelTests {
 
         await model.importUsage(from: URL(filePath: "/Downloads/bad.json"))
 
-        #expect(model.state == .loaded(existing))
+        #expect(model.state == .loaded(existing, importError: UsageReportError.unreadable.localizedDescription))
         #expect(model.importError != nil)
         model.clearImportError()
         #expect(model.importError == nil)
+    }
+
+    @Test func aFailedLoadDoesNotKeepAnEarlierImportError() async {
+        let store = FakeUsageStore()
+        let existing = sampleReport(agent: "claude")
+        store.setStored(existing)
+        let model = UsageModel(store: store, preferences: InMemoryPreferencesStore())
+        await model.load()
+        await model.importUsage(from: URL(filePath: "/Downloads/bad.json"))
+        #expect(model.importError != nil)
+
+        store.setLoadError(UsageReportError.unreadable)
+        await model.load()
+
+        #expect(model.importError == nil)
+        guard case .failed = model.state else {
+            Issue.record("expected failed state, got \(model.state)")
+            return
+        }
+    }
+
+    @Test func aMissingLegacyFileIsTriedOnceAndReported() async {
+        let preferences = InMemoryPreferencesStore()
+        preferences.set("/Downloads/gone.json", forKey: UsageModel.legacyFilePathKey)
+        let store = FakeUsageStore()
+        let model = UsageModel(store: store, preferences: preferences)
+
+        await model.load()
+        guard case .failed = model.state else {
+            Issue.record("expected failed state, got \(model.state)")
+            return
+        }
+        await model.load()
+
+        #expect(store.importedURLs == [URL(filePath: "/Downloads/gone.json")])
     }
 }

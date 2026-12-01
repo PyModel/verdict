@@ -16,15 +16,14 @@ public struct LogReadResult: Equatable, Sendable {
     }
 }
 
-public protocol LogReader: Sendable {
-    var displayPath: String { get }
-    func readLinesIfChanged(since previous: LogStamp?, limit: Int) throws -> LogReadResult?
+public enum LogReadError: Error, Equatable, Sendable {
+    case notWrittenYet
 }
 
-public extension LogReader {
-    func readLinesIfChanged(since previous: LogStamp?) throws -> LogReadResult? {
-        try readLinesIfChanged(since: previous, limit: 256_000)
-    }
+public protocol LogReader: Sendable {
+    var displayPath: String { get }
+    var byteLimit: Int { get }
+    func readLinesIfChanged(since previous: LogStamp?) throws -> LogReadResult?
 }
 
 public protocol CrashReportStore: Sendable {

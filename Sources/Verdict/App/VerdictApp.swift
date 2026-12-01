@@ -45,7 +45,7 @@ struct VerdictApp: App {
             )
         }
 
-        Window("Report an Issue", id: IssueReporter.windowID) {
+        Window("Report an Issue", id: ReportIssueView.windowID) {
             ReportIssueView(reporter: container.reporter, supervisor: container.supervisor)
                 .environment(\.desktopServices, container.desktop)
         }

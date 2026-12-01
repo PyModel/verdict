@@ -34,8 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func promptForNewCrashes() async {
-        guard await container.reporter.needsCrashPrompt() else { return }
-        openWindow?(IssueReporter.windowID)
+        guard await container.reporter.processNewCrashes() else { return }
+        openWindow?(ReportIssueView.windowID)
         NSApp.activate()
     }
 

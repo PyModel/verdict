@@ -2,22 +2,27 @@ import Foundation
 import VerdictDomain
 
 public struct FileLogReader: LogReader {
-    public static let defaultLimit = 256_000
-
     public let fileURL: URL
+    public let byteLimit: Int
 
-    public init(fileURL: URL = AppPaths.standard.serverLogURL) {
+    public init(fileURL: URL, byteLimit: Int = 256_000) {
         self.fileURL = fileURL
+        self.byteLimit = byteLimit
     }
 
     public var displayPath: String {
         fileURL.path(percentEncoded: false)
     }
 
-    public func readLinesIfChanged(since previous: LogStamp?, limit: Int = defaultLimit) throws -> LogReadResult? {
-        let stamp = try Self.stamp(of: fileURL)
+    public func readLinesIfChanged(since previous: LogStamp?) throws -> LogReadResult? {
+        let stamp: LogStamp
+        do {
+            stamp = try Self.stamp(of: fileURL)
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            throw LogReadError.notWrittenYet
+        }
         guard stamp != previous else { return nil }
-        return LogReadResult(stamp: stamp, lines: try Self.lines(of: fileURL, limit: limit))
+        return LogReadResult(stamp: stamp, lines: try Self.lines(of: fileURL, limit: byteLimit))
     }
 
     public static func stamp(of url: URL) throws -> LogStamp {
@@ -29,7 +34,7 @@ public struct FileLogReader: LogReader {
         )
     }
 
-    public static func lines(of url: URL, limit: Int = defaultLimit) throws -> [LogLine] {
+    public static func lines(of url: URL, limit: Int) throws -> [LogLine] {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let size = try handle.seekToEnd()

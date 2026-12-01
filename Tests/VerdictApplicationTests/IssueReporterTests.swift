@@ -30,7 +30,7 @@ struct IssueReporterTests {
             now: { now }
         )
 
-        #expect(await !reporter.needsCrashPrompt())
+        #expect(await !reporter.processNewCrashes())
         #expect(preferences.date(forKey: IssueReporter.seenKey) == now)
     }
 
@@ -42,14 +42,14 @@ struct IssueReporterTests {
         let telemetry = FakeCrashTelemetryGateway()
 
         let manual = IssueReporter(crashStore: FakeCrashReportStore(reports: [crash]), telemetry: telemetry, preferences: preferences)
-        #expect(await manual.needsCrashPrompt())
+        #expect(await manual.processNewCrashes())
         #expect(manual.kind == .crash)
         #expect(manual.crashes == [crash])
         #expect(telemetry.sent.isEmpty)
 
         preferences.set(true, forKey: IssueReporter.sendsKey)
         let automatic = IssueReporter(crashStore: FakeCrashReportStore(reports: [crash]), telemetry: telemetry, preferences: preferences)
-        #expect(await !automatic.needsCrashPrompt())
+        #expect(await !automatic.processNewCrashes())
         #expect(telemetry.sent == [crash])
         #expect(preferences.date(forKey: IssueReporter.seenKey) == crash.modified)
     }
@@ -66,8 +66,30 @@ struct IssueReporterTests {
 
         let reporter = IssueReporter(crashStore: FakeCrashReportStore(reports: [first, second]), telemetry: telemetry, preferences: preferences)
 
-        #expect(await reporter.needsCrashPrompt())
+        #expect(await reporter.processNewCrashes())
         #expect(telemetry.sent == [first])
         #expect(reporter.crashes == [second])
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == cutoff)
+
+        reporter.markCrashesSeen()
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == second.modified)
+    }
+
+    @Test func anUnsentCrashSurvivesQuittingBeforeThePromptIsHandled() async {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let older = sampleCrash(name: "Verdict-1.ips", modified: Date(timeIntervalSince1970: 2_000))
+        let newer = sampleCrash(name: "Verdict-2.ips", modified: Date(timeIntervalSince1970: 3_000))
+        let preferences = InMemoryPreferencesStore()
+        preferences.set(cutoff, forKey: IssueReporter.seenKey)
+        preferences.set(true, forKey: IssueReporter.sendsKey)
+        let telemetry = FakeCrashTelemetryGateway()
+        telemetry.fail(forFileName: older.fileName)
+        let store = FakeCrashReportStore(reports: [older, newer])
+
+        #expect(await IssueReporter(crashStore: store, telemetry: telemetry, preferences: preferences).processNewCrashes())
+
+        let relaunched = IssueReporter(crashStore: store, telemetry: telemetry, preferences: preferences)
+        #expect(await relaunched.processNewCrashes())
+        #expect(relaunched.crashes == [older])
     }
 }

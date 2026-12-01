@@ -3,6 +3,7 @@ import VerdictApplication
 import VerdictDomain
 
 struct ReportIssueView: View {
+    static let windowID = "report-issue"
     @Bindable var reporter: IssueReporter
     let supervisor: ServerSupervisor
 
@@ -91,7 +92,7 @@ struct ReportIssueView: View {
     }
 
     private func close() {
-        dismissWindow(id: IssueReporter.windowID)
+        dismissWindow(id: ReportIssueView.windowID)
     }
 
     private func openOnGitHub() {

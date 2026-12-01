@@ -26,6 +26,7 @@ struct ServerLogModelTests {
         #expect(model.shownLines.map(\.id) == [1])
         #expect(model.visibleLogText() == "low memory warning")
 
+        reader.setLinesKeepingStamp([])
         await model.reload(repeating: false)
         #expect(reader.readCount == 2)
         #expect(model.lines.count == 3)
@@ -33,11 +34,25 @@ struct ServerLogModelTests {
 
     @Test func reportsMissingLogWithReaderDisplayPath() async {
         let reader = FakeLogReader()
-        reader.setError(CocoaError(.fileNoSuchFile))
+        reader.setError(LogReadError.notWrittenYet)
         let model = ServerLogModel(reader: reader)
 
         await model.reload(repeating: false)
 
         #expect(model.error == "Verdict has not written /fake/server.log yet.")
+    }
+
+    @Test func anUnreadableLogSaysWhyAndRecovers() async {
+        let reader = FakeLogReader()
+        reader.setError(CocoaError(.fileReadNoPermission))
+        let model = ServerLogModel(reader: reader)
+
+        await model.reload(repeating: false)
+        #expect(model.error?.hasPrefix("Could not read /fake/server.log") == true)
+
+        reader.set(lines: [LogLine(id: 0, time: "0.01", level: .info, source: nil, message: "back")], size: 5)
+        await model.reload(repeating: false)
+        #expect(model.error == nil)
+        #expect(model.lines.map(\.message) == ["back"])
     }
 }

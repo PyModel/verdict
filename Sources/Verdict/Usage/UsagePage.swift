@@ -17,7 +17,7 @@ struct UsagePage: View {
     var body: some View {
         Group {
             switch model.state {
-            case .loaded(let report):
+            case .loaded(let report, _):
                 VStack(spacing: 0) {
                     if let importError = model.importError {
                         HStack(spacing: DashboardMetrics.small) {

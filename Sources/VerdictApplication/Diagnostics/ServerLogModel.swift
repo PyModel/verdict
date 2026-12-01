@@ -24,6 +24,8 @@ public final class ServerLogModel {
         self.pollInterval = pollInterval
     }
 
+    public var byteLimit: Int { reader.byteLimit }
+
     public var lines: [LogLine] {
         if case .loaded(let lines) = state { lines } else { [] }
     }
@@ -58,9 +60,12 @@ public final class ServerLogModel {
                     stamp = update.stamp
                     state = .loaded(update.lines)
                 }
-            } catch {
+            } catch LogReadError.notWrittenYet {
                 stamp = nil
                 state = .unavailable("Verdict has not written \(reader.displayPath) yet.")
+            } catch {
+                stamp = nil
+                state = .unavailable("Could not read \(reader.displayPath): \(error.localizedDescription)")
             }
             guard repeating else { return }
             try? await Task.sleep(for: pollInterval)

@@ -544,6 +544,10 @@ final class FakeUsageStore: UsageStore, @unchecked Sendable {
         lock.withLock { $0.stored = report }
     }
 
+    func setLoadError(_ error: (any Error)?) {
+        lock.withLock { $0.loadError = error }
+    }
+
     func registerImport(_ report: UsageReport, for url: URL) {
         lock.withLock { $0.importReports[url] = report }
     }
@@ -568,6 +572,7 @@ final class FakeUsageStore: UsageStore, @unchecked Sendable {
 
 final class FakeLogReader: LogReader, @unchecked Sendable {
     let displayPath = "/fake/server.log"
+    let byteLimit = 256_000
     private let lock = OSAllocatedUnfairLock<State>(initialState: State())
 
     private struct State {
@@ -591,7 +596,11 @@ final class FakeLogReader: LogReader, @unchecked Sendable {
         lock.withLock { $0.error = error }
     }
 
-    func readLinesIfChanged(since previous: LogStamp?, limit: Int) throws -> LogReadResult? {
+    func setLinesKeepingStamp(_ lines: [LogLine]) {
+        lock.withLock { $0.lines = lines }
+    }
+
+    func readLinesIfChanged(since previous: LogStamp?) throws -> LogReadResult? {
         try lock.withLock { state in
             state.readCount += 1
             if let error = state.error { throw error }

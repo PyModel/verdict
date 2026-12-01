@@ -37,7 +37,7 @@ struct ServerLogPage: View {
                 if shownLines.isEmpty && !model.search.isEmpty {
                     ContentUnavailableView.search(text: model.search)
                 } else if shownLines.isEmpty {
-                    ContentUnavailableView(model.level == .errors ? "No Errors" : "No Warnings", systemImage: "checkmark.circle", description: Text("The last 256 KB of the server log has none."))
+                    ContentUnavailableView(emptyTitle, systemImage: "checkmark.circle", description: Text("The last \(Int64(model.byteLimit).formatted(.byteCount(style: .file))) of the server log has none."))
                 } else {
                     ScrollViewReader { proxy in
                         List(shownLines) { line in
@@ -69,5 +69,13 @@ struct ServerLogPage: View {
 
     private func copy() {
         desktop.copyToClipboard(model.visibleLogText())
+    }
+
+    private var emptyTitle: LocalizedStringKey {
+        switch model.level {
+        case .all: "No Log Lines"
+        case .warnings: "No Warnings"
+        case .errors: "No Errors"
+        }
     }
 }

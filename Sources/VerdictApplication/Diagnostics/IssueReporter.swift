@@ -5,12 +5,12 @@ import VerdictDomain
 @MainActor
 @Observable
 public final class IssueReporter {
-    public static let windowID = "report-issue"
     public static let seenKey = "crashReportsSeenUntil"
     public static let sendsKey = "sendsCrashReports"
 
     public var kind = IssueKind.bug
     public private(set) var crashes: [CrashReport] = []
+    @ObservationIgnored private var pendingSeenCutoff: Date?
 
     public var sendsCrashReports: Bool {
         didSet {
@@ -36,11 +36,7 @@ public final class IssueReporter {
         self.sendsCrashReports = preferences.bool(forKey: Self.sendsKey)
     }
 
-    public func start(kind: IssueKind) {
-        self.kind = kind
-    }
-
-    public func needsCrashPrompt() async -> Bool {
+    public func processNewCrashes() async -> Bool {
         guard let cutoff = preferences.date(forKey: Self.seenKey) else {
             preferences.set(now(), forKey: Self.seenKey)
             return false
@@ -60,10 +56,13 @@ public final class IssueReporter {
                 unsent.append(crash)
             }
         }
-        crashes = found
-        markCrashesSeen()
-        guard !unsent.isEmpty else { return false }
+        let newest = found.map(\.modified).max()
+        guard !unsent.isEmpty else {
+            markSeen(through: newest)
+            return false
+        }
         crashes = unsent
+        pendingSeenCutoff = newest
         kind = .crash
         return true
     }
@@ -75,9 +74,13 @@ public final class IssueReporter {
     }
 
     public func markCrashesSeen() {
-        let newest = crashes.map(\.modified).max() ?? now()
-        preferences.set(newest, forKey: Self.seenKey)
+        markSeen(through: [pendingSeenCutoff, crashes.map(\.modified).max()].compactMap(\.self).max())
+    }
+
+    private func markSeen(through date: Date?) {
+        preferences.set(date ?? now(), forKey: Self.seenKey)
         crashes = []
+        pendingSeenCutoff = nil
     }
 
     @concurrent

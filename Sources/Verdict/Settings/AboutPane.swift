@@ -55,7 +55,7 @@ struct AboutPane: View {
     }
 
     private func openNewIssue() {
-        reporter.start(kind: .bug)
-        openWindow(id: IssueReporter.windowID)
+        reporter.kind = .bug
+        openWindow(id: ReportIssueView.windowID)
     }
 }
