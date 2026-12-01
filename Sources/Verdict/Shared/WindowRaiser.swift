@@ -12,6 +12,16 @@ enum WindowRaiser {
         raise(windowID: settingsIdentifier)
     }
 
+    static func raiseUpdater() {
+        raise(matching: isSparkleWindow)
+    }
+
+    static func isSparkleWindow(_ window: NSWindow) -> Bool {
+        guard let controller = window.windowController else { return false }
+        let name = NSStringFromClass(type(of: controller))
+        return name.hasPrefix("SU") || name.hasPrefix("SPU")
+    }
+
     private static func raise(matching isTarget: @escaping @MainActor (NSWindow) -> Bool, attempt: Int = 0) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             NSApp.activate()
