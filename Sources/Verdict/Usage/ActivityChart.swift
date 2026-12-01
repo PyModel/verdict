@@ -29,6 +29,10 @@ struct ActivitySegment: Identifiable, Equatable {
         }
     }
 
+    static func tooltipOpensLeading(at start: Date, in domain: ClosedRange<Date>) -> Bool {
+        start >= domain.lowerBound.addingTimeInterval(domain.upperBound.timeIntervalSince(domain.lowerBound) / 2)
+    }
+
     static func peak(_ buckets: [UsageBucket], metric: UsageMetric) -> (start: Date, total: Int)? {
         Dictionary(grouping: buckets, by: \.start)
             .map { (start: $0.key, total: $0.value.reduce(0) { $0 + metric.value($1) }) }
@@ -65,17 +69,6 @@ struct ActivityChart: View {
                 RectangleMark(x: .value("Selected", start, unit: snapshot.range.bucket))
                     .foregroundStyle(.primary.opacity(0.05))
                     .clipShape(.rect(cornerRadius: 6))
-                RuleMark(x: .value("Selected", start, unit: snapshot.range.bucket))
-                    .foregroundStyle(.clear)
-                    .annotation(position: .trailing, alignment: .top, spacing: 8, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        ActivityTooltip(
-                            start: start,
-                            range: snapshot.range,
-                            segments: segments.filter { $0.start == start }.reversed(),
-                            order: order,
-                            metric: metric
-                        )
-                    }
             }
             ForEach(segments) { segment in
                 BarMark(
@@ -87,6 +80,24 @@ struct ActivityChart: View {
                 .foregroundStyle(by: .value("Agent", segment.agent))
                 .cornerRadius(3)
                 .opacity(highlighted == nil || highlighted == segment.agent ? 1 : 0.22)
+            }
+            if let start = selectedStart {
+                RectangleMark(x: .value("Selected", start, unit: snapshot.range.bucket))
+                    .foregroundStyle(.clear)
+                    .annotation(
+                        position: ActivitySegment.tooltipOpensLeading(at: start, in: snapshot.domain) ? .leading : .trailing,
+                        alignment: .top,
+                        spacing: 6,
+                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
+                    ) {
+                        ActivityTooltip(
+                            start: start,
+                            range: snapshot.range,
+                            segments: segments.filter { $0.start == start }.reversed(),
+                            order: order,
+                            metric: metric
+                        )
+                    }
             }
         }
         .chartForegroundStyleScale(domain: visibleAgents, range: visibleAgents.map { UsagePalette.color(for: $0, in: order) })

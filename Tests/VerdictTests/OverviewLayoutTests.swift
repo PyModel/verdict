@@ -55,3 +55,11 @@ struct OverviewLayoutTests {
         #expect(SuccessBadge.tint(for: 0.5) == .orange)
     }
 }
+
+extension OverviewLayoutTests {
+    @Test func tooltipOpensAwayFromTheEdgeItsBarIsNear() {
+        let domain = Self.day1...Self.day1.addingTimeInterval(7 * 86_400)
+        #expect(!ActivitySegment.tooltipOpensLeading(at: Self.day1, in: domain))
+        #expect(ActivitySegment.tooltipOpensLeading(at: Self.day1.addingTimeInterval(6 * 86_400), in: domain))
+    }
+}
