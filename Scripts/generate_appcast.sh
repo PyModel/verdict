@@ -8,7 +8,7 @@ fail() { echo "generate_appcast: $*" >&2; exit 1; }
 DMG="${1:?usage: generate_appcast.sh <Verdict-<version>.dmg> <appcast.xml>}"
 OUTPUT="${2:?usage: generate_appcast.sh <Verdict-<version>.dmg> <appcast.xml>}"
 ACCOUNT="${BUNDLE_ID:-com.pymodel.verdict}"
-FEED_URL="https://github.com/PyModel/verdict/releases/latest/download/appcast.xml"
+FEED_URL="https://verdict.pymodel.com/appcast.xml"
 [[ -f "$DMG" ]] || fail "no disk image at $DMG"
 TOOL="${SPARKLE_GENERATE_APPCAST:-.build/artifacts/sparkle/Sparkle/bin/generate_appcast}"
 [[ -x "$TOOL" ]] || swift package resolve > /dev/null
