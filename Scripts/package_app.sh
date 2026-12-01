@@ -22,8 +22,10 @@ if [[ ! -x "$SERVER" ]]; then
   exit 1
 fi
 
-swift build -c "$CONF"
-BIN_DIR=$(swift build -c "$CONF" --show-bin-path)
+SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
+LINK_FLAGS=(-Xlinker -platform_version -Xlinker macos -Xlinker "$MACOS_MIN_VERSION" -Xlinker "$SDK_VERSION")
+swift build -c "$CONF" "${LINK_FLAGS[@]}"
+BIN_DIR=$(swift build -c "$CONF" "${LINK_FLAGS[@]}" --show-bin-path)
 
 APP="$ROOT/build/$APP_NAME.app"
 rm -rf "${APP:?}"
