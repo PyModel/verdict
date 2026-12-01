@@ -26,6 +26,7 @@ final class InMemoryConfigStore: ServerConfigStore, @unchecked Sendable {
         var loadError: (any Error)?
         var saveError: (any Error)?
         var saveCount = 0
+        var repairs: [String] = []
     }
 
     init(initial: ServerConfig? = nil) {
@@ -45,18 +46,26 @@ final class InMemoryConfigStore: ServerConfigStore, @unchecked Sendable {
         lock.withLock { $0.loadError = error }
     }
 
+    func setRepairs(_ repairs: [String]) {
+        lock.withLock { $0.repairs = repairs }
+    }
+
     func setSaveError(_ error: (any Error)?) {
         lock.withLock { $0.saveError = error }
     }
 
-    func loadOrCreate() throws -> ServerConfig {
+    func load() throws -> StoredServerConfig {
         try lock.withLock { state in
             if let error = state.loadError { throw error }
-            if let config = state.config { return config }
-            let created = ServerConfig.defaultConfig(modelsRoot: URL(filePath: "/models"))
+            if let config = state.config { return StoredServerConfig(config: config, repairs: state.repairs) }
+            let created = ServerConfig.defaultConfig(modelsRoot: URL(filePath: "/models"), physicalMemory: 64 * ModelRelease.gibibyte)
             state.config = created
-            return created
+            return StoredServerConfig(config: created)
         }
+    }
+
+    func loadOrCreate() throws -> ServerConfig {
+        try load().config
     }
 
     func save(_ config: ServerConfig) throws {

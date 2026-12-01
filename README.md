@@ -95,10 +95,13 @@ open build/Verdict.app
 2. `/v1/decisions` route alias alongside `/v1/systemone`
 3. non-causal ubatch sizing fix (`ggml-org/llama.cpp#32713`)
 4. shared image feature caching across multi-question requests (`ggml-org/llama.cpp#31382`, all Apple silicon Macs)
-5. Metal M5 NAX prefill and fast buffer startup optimizations (runtime-gated to M5+ with full M1–M4 fallback)
+5. Metal M5 NAX prefill and fast buffer startup optimizations (runtime-gated to M5+, with the M1–M4 path kept)
 
-The script builds one static binary targeting macOS 14+ and fails if it links anything outside macOS system libraries.
-To build from a llama.cpp checkout you already have, set `LLAMA_DIR`.
+The script stamps `build/llama.cpp` with the pinned commit and a hash of the patches, and fetches a fresh patched
+checkout whenever either changes. It builds one static arm64 binary targeting macOS 14+ and fails if the binary links
+anything outside macOS system libraries or lacks the patched `/v1/decisions` route and MACaQ support.
+To build from a llama.cpp checkout you already have, apply every patch in `patches/` to it and set `LLAMA_DIR`;
+the script checks that the patches are applied and never modifies that checkout.
 
 `package_app.sh` signs the app ad hoc. To sign with a Developer ID, set `APP_IDENTITY="Developer ID Application: …"`,
 which also turns on the hardened runtime. `Scripts/make_dmg.sh build/Verdict.app build/Verdict.dmg` wraps the app in a

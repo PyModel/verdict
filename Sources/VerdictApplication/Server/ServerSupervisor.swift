@@ -8,6 +8,7 @@ public final class ServerSupervisor {
     public private(set) var state: ServerState = .stopped
     public private(set) var config: ServerConfig
     public private(set) var configError: String?
+    public private(set) var configNotice: String?
 
     public static let maxCrashRestarts = 3
 
@@ -57,7 +58,7 @@ public final class ServerSupervisor {
         self.stopGracePeriod = stopGracePeriod
         self.crashRestartDelay = crashRestartDelay
         self.healthPollInterval = healthPollInterval
-        self.config = ServerConfig.defaultConfig(modelsRoot: modelStorage.root)
+        self.config = ServerConfig.defaultConfig(modelsRoot: modelStorage.root, physicalMemory: system.physicalMemoryBytes)
         loadConfig()
     }
 
@@ -120,11 +121,11 @@ public final class ServerSupervisor {
         system.physicalMemoryBytes
     }
 
-    public var networkDecisionsURL: URL {
+    public var networkDecisionsURL: URL? {
         config.networkDecisionsURL(hostName: system.hostName)
     }
 
-    public var networkBaseURL: URL {
+    public var networkBaseURL: URL? {
         config.networkBaseURL(hostName: system.hostName)
     }
 
@@ -286,7 +287,9 @@ public final class ServerSupervisor {
 
     private func loadConfig() {
         do {
-            config = try configStore.loadOrCreate()
+            let stored = try configStore.load()
+            config = stored.config
+            configNotice = stored.repairs.first
             configStatus = .loaded
         } catch {
             let reason = "Config file unreadable: \(error.localizedDescription)"
@@ -297,7 +300,7 @@ public final class ServerSupervisor {
 
     private func updateConfig(_ change: (inout ServerConfig) -> Void) {
         do {
-            var latest = try configStore.loadOrCreate()
+            var latest = try configStore.load().config
             change(&latest)
             try configStore.save(latest)
         } catch {

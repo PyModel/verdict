@@ -3,24 +3,32 @@ import Testing
 @testable import VerdictDomain
 
 struct ServerDomainTests {
-    @Test func aConfigWrittenBeforeNetworkSharingLoadsAsLoopbackOnlyAndRejectsBadPorts() throws {
+    @Test func aConfigWrittenBeforeNetworkSharingLoadsAsLoopbackOnly() throws {
         let json = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080}"#
         let config = try JSONDecoder().decode(ServerConfig.self, from: Data(json.utf8))
         #expect(config.networkBinding == .loopbackOnly)
         #expect(config.port == ServerPort(rawValue: 8080))
         #expect(config.mmprojPath == nil)
 
-        let badPort = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":80}"#
-        #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(ServerConfig.self, from: Data(badPort.utf8))
-        }
+        #expect(config.kvCacheType == .f16)
+        #expect(try ServerConfig.decodeStored(from: Data(json.utf8)).repairs.isEmpty)
+    }
+
+    @Test(arguments: [80, 0, 70_000])
+    func aStoredPortOutsideTheAllowedRangeLoadsWithTheDefaultAndSaysSo(port: Int) throws {
+        let json = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":\#(port)}"#
+        let stored = try ServerConfig.decodeStored(from: Data(json.utf8))
+        #expect(stored.config.port == .default)
+        #expect(stored.repairs.count == 1)
+        #expect(stored.repairs.first?.contains("port \(port)") == true)
     }
 
     @Test func urlsUsePortAndHost() throws {
         let config = ServerConfig(port: try #require(ServerPort(rawValue: 8080)), modelPath: "/m.gguf", mmprojPath: nil)
         #expect(config.baseURL.absoluteString == "http://127.0.0.1:8080")
         #expect(config.decisionsURL.absoluteString == "http://127.0.0.1:8080/v1/decisions")
-        #expect(config.networkDecisionsURL(hostName: "mac-mini.local").absoluteString == "http://mac-mini.local:8080/v1/decisions")
+        #expect(config.networkDecisionsURL(hostName: "mac-mini.local")?.absoluteString == "http://mac-mini.local:8080/v1/decisions")
+        #expect(config.networkBaseURL(hostName: "fe80::1%en0") == nil)
     }
 
     @Test func summaryNamesTheSetupWithoutSecretsOrPaths() throws {

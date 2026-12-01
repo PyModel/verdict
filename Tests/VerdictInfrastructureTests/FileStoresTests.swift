@@ -8,18 +8,20 @@ struct FileStoresTests {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appending(path: "config.json")
-        let store = FileServerConfigStore(fileURL: url, modelsRoot: URL(filePath: "/models"))
+        let defaults = ServerConfig.defaultConfig(modelsRoot: URL(filePath: "/models"), physicalMemory: 8 * ModelRelease.gibibyte)
+        let store = FileServerConfigStore(fileURL: url, defaultConfig: defaults)
 
-        let created = try store.loadOrCreate()
-        #expect(created == ServerConfig.defaultConfig(modelsRoot: URL(filePath: "/models")))
+        let created = try store.load()
+        #expect(created == StoredServerConfig(config: defaults))
+        #expect(created.config.kvCacheType == .q8_0)
 
-        var edited = created
+        var edited = created.config
         edited.port = try #require(ServerPort(rawValue: 9100))
         try store.save(edited)
-        #expect(try store.loadOrCreate() == edited)
+        #expect(try store.load().config == edited)
 
         try Data("not json".utf8).write(to: url)
-        #expect(throws: (any Error).self) { try store.loadOrCreate() }
+        #expect(throws: (any Error).self) { try store.load() }
         #expect(try String(contentsOf: url, encoding: .utf8) == "not json")
     }
 

@@ -75,6 +75,7 @@ struct NetworkAccessSection: View {
     }
 
     private func copyNetworkURL() {
-        copy(supervisor.networkDecisionsURL.absoluteString, "network")
+        guard let url = supervisor.networkDecisionsURL else { return }
+        copy(url.absoluteString, "network")
     }
 }

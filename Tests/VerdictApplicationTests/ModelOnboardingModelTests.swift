@@ -7,7 +7,7 @@ import VerdictDomain
 struct ModelOnboardingModelTests {
     private func makeFixture(savedToken: HuggingFaceToken? = nil) -> (ModelOnboardingModel, ServerSupervisor, ModelDownloader, InMemoryTokenStore, InMemoryModelStorage, FakeArtifactTransfer, FakeInferenceRuntime) {
         let storage = InMemoryModelStorage()
-        let configStore = InMemoryConfigStore(initial: ServerConfig.defaultConfig(modelsRoot: storage.root))
+        let configStore = InMemoryConfigStore(initial: ServerConfig.defaultConfig(modelsRoot: storage.root, physicalMemory: 64 * ModelRelease.gibibyte))
         let secretStore = InMemorySecretStore()
         let runtime = FakeInferenceRuntime()
         let system = FakeSystemEnvironment(physicalMemoryBytes: 64 * ModelRelease.gibibyte)

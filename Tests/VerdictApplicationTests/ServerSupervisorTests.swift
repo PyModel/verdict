@@ -69,6 +69,15 @@ struct ServerSupervisorTests {
         #expect(fixture.supervisor.configError != nil)
     }
 
+    @Test func aRepairedConfigIsReportedAndStillStarts() {
+        let fixture = makeFixture()
+        fixture.configStore.setRepairs(["config.json asks for port 80"])
+        fixture.supervisor.restart()
+
+        #expect(fixture.supervisor.configNotice == "config.json asks for port 80")
+        #expect(fixture.supervisor.state == .loading)
+    }
+
     @Test func failedConfigSaveLeavesTheRunningServerAlone() async throws {
         let fixture = makeFixture()
         fixture.runtime.healthy = true

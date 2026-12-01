@@ -46,7 +46,10 @@ final class AppContainer {
     static func live(bundle: Bundle = .main, paths: AppPaths = .standard) -> AppContainer {
         let system = MacSystemInfo()
         let desktop = MacDesktopServices(paths: paths, repositoryURL: AppBuild.repositoryURL)
-        let configStore = FileServerConfigStore(fileURL: paths.configURL, modelsRoot: paths.modelsRoot)
+        let configStore = FileServerConfigStore(
+            fileURL: paths.configURL,
+            defaultConfig: .defaultConfig(modelsRoot: paths.modelsRoot, physicalMemory: system.physicalMemoryBytes)
+        )
         let secretStore = FileNetworkSecretStore(apiKeyURL: paths.apiKeyURL, passwordURL: paths.passwordURL)
         let modelStorage = FileModelStorage(root: paths.modelsRoot, verificationDirectory: paths.verifiedModelsDirectory)
         let runtime = LlamaServerRuntime(

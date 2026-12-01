@@ -5,17 +5,17 @@ public struct FileServerConfigStore: ServerConfigStore {
     public let fileURL: URL
     public let defaultConfig: ServerConfig
 
-    public init(fileURL: URL = AppPaths.standard.configURL, modelsRoot: URL = AppPaths.standard.modelsRoot) {
+    public init(fileURL: URL, defaultConfig: ServerConfig) {
         self.fileURL = fileURL
-        self.defaultConfig = ServerConfig.defaultConfig(modelsRoot: modelsRoot)
+        self.defaultConfig = defaultConfig
     }
 
-    public func loadOrCreate() throws -> ServerConfig {
+    public func load() throws -> StoredServerConfig {
         guard FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) else {
             try save(defaultConfig)
-            return defaultConfig
+            return StoredServerConfig(config: defaultConfig)
         }
-        return try JSONDecoder().decode(ServerConfig.self, from: Data(contentsOf: fileURL))
+        return try ServerConfig.decodeStored(from: Data(contentsOf: fileURL))
     }
 
     public func save(_ config: ServerConfig) throws {

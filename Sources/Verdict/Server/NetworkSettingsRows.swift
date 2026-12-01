@@ -29,7 +29,11 @@ struct NetworkSettingsRows: View {
             Label("Anyone on your network can use the model.", systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
         }
-        AddressRow(title: "Network address", url: supervisor.networkBaseURL)
+        if let url = supervisor.networkBaseURL {
+            AddressRow(title: "Network address", url: url)
+        } else {
+            LabeledContent("Network address", value: "Unavailable: this Mac's name is not a valid host name")
+        }
     }
 
     private func copyAPIKey() {

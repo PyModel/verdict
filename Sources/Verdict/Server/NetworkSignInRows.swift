@@ -40,7 +40,7 @@ struct NetworkSignInRows: View {
     }
 
     private var networkURL: String {
-        supervisor.networkDecisionsURL.absoluteString
+        supervisor.networkDecisionsURL?.absoluteString ?? "Unavailable: this Mac's name is not a valid host name"
     }
 
     private func copyAPIKey() {
@@ -53,6 +53,7 @@ struct NetworkSignInRows: View {
     }
 
     private func copyNetworkURL() {
-        copy(networkURL, "network")
+        guard let url = supervisor.networkDecisionsURL else { return }
+        copy(url.absoluteString, "network")
     }
 }

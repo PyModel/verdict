@@ -41,7 +41,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        port = try container.decode(ServerPort.self, forKey: .port)
+        port = ServerPort(rawValue: try container.decode(Int.self, forKey: .port)) ?? .default
         modelPath = try container.decode(String.self, forKey: .modelPath)
         mmprojPath = try container.decodeIfPresent(String.self, forKey: .mmprojPath)
         modelAlias = try container.decode(String.self, forKey: .modelAlias)
@@ -53,10 +53,21 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         networkAuth = try container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth) ?? .none
     }
 
-    public static func defaultConfig(modelsRoot: URL) -> ServerConfig {
+    public static func defaultConfig(modelsRoot: URL, physicalMemory: UInt64) -> ServerConfig {
         var config = ServerConfig(modelPath: "", mmprojPath: nil)
         ModelRelease.deciderFlash.apply(to: &config, root: modelsRoot)
+        ModelRelease.deciderFlash.applyRuntimeDefaults(to: &config, physicalMemory: physicalMemory)
         return config
+    }
+
+    public static func decodeStored(from data: Data) throws -> StoredServerConfig {
+        struct StoredPort: Decodable { let port: Int }
+        let storedPort = try JSONDecoder().decode(StoredPort.self, from: data).port
+        let config = try JSONDecoder().decode(ServerConfig.self, from: data)
+        let repairs = ServerPort(rawValue: storedPort) == nil
+            ? ["config.json asks for port \(storedPort), outside \(ServerPort.allowed.lowerBound)–\(ServerPort.allowed.upperBound). Verdict uses \(config.port) until you choose another port."]
+            : []
+        return StoredServerConfig(config: config, repairs: repairs)
     }
 
     public var networkBinding: NetworkBinding {
@@ -71,17 +82,17 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         networkBinding.secretKind != nil
     }
 
-    public var baseURL: URL { endpoint("") }
+    public var baseURL: URL { loopbackEndpoint("") }
 
-    public var decisionsURL: URL { endpoint("/v1/decisions") }
+    public var decisionsURL: URL { loopbackEndpoint("/v1/decisions") }
 
-    public var healthURL: URL { endpoint("/health") }
+    public var healthURL: URL { loopbackEndpoint("/health") }
 
-    public var systemOneURL: URL { endpoint("/v1/systemone") }
+    public var systemOneURL: URL { loopbackEndpoint("/v1/systemone") }
 
-    public func networkBaseURL(hostName: String) -> URL { endpoint("", host: hostName) }
+    public func networkBaseURL(hostName: String) -> URL? { endpoint("", host: hostName) }
 
-    public func networkDecisionsURL(hostName: String) -> URL { endpoint("/v1/decisions", host: hostName) }
+    public func networkDecisionsURL(hostName: String) -> URL? { endpoint("/v1/decisions", host: hostName) }
 
     public func diagnosticSummary(state: ServerState, appVersion: String, systemVersion: String) -> String {
         let network: String = switch networkBinding {
@@ -101,20 +112,29 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         ].joined(separator: "\n")
     }
 
-    private func endpoint(_ path: String, host: String = loopbackHost) -> URL {
+    private func loopbackEndpoint(_ path: String) -> URL {
+        guard let url = endpoint(path, host: Self.loopbackHost) else {
+            preconditionFailure("127.0.0.1 with a port in \(ServerPort.allowed) always forms a URL")
+        }
+        return url
+    }
+
+    private func endpoint(_ path: String, host: String) -> URL? {
         var components = URLComponents()
         components.scheme = "http"
         components.host = host
         components.port = port.rawValue
         components.path = path
-        if let url = components.url {
-            return url
-        }
-        var fallback = URLComponents()
-        fallback.scheme = "http"
-        fallback.host = Self.loopbackHost
-        fallback.port = port.rawValue
-        fallback.path = path
-        return fallback.url!
+        return components.url
+    }
+}
+
+public struct StoredServerConfig: Equatable, Sendable {
+    public let config: ServerConfig
+    public let repairs: [String]
+
+    public init(config: ServerConfig, repairs: [String] = []) {
+        self.config = config
+        self.repairs = repairs
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 public protocol ServerConfigStore: Sendable {
-    func loadOrCreate() throws -> ServerConfig
+    func load() throws -> StoredServerConfig
     func save(_ config: ServerConfig) throws
 }
 
