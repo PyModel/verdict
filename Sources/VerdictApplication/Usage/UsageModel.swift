@@ -5,91 +5,57 @@ import VerdictDomain
 @MainActor
 @Observable
 public final class UsageModel {
-    public enum State: Equatable, Sendable {
-        case empty
-        case loaded(UsageReport, importError: String?)
-        case failed(String)
+    public static let recentLimit = 200
+
+    public var range = UsageRange.week {
+        didSet { rebuild() }
     }
 
-    static let fileNameKey = "usageFileName"
-    static let legacyFilePathKey = "usageFilePath"
+    public private(set) var snapshot = UsageSnapshot(requests: [], range: .week)
+    public private(set) var recent: [AgentRequest] = []
+    public private(set) var agentOrder: [String] = []
+    public private(set) var hasRequests = false
+    public private(set) var readError: String?
+    public private(set) var hasLoaded = false
 
-    public private(set) var state: State = .empty
-    public private(set) var fileName: String
+    @ObservationIgnored private let reader: any RequestLogReader
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private var stamp: LogStamp?
+    @ObservationIgnored private var requests: [AgentRequest] = []
 
-    @ObservationIgnored private let store: any UsageStore
-    @ObservationIgnored private let preferences: any PreferencesStore
-
-    public init(store: any UsageStore, preferences: any PreferencesStore) {
-        self.store = store
-        self.preferences = preferences
-        self.fileName = preferences.string(forKey: Self.fileNameKey) ?? ""
+    public init(reader: any RequestLogReader, now: @escaping @Sendable () -> Date = { .now }) {
+        self.reader = reader
+        self.now = now
     }
 
-    public var report: UsageReport? {
-        if case .loaded(let report, _) = state { report } else { nil }
-    }
+    public var lastRequest: Date? { requests.last?.time }
 
-    public var importError: String? {
-        if case .loaded(_, let importError) = state { importError } else { nil }
-    }
-
-    public func load() async {
-        let legacyPath = preferences.string(forKey: Self.legacyFilePathKey) ?? ""
-        preferences.set("", forKey: Self.legacyFilePathKey)
-        if !legacyPath.isEmpty, !store.hasStoredReport {
-            await importUsage(from: URL(filePath: legacyPath))
-            return
-        }
-        guard store.hasStoredReport else {
-            state = .empty
-            return
-        }
+    public func refresh() async {
+        defer { hasLoaded = true }
         do {
-            show(try await Self.loadReport(using: store))
+            guard let result = try await Self.read(using: reader, since: stamp) else {
+                rebuild()
+                return
+            }
+            stamp = result.stamp
+            readError = nil
+            requests = result.requests
+            agentOrder = AgentOrder.byFirstAppearance(requests)
+            hasRequests = !requests.isEmpty
+            recent = Array(requests.suffix(Self.recentLimit).reversed())
+            rebuild()
         } catch {
-            state = .failed(error.localizedDescription)
+            readError = error.localizedDescription
         }
     }
 
-    @discardableResult
-    public func importUsage(from url: URL) async -> Bool {
-        do {
-            show(try await Self.importReport(using: store, from: url))
-            fileName = url.lastPathComponent
-            preferences.set(fileName, forKey: Self.fileNameKey)
-            return true
-        } catch {
-            recordImportFailure(error.localizedDescription)
-            return false
-        }
-    }
-
-    public func recordImportFailure(_ message: String) {
-        if case .loaded(let report, _) = state {
-            state = .loaded(report, importError: message)
-        } else {
-            state = .failed(message)
-        }
-    }
-
-    public func clearImportError() {
-        if case .loaded(let report, _) = state {
-            state = .loaded(report, importError: nil)
-        }
-    }
-
-    private func show(_ report: UsageReport) {
-        state = report.days.isEmpty ? .empty : .loaded(report, importError: nil)
+    private func rebuild() {
+        let next = UsageSnapshot(requests: requests, range: range, now: now())
+        if next != snapshot { snapshot = next }
     }
 
     @concurrent
-    private nonisolated static func loadReport(using store: any UsageStore) async throws -> UsageReport {
-        try store.load()
-    }
-
-    @concurrent
-    private nonisolated static func importReport(using store: any UsageStore, from url: URL) async throws -> UsageReport {
-        try store.importFile(from: url)
+    private nonisolated static func read(using reader: any RequestLogReader, since stamp: LogStamp?) async throws -> RequestLogReadResult? {
+        try reader.readRequestsIfChanged(since: stamp)
     }
 }

@@ -1,96 +1,69 @@
 import Foundation
+import os
 import Testing
 import VerdictDomain
 @testable import VerdictApplication
 
+private final class FakeRequestLogReader: RequestLogReader, @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock<(lines: [Substring], size: UInt64, error: (any Error)?)>(initialState: ([], 0, nil))
+
+    func append(_ line: String) {
+        lock.withLock {
+            $0.lines.append(Substring(line))
+            $0.size += 1
+        }
+    }
+
+    func fail(with error: any Error) {
+        lock.withLock { $0.error = error }
+    }
+
+    func readRequestsIfChanged(since previous: LogStamp?) throws -> RequestLogReadResult? {
+        try lock.withLock { state in
+            if let error = state.error { throw error }
+            let stamp = LogStamp(fileNumber: 1, size: state.size, modified: nil)
+            guard stamp != previous else { return nil }
+            return RequestLogReadResult(stamp: stamp, requests: AgentRequest.parse(lines: state.lines))
+        }
+    }
+}
+
 @MainActor
 struct UsageModelTests {
-    private func sampleReport(agent: String) -> UsageReport {
-        UsageReport(days: [UsageDay(date: Date(timeIntervalSince1970: 100), agent: agent, requests: 5, inputTokens: 50, outputTokens: 10)])
+    private func row(_ time: Int, _ client: String) -> String {
+        #"{"time_ms":\#(time),"client":"\#(client)","status":200,"duration_ms":10,"input_tokens":5,"questions":1}"#
     }
 
-    @Test func migratesLegacyPathOnceAndClearsPreference() async {
-        let store = FakeUsageStore()
-        let legacyURL = URL(filePath: "/Downloads/usage-export.json")
-        let report = sampleReport(agent: "codex")
-        store.registerImport(report, for: legacyURL)
-        let preferences = InMemoryPreferencesStore()
-        preferences.set(legacyURL.path(percentEncoded: false), forKey: UsageModel.legacyFilePathKey)
+    @Test func startsEmptyThenShowsNewRequestsNewestFirst() async {
+        let reader = FakeRequestLogReader()
+        let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 10) }
+        #expect(!model.hasLoaded)
+        await model.refresh()
+        #expect(model.hasLoaded)
+        #expect(!model.hasRequests)
 
-        let model = UsageModel(store: store, preferences: preferences)
-        await model.load()
+        reader.append(row(1_000, "codex"))
+        reader.append(row(2_000, "claude-code"))
+        await model.refresh()
+        #expect(model.hasRequests)
+        #expect(model.recent.map(\.agent) == ["Claude Code", "Codex"])
+        #expect(model.agentOrder == ["Codex", "Claude Code"])
+        #expect(model.snapshot.summary.requests == 2)
 
-        #expect(model.report == report)
-        #expect(model.fileName == "usage-export.json")
-        #expect(preferences.string(forKey: UsageModel.legacyFilePathKey) == "")
-        #expect(store.importedURLs == [legacyURL])
-
-        await model.load()
-        #expect(store.importedURLs == [legacyURL])
+        model.range = .day
+        #expect(model.snapshot.range == .day)
+        #expect(model.snapshot.summary.requests == 2)
     }
 
-    @Test func loadsExistingStoredReportWithoutReimportingLegacyPath() async {
-        let store = FakeUsageStore()
-        let existing = sampleReport(agent: "claude")
-        store.setStored(existing)
-        let preferences = InMemoryPreferencesStore()
-        preferences.set("/Downloads/old.json", forKey: UsageModel.legacyFilePathKey)
-
-        let model = UsageModel(store: store, preferences: preferences)
-        await model.load()
-
-        #expect(model.report == existing)
-        #expect(store.importedURLs.isEmpty)
-        #expect(preferences.string(forKey: UsageModel.legacyFilePathKey) == "")
-    }
-
-    @Test func failedImportPreservesLoadedReportAndSurfacesImportError() async {
-        let store = FakeUsageStore()
-        let existing = sampleReport(agent: "claude")
-        store.setStored(existing)
-        let model = UsageModel(store: store, preferences: InMemoryPreferencesStore())
-        await model.load()
-
-        await model.importUsage(from: URL(filePath: "/Downloads/bad.json"))
-
-        #expect(model.state == .loaded(existing, importError: UsageReportError.unreadable.localizedDescription))
-        #expect(model.importError != nil)
-        model.clearImportError()
-        #expect(model.importError == nil)
-    }
-
-    @Test func aFailedLoadDoesNotKeepAnEarlierImportError() async {
-        let store = FakeUsageStore()
-        let existing = sampleReport(agent: "claude")
-        store.setStored(existing)
-        let model = UsageModel(store: store, preferences: InMemoryPreferencesStore())
-        await model.load()
-        await model.importUsage(from: URL(filePath: "/Downloads/bad.json"))
-        #expect(model.importError != nil)
-
-        store.setLoadError(UsageReportError.unreadable)
-        await model.load()
-
-        #expect(model.importError == nil)
-        guard case .failed = model.state else {
-            Issue.record("expected failed state, got \(model.state)")
-            return
-        }
-    }
-
-    @Test func aMissingLegacyFileIsTriedOnceAndReported() async {
-        let preferences = InMemoryPreferencesStore()
-        preferences.set("/Downloads/gone.json", forKey: UsageModel.legacyFilePathKey)
-        let store = FakeUsageStore()
-        let model = UsageModel(store: store, preferences: preferences)
-
-        await model.load()
-        guard case .failed = model.state else {
-            Issue.record("expected failed state, got \(model.state)")
-            return
-        }
-        await model.load()
-
-        #expect(store.importedURLs == [URL(filePath: "/Downloads/gone.json")])
+    @Test func aReadFailureKeepsTheLastNumbers() async {
+        let reader = FakeRequestLogReader()
+        let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 10) }
+        reader.append(row(1_000, "codex"))
+        await model.refresh()
+        reader.fail(with: CocoaError(.fileReadNoPermission))
+        reader.append(row(2_000, "codex"))
+        await model.refresh()
+        #expect(model.readError != nil)
+        #expect(model.snapshot.summary.requests == 1)
     }
 }

@@ -1,82 +1,81 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import VerdictApplication
+import VerdictDomain
 
 struct UsagePage: View {
-    let model: UsageModel
+    static let refreshInterval: Duration = .seconds(5)
+
+    @Bindable var model: UsageModel
+    let connectAgent: () -> Void
 
     @State private var metric = UsageMetric.requests
-    @State private var importing = false
 
     private var subtitle: String {
-        guard let range = model.report?.dateRange else { return "" }
-        let source = model.fileName.isEmpty ? "" : "\(model.fileName) · "
-        return "Imported API usage, not Verdict traffic · \(source)\(range.lowerBound.formatted(date: .abbreviated, time: .omitted)) – \(range.upperBound.formatted(date: .abbreviated, time: .omitted))"
+        guard let last = model.lastRequest else { return "Requests from your coding agents" }
+        return "Last request \(last.formatted(.relative(presentation: .named)))"
     }
 
     var body: some View {
         Group {
-            switch model.state {
-            case .loaded(let report, _):
-                VStack(spacing: 0) {
-                    if let importError = model.importError {
-                        HStack(spacing: DashboardMetrics.small) {
-                            Label(importError, systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                            Spacer()
-                            Button("Dismiss", action: model.clearImportError)
-                                .buttonStyle(.link)
+            if model.hasRequests {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: DashboardMetrics.large) {
+                        Picker("Time Range", selection: $model.range) {
+                            ForEach(UsageRange.allCases) { range in
+                                Text(range.title).tag(range)
+                            }
                         }
-                        .font(.callout)
-                        .padding(.horizontal, DashboardMetrics.large)
-                        .padding(.vertical, DashboardMetrics.small)
-                        Divider()
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                        UsageSummaryRow(summary: model.snapshot.summary)
+                        if model.snapshot.isEmpty {
+                            ContentUnavailableView("No Requests in This Range", systemImage: "calendar", description: Text("Pick a longer range to see earlier requests."))
+                                .frame(height: 220)
+                        } else {
+                            UsageCard(title: "Activity") {
+                                Picker("Measure", selection: $metric) {
+                                    ForEach(UsageMetric.allCases) { metric in
+                                        Text(metric.title).tag(metric)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .controlSize(.small)
+                                .fixedSize()
+                            } content: {
+                                ActivityChart(snapshot: model.snapshot, order: model.agentOrder, metric: metric)
+                            }
+                            UsageCard(title: "Agents") {
+                                AgentUsageTable(agents: model.snapshot.agents, order: model.agentOrder)
+                            }
+                        }
+                        UsageCard(title: "Recent Requests") {
+                            RecentRequestsTable(requests: model.recent)
+                        }
                     }
-                    UsageCharts(report: report, metric: $metric)
+                    .padding(DashboardMetrics.inset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            case .empty:
+            } else if model.hasLoaded {
                 ContentUnavailableView {
-                    Label("No Usage Imported", systemImage: "chart.bar.xaxis")
+                    Label("No Agent Requests Yet", systemImage: "chart.bar.xaxis")
                 } description: {
-                    Text("Import a usage export (JSON) to see requests and tokens for each API key.")
+                    Text(model.readError ?? "When Claude Code, Codex or another agent calls Verdict, each request shows up here: who asked, how long it took and how many tokens it used. Prompts are never saved.")
                 } actions: {
-                    Button("Import Usage…", action: showImporter)
+                    Button("Connect an Agent…", action: connectAgent)
                 }
-            case .failed(let message):
-                ContentUnavailableView {
-                    Label("Can't Read Usage", systemImage: "chart.bar.xaxis")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("Import Usage…", action: showImporter)
-                }
+            } else {
+                ProgressView()
             }
         }
         .navigationTitle("Overview")
         .navigationSubtitle(subtitle)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Import Usage…", systemImage: "square.and.arrow.down", action: showImporter)
-                    .help("Import a usage export (JSON)")
-            }
-            .standalone()
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json], onCompletion: imported)
         .task {
-            await model.load()
-        }
-    }
-
-    private func showImporter() {
-        importing = true
-    }
-
-    private func imported(_ result: Result<URL, any Error>) {
-        switch result {
-        case .success(let url):
-            Task { await model.importUsage(from: url) }
-        case .failure(let failure):
-            model.recordImportFailure(failure.localizedDescription)
+            while !Task.isCancelled {
+                await model.refresh()
+                try? await Task.sleep(for: Self.refreshInterval)
+            }
         }
     }
 }

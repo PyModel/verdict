@@ -49,7 +49,8 @@ final class AppContainer {
         let runtime = LlamaServerRuntime(
             executableURL: bundle.url(forAuxiliaryExecutable: "llama-server"),
             pidFileURL: paths.pidFileURL,
-            logURL: paths.serverLogURL
+            logURL: paths.serverLogURL,
+            requestLogURL: paths.requestLogURL
         )
         let supervisor = ServerSupervisor(
             configStore: configStore,
@@ -69,7 +70,7 @@ final class AppContainer {
         )
         let dashboard = DashboardModel(gateway: decisionsGateway)
         let preferences = UserDefaultsPreferencesStore()
-        let usage = UsageModel(store: FileUsageStore(storedURL: paths.usageURL), preferences: preferences)
+        let usage = UsageModel(reader: FileRequestLogReader(fileURL: paths.requestLogURL))
         let serverLog = ServerLogModel(reader: FileLogReader(fileURL: paths.serverLogURL))
         let reporter = IssueReporter(
             crashStore: DiagnosticReportsStore(folder: paths.diagnosticReportsDirectory),
