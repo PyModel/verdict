@@ -16,6 +16,8 @@ public final class ModelDownloader {
 
     public private(set) var phase: Phase = .idle
     public private(set) var isDownloaded = false
+    public private(set) var downloadedReleaseIDs: Set<String> = []
+    public private(set) var activeReleaseID: String?
     public let root: URL
 
     public var isBusy: Bool {
@@ -40,18 +42,41 @@ public final class ModelDownloader {
         session = URLSession(configuration: configuration)
     }
 
+    public func isDownloaded(_ release: ModelRelease) -> Bool {
+        downloadedReleaseIDs.contains(release.id)
+    }
+
     public func refresh(_ release: ModelRelease) {
         guard !isBusy else { return }
-        isDownloaded = release.hasExpectedSizes(in: root)
+        let present = release.hasExpectedSizes(in: root)
+        isDownloaded = present
+        if present {
+            downloadedReleaseIDs.insert(release.id)
+        } else {
+            downloadedReleaseIDs.remove(release.id)
+        }
+    }
+
+    public func refreshAll(_ releases: [ModelRelease] = ModelRelease.catalog) {
+        guard !isBusy else { return }
+        var present = Set<String>()
+        for release in releases where release.hasExpectedSizes(in: root) {
+            present.insert(release.id)
+        }
+        downloadedReleaseIDs = present
+        isDownloaded = present.contains(ModelRelease.deciderFlash.id)
     }
 
     public func download(_ release: ModelRelease, token: String?, onSuccess: @escaping @MainActor () -> Void) {
         guard !isBusy else { return }
+        activeReleaseID = release.id
         phase = .downloading(received: 0, total: release.downloadSize)
         job = Task {
+            defer { activeReleaseID = nil }
             do {
                 try await fetchMissingFiles(of: release, token: token)
                 isDownloaded = true
+                downloadedReleaseIDs.insert(release.id)
                 phase = .finished
                 onSuccess()
             } catch is CancellationError {
@@ -73,6 +98,9 @@ public final class ModelDownloader {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let missing = release.files.filter { !ModelRelease.hasExpectedSize(release.location(of: $0, in: root), $0) }
+        if !missing.isEmpty, !release.isDownloadable {
+            throw DownloadError(message: "\(release.name) is not hosted for download yet. Place its GGUF files in \(folder.path(percentEncoded: false)).")
+        }
         try Self.requireFreeSpace(missing.reduce(0) { $0 + $1.size }, at: folder)
 
         var received = release.downloadSize - missing.reduce(0) { $0 + $1.size }

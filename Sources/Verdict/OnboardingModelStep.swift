@@ -7,53 +7,82 @@ struct OnboardingModelStep: View {
     let back: () -> Void
     let next: () -> Void
 
+    @State private var selectedRelease: ModelRelease
     @State private var tokenField = ""
     @State private var hasSavedToken = false
     @State private var tokenError: String?
     @State private var showsToken = false
+    @State private var startedHere = false
 
-    private let release = ModelRelease.deciderFlash
     private static let tokensURL = URL(string: "https://huggingface.co/settings/tokens")!
 
-    private var isReady: Bool {
-        if case .ready = supervisor.state { downloader.isDownloaded } else { false }
+    init(supervisor: ServerSupervisor, downloader: ModelDownloader, back: @escaping () -> Void, next: @escaping () -> Void) {
+        self.supervisor = supervisor
+        self.downloader = downloader
+        self.back = back
+        self.next = next
+        let current = ModelRelease.matching(config: supervisor.config, root: downloader.root)
+        _selectedRelease = State(initialValue: current ?? .deciderFlash)
+    }
+
+    private var physicalMemory: UInt64 {
+        ProcessInfo.processInfo.physicalMemory
+    }
+
+    private var selectedIsDownloaded: Bool {
+        downloader.isDownloaded(selectedRelease)
+    }
+
+    private var selectedIsActive: Bool {
+        selectedRelease.matches(config: supervisor.config, root: downloader.root)
+    }
+
+    private var isSelectedReady: Bool {
+        if case .ready = supervisor.state { selectedIsDownloaded && selectedIsActive } else { false }
+    }
+
+    private var selectedFit: MemoryFit {
+        selectedRelease.memoryFit(forPhysicalMemory: physicalMemory)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
-                Text("Get the model")
+                Text("Choose a model")
                     .font(.title.bold())
-                Text("Verdict answers with \(release.name), a decision model for text and images. It downloads once and runs on this Mac.")
+                Text("Verdict runs Perplexity Decider v1.3 locally on your Mac for text and images. Flash fits every Apple silicon Mac; 27B improves accuracy on Macs with 32 GB or more.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             ControlCard {
-                HStack(spacing: DashboardMetrics.medium) {
-                    Image(systemName: "cpu")
-                        .font(.title2)
-                        .foregroundStyle(.tint)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(release.name)
-                            .font(.headline)
-                        Text(downloader.isDownloaded ? "Downloaded" : "\(release.downloadSize.formatted(.byteCount(style: .file))) download")
-                            .foregroundStyle(.secondary)
+                ForEach(Array(ModelRelease.catalog.enumerated()), id: \.element.id) { index, release in
+                    if index > 0 {
+                        Divider()
                     }
-                    Spacer()
-                    if isReady {
-                        Label("Ready", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    }
+                    modelOptionRow(for: release)
                 }
-                .padding(DashboardMetrics.large)
                 Divider()
-                OnboardingStatusView(phase: downloader.phase, serverState: supervisor.state, isDownloaded: downloader.isDownloaded)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(DashboardMetrics.large)
+                OnboardingStatusView(
+                    phase: downloader.phase,
+                    serverState: selectedIsActive ? supervisor.state : .stopped,
+                    isDownloaded: selectedIsDownloaded
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, DashboardMetrics.large)
+                .padding(.vertical, DashboardMetrics.medium)
             }
-            .padding(.top, DashboardMetrics.large)
+            .padding(.top, DashboardMetrics.medium)
+
+            if selectedFit == .insufficient {
+                Label(
+                    "\(selectedRelease.name) needs at least \(selectedRelease.minimumMemoryLabel) of memory. This Mac has \(physicalMemory.formatted(.byteCount(style: .memory))).",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.callout)
+                .foregroundStyle(.orange)
+                .padding(.top, DashboardMetrics.small)
+            }
 
             DisclosureGroup(isExpanded: $showsToken) {
                 tokenFields
@@ -67,7 +96,7 @@ struct OnboardingModelStep: View {
                     }
                 }
             }
-            .padding(.top, DashboardMetrics.large)
+            .padding(.top, DashboardMetrics.medium)
 
             if let tokenError {
                 Label(tokenError, systemImage: "exclamationmark.triangle")
@@ -75,7 +104,7 @@ struct OnboardingModelStep: View {
                     .padding(.top, DashboardMetrics.small)
             }
 
-            Spacer(minLength: DashboardMetrics.inset)
+            Spacer(minLength: DashboardMetrics.medium)
 
             HStack {
                 if !downloader.isBusy {
@@ -86,29 +115,88 @@ struct OnboardingModelStep: View {
             }
         }
         .task {
+            downloader.refreshAll()
             do {
                 hasSavedToken = try HuggingFaceToken.exists()
             } catch {
                 tokenError = error.localizedDescription
             }
         }
-        .onChange(of: isReady) { _, ready in
-            if ready { next() }
+        .onChange(of: isSelectedReady) { _, ready in
+            if ready, startedHere { next() }
         }
+    }
+
+    private func modelOptionRow(for release: ModelRelease) -> some View {
+        let isSelected = release.id == selectedRelease.id
+        let isDownloaded = downloader.isDownloaded(release)
+        let isActive = release.matches(config: supervisor.config, root: downloader.root)
+        let fit = release.memoryFit(forPhysicalMemory: physicalMemory)
+        return Button {
+            guard !downloader.isBusy else { return }
+            selectedRelease = release
+        } label: {
+            HStack(spacing: DashboardMetrics.medium) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: DashboardMetrics.small) {
+                        Text(release.name)
+                            .font(.headline)
+                        if fit == .insufficient {
+                            Text("\(release.minimumMemoryLabel)+ RAM")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    Text("\(release.summary) · \(release.downloadSize.formatted(.byteCount(style: .file)))")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if isActive, supervisor.state.isReady {
+                    Label("Active", systemImage: "checkmark.circle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.green)
+                } else if isDownloaded {
+                    Text("On disk")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else if !release.isDownloadable {
+                    Text("Local only")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, DashboardMetrics.large)
+            .padding(.vertical, DashboardMetrics.medium)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(downloader.isBusy)
     }
 
     @ViewBuilder private var footerActions: some View {
         if downloader.isBusy {
             Button("Cancel Download", role: .cancel, action: downloader.cancel)
-        } else if downloader.isDownloaded, supervisor.state.isRunning {
+        } else if selectedIsDownloaded, selectedIsActive, supervisor.state.isRunning {
             Button("Continue", action: next)
                 .keyboardShortcut(.defaultAction)
                 .controlSize(.large)
         } else {
-            Button(downloader.isDownloaded ? "Start Verdict" : "Download and Start", action: start)
+            Button(primaryActionTitle, action: start)
                 .keyboardShortcut(.defaultAction)
                 .controlSize(.large)
+                .disabled(!selectedIsDownloaded && !selectedRelease.isDownloadable)
         }
+    }
+
+    private var primaryActionTitle: String {
+        if selectedIsDownloaded {
+            return selectedIsActive ? "Start Verdict" : "Use \(selectedRelease.shortName)"
+        }
+        return "Download and Start"
     }
 
     @ViewBuilder private var tokenFields: some View {
@@ -134,10 +222,11 @@ struct OnboardingModelStep: View {
 
     private func start() {
         tokenError = nil
+        startedHere = true
         let token: String?
         do {
             if tokenField.isEmpty {
-                token = downloader.isDownloaded ? nil : try HuggingFaceToken.load()
+                token = selectedIsDownloaded ? nil : try HuggingFaceToken.load()
             } else {
                 guard let valid = HuggingFaceToken.validated(tokenField) else {
                     tokenError = "That does not look like a Hugging Face token. Tokens start with hf_."
@@ -152,10 +241,11 @@ struct OnboardingModelStep: View {
             tokenError = error.localizedDescription
             return
         }
-        let configHadNoModel = supervisor.needsModel
+        let release = selectedRelease
+        let needsSwitch = supervisor.needsModel || !release.matches(config: supervisor.config, root: downloader.root)
         downloader.download(release, token: token) { [supervisor, downloader, release] in
-            if configHadNoModel {
-                supervisor.useModel(release, root: downloader.root)
+            if needsSwitch {
+                supervisor.useModel(release, root: downloader.root, applyRuntimeDefaults: true)
             } else {
                 supervisor.start()
             }

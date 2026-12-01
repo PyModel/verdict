@@ -7,7 +7,7 @@ final class OnboardingWindow {
     private var window: NSWindow?
 
     func show(supervisor: ServerSupervisor, downloader: ModelDownloader, from start: OnboardingStep, openDashboard: @escaping () -> Void) {
-        downloader.refresh(.deciderFlash)
+        downloader.refreshAll()
         if window?.isVisible != true {
             let view = OnboardingView(supervisor: supervisor, downloader: downloader, start: start, openDashboard: openDashboard) { [weak self] in
                 self?.window?.close()

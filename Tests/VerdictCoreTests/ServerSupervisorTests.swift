@@ -66,6 +66,28 @@ struct ServerSupervisorTests {
         #expect(supervisor.config.contextSize == 4096)
     }
 
+    @Test func switchingTo27BWithRuntimeDefaultsTunesContextAndKVCache() async throws {
+        let url = try temporaryConfigURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        try ServerConfig.defaultValue.save(to: url)
+        let supervisor = ServerSupervisor(executableURL: nil, configURL: url)
+
+        let root = URL(filePath: "/models")
+        supervisor.useModel(.decider27BQ4, root: root, applyRuntimeDefaults: true, physicalMemory: 32 * ModelRelease.gibibyte)
+        await supervisor.waitForPendingRestart()
+
+        let saved = try ServerConfig.loadOrCreate(at: url)
+        #expect(saved.modelAlias == "pplx-decider-v1.3")
+        #expect(saved.contextSize == 16_384)
+        #expect(saved.parallelSlots == 1)
+        #expect(saved.batchSize == 16_384)
+        #expect(saved.kvCacheType == .q8_0)
+
+        supervisor.kvCacheType = .f16
+        await supervisor.waitForPendingRestart()
+        #expect(try ServerConfig.loadOrCreate(at: url).kvCacheType == nil)
+    }
+
     @Test(.timeLimit(.minutes(1))) func stopKillsAServerThatIgnoresSIGTERM() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

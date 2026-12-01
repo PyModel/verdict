@@ -20,7 +20,12 @@ struct VerdictApp: App {
         .menuBarExtraStyle(.window)
 
         Window("Verdict", id: DashboardView.windowID) {
-            DashboardView(supervisor: appDelegate.supervisor, model: appDelegate.dashboard, showOnboarding: appDelegate.showOnboarding)
+            DashboardView(
+                supervisor: appDelegate.supervisor,
+                downloader: appDelegate.downloader,
+                model: appDelegate.dashboard,
+                showOnboarding: appDelegate.showOnboarding
+            )
         }
         .defaultSize(width: 1200, height: 700)
         .windowResizability(.contentMinSize)

@@ -152,5 +152,36 @@ struct ModelDownloaderTests {
 
         #expect(downloader.phase == .finished)
         #expect(downloader.isDownloaded)
+        #expect(downloader.isDownloaded(release))
+    }
+
+    @Test func refreshAllTracksMultipleReleasesOnDisk() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let downloader = ModelDownloader(root: root)
+
+        for file in ModelRelease.decider27BQ4.files {
+            try makeSparseFile(ModelRelease.decider27BQ4.location(of: file, in: root), size: file.size)
+        }
+        downloader.refreshAll()
+        #expect(!downloader.isDownloaded(.deciderFlash))
+        #expect(downloader.isDownloaded(.decider27BQ4))
+        #expect(!downloader.isDownloaded(.decider27BQ8))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func downloadingAnUnpublishedMissingReleaseFailsCleanly() async throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let downloader = ModelDownloader(root: root)
+        downloader.download(.decider27BQ4, token: nil) {}
+        while downloader.isBusy {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        guard case .failed(let message) = downloader.phase else {
+            Issue.record("expected failed phase, got \(downloader.phase)")
+            return
+        }
+        #expect(message.contains("not hosted"))
     }
 }

@@ -117,8 +117,39 @@ public final class ServerSupervisor {
         configURL.deletingLastPathComponent().appending(path: "server.pid")
     }
 
-    public func useModel(_ release: ModelRelease, root: URL = ModelRelease.modelsRoot) {
-        updateConfig { release.apply(to: &$0, root: root) }
+    public func useModel(
+        _ release: ModelRelease,
+        root: URL = ModelRelease.modelsRoot,
+        applyRuntimeDefaults: Bool = false,
+        physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory
+    ) {
+        updateConfig { config in
+            release.apply(to: &config, root: root)
+            if applyRuntimeDefaults {
+                release.applyRuntimeDefaults(to: &config, physicalMemory: physicalMemory)
+            }
+        }
+    }
+
+    public func useLocalModel(modelPath: String, mmprojPath: String?, alias: String? = nil) {
+        updateConfig { config in
+            config.modelPath = modelPath
+            config.mmprojPath = mmprojPath
+            if let alias, !alias.isEmpty {
+                config.modelAlias = alias
+            } else {
+                config.modelAlias = URL(filePath: modelPath).deletingPathExtension().lastPathComponent
+            }
+        }
+    }
+
+    public var kvCacheType: KVCacheType {
+        get { config.kvCacheType ?? .f16 }
+        set {
+            let stored: KVCacheType? = newValue == .f16 ? nil : newValue
+            guard stored != config.kvCacheType else { return }
+            updateConfig { $0.kvCacheType = stored }
+        }
     }
 
     public func start() {

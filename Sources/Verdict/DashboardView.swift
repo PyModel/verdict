@@ -5,6 +5,7 @@ struct DashboardView: View {
     static let windowID = "dashboard"
 
     let supervisor: ServerSupervisor
+    let downloader: ModelDownloader
     let model: DashboardModel
     let showOnboarding: () -> Void
 
@@ -20,7 +21,7 @@ struct DashboardView: View {
                 case .server:
                     ServerPage(supervisor: supervisor)
                 case .model:
-                    ModelPage(supervisor: supervisor, showOnboarding: showOnboarding)
+                    ModelPage(supervisor: supervisor, downloader: downloader, showOnboarding: showOnboarding)
                 case .serverLog:
                     ServerLogPage()
                 case .usage:

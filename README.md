@@ -13,7 +13,7 @@
   <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/runtime-llama.cpp-1f6feb" alt="llama.cpp"></a>
 </p>
 
-Verdict is a macOS menu bar app that runs the Decider Flash v1.3 decision model on your Mac and serves the Decisions
+Verdict is a macOS menu bar app that runs Perplexity's Decider v1.3 models (Flash 4B and flagship 27B) on your Mac and serves the Decisions
 API on `http://127.0.0.1:<port>/v1/decisions`. By default nothing leaves the machine: the server binds to the
 loopback address only. Turn on **Allow Network Access** to serve other Macs on your network; any client can call it unless you add an API key
 or a password.
@@ -47,8 +47,10 @@ or a password.
 
 ## Requirements
 
-- A Mac with Apple silicon and macOS 14 or later
-- About 6 GB of disk space for the model, and about 11 GB of free memory while serving
+- A Mac with Apple silicon (M1 or later) and macOS 14 or later
+- **Decider Flash v1.3 (Q8_0):** ~6 GB disk, ≥16 GB unified memory recommended (≥8 GB with `q8_0` KV cache)
+- **Decider 27B v1.3 (Q4_K_M):** ~17.7 GB disk, ≥32 GB unified memory recommended (≥24 GB with `q8_0` KV cache)
+- **Decider 27B v1.3 (Q8_0):** ~29.5 GB disk, ≥64 GB unified memory recommended (≥48 GB with `q8_0` KV cache)
 
 ## Install
 
@@ -86,11 +88,17 @@ Scripts/package_app.sh       # creates build/Verdict.app
 open build/Verdict.app
 ```
 
-`build_server.sh` fetches llama.cpp from branch `pplx-decider-v4-macaq` of
-[vblanco20-1/llama.cpp](https://github.com/vblanco20-1/llama.cpp), pinned to commit `a87069d5e`, and applies the
-patch in [`patches/`](patches). The patch adds the `/v1/decisions` route. The script then builds one static binary
-and fails if that binary links anything outside macOS. To build from a llama.cpp checkout you already have, set
-`LLAMA_DIR`.
+`build_server.sh` fetches official [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) at pinned commit
+`9d6f04fa99` and applies the vendored MIT patches in [`patches/`](patches):
+
+1. `pplx-decider-v4` protocol and MACaQ support (for both Flash v1.3 and 27B v1.3)
+2. `/v1/decisions` route alias alongside `/v1/systemone`
+3. non-causal ubatch sizing fix (`ggml-org/llama.cpp#32713`)
+4. shared image feature caching across multi-question requests (`ggml-org/llama.cpp#31382`, all Apple silicon Macs)
+5. Metal M5 NAX prefill and fast buffer startup optimizations (runtime-gated to M5+ with full M1–M4 fallback)
+
+The script builds one static binary targeting macOS 14+ and fails if it links anything outside macOS system libraries.
+To build from a llama.cpp checkout you already have, set `LLAMA_DIR`.
 
 `package_app.sh` signs the app ad hoc. To sign with a Developer ID, set `APP_IDENTITY="Developer ID Application: …"`,
 which also turns on the hardened runtime. `Scripts/make_dmg.sh build/Verdict.app build/Verdict.dmg` wraps the app in a
@@ -157,21 +165,24 @@ edits, choose **Restart Server** from the menu.
 | `modelPath` | `~/models/gguf/pplx-decider-flash-v1.3-GGUF/pplx-decider-flash-v1.3-Q8_0.gguf` | model file |
 | `mmprojPath` | the BF16 projector next to it | vision projector; `null` for text only |
 | `modelAlias` | `pplx-decider-flash-v1.3` | the `model` name reported in responses |
-| `contextSize` | `65536` | total context, shared by the slots |
+| `contextSize` | `65536` | total context, shared by the slots (adapted automatically by model and Mac RAM on model switch) |
 | `parallelSlots` | `2` | requests served at once |
 | `batchSize` | `32768` | batch size; must hold the longest prompt, since a question is read in one pass |
+| `kvCacheType` | `null` (`f16`) | optional KV cache quantization (`f16`, `q8_0`, `q4_0`); `f16` is fastest on M5, `q8_0` reduces RAM on 24–36 GB Macs |
 
 The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 
 ## Performance
 
-Measured on an M5 Max with the Q8_0 model and the default settings:
+Measured on an Apple M5 Max (128 GB unified memory) with the bundled `llama-server` (vs the previous engine):
 
-| Request | Time |
-|---|---|
-| One short text question | ~45 ms |
-| One 256 px image, four-option choice | ~0.6 s |
-| One 26K-token state | ~19.7 s |
+| Model | Warm startup | 3 short questions (~300 tok) | 512 px image, 4 questions | 2 × 5K-token questions (~10K tok) | 20K-token state |
+|---|---|---|---|---|---|
+| Flash v1.3 (`Q8_0`) | 1.6 s | 0.16 s | 0.46 s (1.23×) | 1.87 s (1.58×) | 6.44 s (1.70×) |
+| 27B v1.3 (`Q4_K_M`) | 3.7 s | 0.80 s | 2.61 s (`q8_0` KV) – 2.99 s | 11.61 s (2.05×) | — |
+| 27B v1.3 (`Q8_0`) | 3.6 s | 0.74 s (1.19×) | 3.16 s (1.23×) | 11.95 s (2.24×) | — |
+
+All quantized runs matched 9/9 (27B vs BF16 reference) and 10/10 (Flash vs baseline) top answers, including with M5 NAX kernels disabled (`GGML_METAL_TENSOR_DISABLE=1`, simulating M1–M4 Macs). M1–M4 Macs automatically use the standard Metal kernels and still benefit from shared per-request image feature caching and fast startup.
 
 ## Limitations
 
@@ -187,7 +198,7 @@ Measured on an M5 Max with the Q8_0 model and the default settings:
 | `Sources/VerdictCore` | configuration, port probe and server supervisor |
 | `Tests/VerdictCoreTests` | Swift Testing tests |
 | `Scripts` | server build, binary check, app packaging, disk image, notarization and the comment check |
-| `patches` | changes applied to the llama.cpp fork |
+| `patches` | MIT patches applied to upstream llama.cpp |
 | `.github` | CI, release automation and Dependabot |
 | `edge` | the `verdict-edge` Cloudflare Worker behind `verdict.pymodel.com`: update feed, `/download` (latest disk image), a count of Download clicks on the website, not of app updates (`/v1/stats`), crash reports, `npm test` and `npm run deploy` |
 

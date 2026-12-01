@@ -11,6 +11,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public var contextSize: Int
     public var parallelSlots: Int
     public var batchSize: Int
+    public var kvCacheType: KVCacheType?
     public var shareOnNetwork: Bool
     public var networkAuth: NetworkAuth
 
@@ -22,6 +23,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         contextSize: Int = 65_536,
         parallelSlots: Int = 2,
         batchSize: Int = 32_768,
+        kvCacheType: KVCacheType? = nil,
         shareOnNetwork: Bool = false,
         networkAuth: NetworkAuth = .none
     ) {
@@ -32,6 +34,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         self.contextSize = contextSize
         self.parallelSlots = parallelSlots
         self.batchSize = batchSize
+        self.kvCacheType = kvCacheType
         self.shareOnNetwork = shareOnNetwork
         self.networkAuth = networkAuth
     }
@@ -45,6 +48,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         contextSize = try container.decode(Int.self, forKey: .contextSize)
         parallelSlots = try container.decode(Int.self, forKey: .parallelSlots)
         batchSize = try container.decode(Int.self, forKey: .batchSize)
+        kvCacheType = try container.decodeIfPresent(KVCacheType.self, forKey: .kvCacheType)
         shareOnNetwork = try container.decodeIfPresent(Bool.self, forKey: .shareOnNetwork) ?? false
         networkAuth = try container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth) ?? .none
     }
@@ -85,6 +89,13 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             "--batch-size", String(batchSize),
             "--ubatch-size", String(batchSize),
         ]
+        if let kvCacheType, kvCacheType != .f16 {
+            arguments += [
+                "--flash-attn", "on",
+                "--cache-type-k", kvCacheType.rawValue,
+                "--cache-type-v", kvCacheType.rawValue,
+            ]
+        }
         if let mmprojPath {
             arguments += ["--mmproj", mmprojPath]
         }
@@ -114,6 +125,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
 
     public func diagnosticSummary(state: ServerState, appVersion: String, systemVersion: String) -> String {
         let network = shareOnNetwork ? "on, sign-in \(networkAuth.title)" : "off"
+        let kv = kvCacheType.map { ", KV \($0.title)" } ?? ""
         return [
             "Verdict \(appVersion)",
             "macOS \(systemVersion)",
@@ -122,7 +134,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             "Network access: \(network)",
             "Model: \(modelAlias) (\(modelVariant ?? "unknown"))",
             "Vision projector: \(mmprojPath == nil ? "none" : "configured")",
-            "Context \(contextSize), parallel \(parallelSlots), batch \(batchSize)",
+            "Context \(contextSize), parallel \(parallelSlots), batch \(batchSize)\(kv)",
         ].joined(separator: "\n")
     }
 

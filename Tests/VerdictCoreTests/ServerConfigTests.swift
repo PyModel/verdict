@@ -60,6 +60,16 @@ struct ServerConfigTests {
         #expect(!config.serverArguments(secretFile: Self.keyFile).contains("--mmproj"))
     }
 
+    @Test func quantizedKVCacheEnablesFlashAttentionAndCacheTypes() {
+        let f16Args = ServerConfig(modelPath: "/m.gguf", mmprojPath: nil, kvCacheType: .f16).serverArguments(secretFile: Self.keyFile)
+        #expect(!f16Args.contains("--cache-type-k"))
+
+        let q8Args = ServerConfig(modelPath: "/m.gguf", mmprojPath: nil, kvCacheType: .q8_0).serverArguments(secretFile: Self.keyFile)
+        #expect(value(after: "--flash-attn", in: q8Args) == "on")
+        #expect(value(after: "--cache-type-k", in: q8Args) == "q8_0")
+        #expect(value(after: "--cache-type-v", in: q8Args) == "q8_0")
+    }
+
     @Test func modelVariantIsTheQuantizationSuffix() {
         #expect(ServerConfig(modelPath: "/m/pplx-decider-flash-v1.3-Q8_0.gguf", mmprojPath: nil).modelVariant == "Q8_0")
         #expect(ServerConfig(modelPath: "/m/model.gguf", mmprojPath: nil).modelVariant == nil)
