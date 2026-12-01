@@ -2,31 +2,41 @@ import SwiftUI
 import VerdictCore
 
 struct ServerLogPage: View {
-    @State private var text = ""
+    @State private var lines: [LogLine] = []
     @State private var error: String?
-    @State private var filter = ""
+    @State private var search = ""
+    @State private var level = LogLevelFilter.all
     @State private var follows = true
 
-    private var shownText: String {
-        guard !filter.isEmpty else { return text }
-        return text.split(separator: "\n", omittingEmptySubsequences: false)
-            .filter { $0.localizedCaseInsensitiveContains(filter) }
-            .joined(separator: "\n")
+    private var shownLines: [LogLine] {
+        lines.filter { line in
+            level.includes(line) && (search.isEmpty || line.message.localizedCaseInsensitiveContains(search))
+        }
     }
+
+    private var warningCount: Int { lines.count { $0.level == .warning } }
+    private var errorCount: Int { lines.count { $0.level == .error } }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: DashboardMetrics.medium) {
-                TextField("Filter", text: $filter, prompt: Text("Filter lines"))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 260)
+                Picker("Level", selection: $level) {
+                    Text("All").tag(LogLevelFilter.all)
+                    Text("Warnings \(warningCount)").tag(LogLevelFilter.warnings)
+                    Text("Errors \(errorCount)").tag(LogLevelFilter.errors)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
                 Toggle("Follow", isOn: $follows)
                     .toggleStyle(.checkbox)
-                    .help("Reload the log every two seconds")
-                Spacer()
+                    .help("Reload every two seconds and keep the newest line in view")
                 Button("Copy", systemImage: "doc.on.doc", action: copy)
+                    .help("Copy the lines shown")
                 Button("Open in Console", systemImage: "arrow.up.forward.app", action: ServerActions.openServerLog)
             }
+            .controlSize(.small)
             .padding(.horizontal, DashboardMetrics.large)
             .padding(.vertical, DashboardMetrics.small)
             Divider()
