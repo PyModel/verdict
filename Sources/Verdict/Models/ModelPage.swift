@@ -102,8 +102,11 @@ struct ModelPage: View {
     private func chooseLocalModel() {
         guard let modelURL = desktop.chooseLocalModelURL() else { return }
         do {
-            try supervisor.useLocalModel(at: modelURL)
             localModelError = nil
+            guard let release = try supervisor.useLocalModel(at: modelURL) else { return }
+            downloader.download(release, token: nil) {
+                supervisor.useModel(release)
+            }
         } catch {
             localModelError = error.localizedDescription
         }

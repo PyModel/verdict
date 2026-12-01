@@ -40,6 +40,7 @@ public final class ServerSupervisor {
     private var crashRestartTask: Task<Void, Never>?
     private var transition: Task<Void, Never>?
     private var crashRestarts = 0
+    private var relaunchAfterStopping = false
 
     public init(
         configStore: any ServerConfigStore,
@@ -180,7 +181,7 @@ public final class ServerSupervisor {
         }
     }
 
-    public func useLocalModel(at modelURL: URL) throws {
+    public func useLocalModel(at modelURL: URL) throws -> ModelRelease? {
         let path = modelURL.path(percentEncoded: false)
         guard let name = GGUFFileName(path: path) else {
             throw LocalModelError.notGGUF(modelURL.lastPathComponent)
@@ -190,8 +191,7 @@ public final class ServerSupervisor {
         }
         let candidate = ServerConfig(modelPath: path, mmprojPath: nil)
         if let release = ModelRelease.catalog.first(where: { modelStorage.matches($0, config: candidate) }) {
-            useModel(release)
-            return
+            return release
         }
         let projector = try modelStorage.siblingProjector(nextTo: modelURL)
         updateConfig { config in
@@ -199,18 +199,26 @@ public final class ServerSupervisor {
             config.mmprojPath = projector?.path(percentEncoded: false)
             config.modelAlias = name.alias
         }
+        return nil
     }
 
     public func start() {
-        guard running == nil, transition == nil else { return }
+        guard running == nil, !relaunchAfterStopping else { return }
         cancelBackgroundWork()
         crashRestarts = 0
+        guard stoppingProcesses.isEmpty else {
+            state = .loading
+            relaunchAfterStopping = true
+            drainStoppingProcesses()
+            return
+        }
         launch()
     }
 
     public func stop() {
         transition?.cancel()
         transition = nil
+        relaunchAfterStopping = false
         cancelBackgroundWork()
         let processes = [detachProcess()].compactMap { $0 } + stoppingProcesses
         stoppingProcesses = []
@@ -230,23 +238,30 @@ public final class ServerSupervisor {
         if case .loaded = configStatus {
             state = .loading
         }
-        guard transition == nil else { return }
-        transition = Task { [weak self] in
-            await self?.finishTransition()
-        }
+        relaunchAfterStopping = true
+        drainStoppingProcesses()
     }
 
     func waitForPendingRestart() async {
         await transition?.value
     }
 
+    private func drainStoppingProcesses() {
+        guard transition == nil else { return }
+        transition = Task { [weak self] in
+            await self?.finishTransition()
+        }
+    }
+
     private func finishTransition() async {
         while let process = stoppingProcesses.first {
             await process.stop(gracePeriod: stopGracePeriod)
             guard !Task.isCancelled else { return }
-            stoppingProcesses.removeFirst()
+            stoppingProcesses.removeAll { $0 === process }
         }
         transition = nil
+        guard relaunchAfterStopping else { return }
+        relaunchAfterStopping = false
         launch()
     }
 
@@ -387,11 +402,7 @@ public final class ServerSupervisor {
         cancelBackgroundWork()
         stoppingProcesses.append(process)
         state = .failed(reason)
-        let gracePeriod = stopGracePeriod
-        Task { [weak self] in
-            await process.stop(gracePeriod: gracePeriod)
-            self?.stoppingProcesses.removeAll { $0 === process }
-        }
+        drainStoppingProcesses()
     }
 
     private static func unresponsiveReason(_ health: ServerHealth, port: ServerPort, after limit: Duration) -> String {

@@ -101,7 +101,7 @@ The script stamps `build/llama.cpp` with the pinned commit and a hash of the pat
 checkout whenever either changes. It builds one static arm64 binary targeting macOS 14+ and fails if the binary links
 anything outside macOS system libraries or lacks the patched `/v1/decisions` route and MACaQ support.
 To build from a llama.cpp checkout you already have, apply every patch in `patches/` to it and set `LLAMA_DIR`;
-the script checks that the patches are applied and never modifies that checkout.
+the script checks that the patches are applied, never changes that checkout's sources, and builds into its `build-verdict` folder.
 
 `package_app.sh` signs the app ad hoc. To sign with a Developer ID, set `APP_IDENTITY="Developer ID Application: …"`,
 which also turns on the hardened runtime. `Scripts/make_dmg.sh build/Verdict.app build/Verdict.dmg` wraps the app in a
@@ -168,10 +168,15 @@ edits, choose **Restart Server** from the menu.
 | `modelPath` | `~/models/gguf/pplx-decider-flash-v1.3-GGUF/pplx-decider-flash-v1.3-Q8_0.gguf` | model file |
 | `mmprojPath` | the BF16 projector next to it | vision projector; `null` for text only |
 | `modelAlias` | `pplx-decider-flash-v1.3` | the `model` name reported in responses |
-| `contextSize` | `65536` | total context, shared by the slots (adapted automatically by model and Mac RAM on model switch) |
+| `contextSize` | `65536` | total context, shared by the slots |
 | `parallelSlots` | `2` | requests served at once |
 | `batchSize` | `32768` | batch size; must hold the longest prompt, since a question is read in one pass |
-| `kvCacheType` | `f16` | KV cache type (`f16`, `q8_0`, `q4_0`); `f16` is fastest on M5, `q8_0` reduces RAM on 24–36 GB Macs. A config without it loads as `f16` |
+| `kvCacheType` | `f16` | KV cache type (`f16`, `q8_0`, `q4_0`); `f16` is fastest on M5, `q8_0` reduces RAM. A config without it loads as `f16` |
+
+The defaults above are for Macs with 16 GB or more. `contextSize`, `parallelSlots`, `batchSize` and `kvCacheType` are
+set from the model and this Mac's memory when Verdict creates the config and whenever you switch models: under 16 GB,
+Flash uses `16384`, `1`, `16384` and `q8_0`; the 27B models use `16384`, `1`, `16384` and `q8_0` under 48 GB, and
+`32768`, `2`, `16384` and `f16` under 96 GB.
 
 The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 

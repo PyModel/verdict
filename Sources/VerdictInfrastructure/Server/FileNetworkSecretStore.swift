@@ -38,7 +38,7 @@ public struct FileNetworkSecretStore: NetworkSecretStore {
     }
 
     public func hasPassword() -> Bool {
-        FileManager.default.fileExists(atPath: passwordURL.path(percentEncoded: false))
+        (try? Self.read(passwordURL)) != nil
     }
 
     public func savePassword(_ password: NetworkPassword) throws {

@@ -45,6 +45,9 @@ struct FileStoresTests {
         #expect(try store.readSecret(.apiKey).rawValue.hasPrefix("vk_"))
 
         #expect(throws: NetworkSecretError.passwordNotSet) { try store.prepareLaunchSecret(.password) }
+        #expect(!store.hasPassword())
+        try Data(" \n".utf8).write(to: store.passwordURL)
+        #expect(!store.hasPassword())
         try store.savePassword(NetworkPassword("correct-horse"))
         let pwPerms = try FileManager.default.attributesOfItem(atPath: store.passwordURL.path(percentEncoded: false))[.posixPermissions] as? Int
         #expect(store.hasPassword())

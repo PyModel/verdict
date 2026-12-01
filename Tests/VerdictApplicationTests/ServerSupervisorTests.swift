@@ -189,7 +189,7 @@ struct ServerSupervisorTests {
         let projectorURL = URL(filePath: "/custom/mmproj-pplx-decider-v1.3-BF16.gguf")
         fixture.storage.setSiblingProjector(projectorURL, for: modelURL)
 
-        try fixture.supervisor.useLocalModel(at: modelURL)
+        #expect(try fixture.supervisor.useLocalModel(at: modelURL) == nil)
         await fixture.supervisor.waitForPendingRestart()
 
         let saved = try fixture.configStore.loadOrCreate()
@@ -209,12 +209,23 @@ struct ServerSupervisorTests {
         #expect(fixture.configStore.saveCount == 0)
     }
 
-    @Test func choosingACatalogFileLocallyAppliesThatReleaseAndItsRuntimeDefaults() async throws {
+    @Test func choosingACatalogFileLocallyHandsBackThatReleaseWithoutApplyingIt() throws {
         let fixture = makeFixture(physicalMemory: 32 * ModelRelease.gibibyte)
         let release = ModelRelease.decider27BQ4
         let modelURL = release.location(of: release.model, in: fixture.storage.root)
+        let before = try fixture.configStore.loadOrCreate()
 
-        try fixture.supervisor.useLocalModel(at: modelURL)
+        #expect(try fixture.supervisor.useLocalModel(at: modelURL) == release)
+
+        #expect(try fixture.configStore.loadOrCreate() == before)
+        #expect(fixture.configStore.saveCount == 0)
+    }
+
+    @Test func applyingACatalogReleaseSetsItsProjectorAndRuntimeDefaults() async throws {
+        let fixture = makeFixture(physicalMemory: 32 * ModelRelease.gibibyte)
+        let release = ModelRelease.decider27BQ4
+
+        fixture.supervisor.useModel(release)
         await fixture.supervisor.waitForPendingRestart()
 
         let saved = try fixture.configStore.loadOrCreate()
@@ -425,6 +436,63 @@ struct ServerSupervisorTests {
             interval = policy.interval(after: interval)
         }
         #expect(seen == [.milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2), .seconds(2), .seconds(2)])
+    }
+
+    @Test func restartingWhileAnAbandonedServerStopsRelaunchesOnceItHasStopped() async throws {
+        let fixture = makeFixture(healthPolicy: Self.impatient)
+        let slowStop = AsyncGate()
+        fixture.runtime.stopGate = slowStop
+        fixture.runtime.health = .unreachable
+        fixture.supervisor.start()
+        #expect(await within { if case .failed = fixture.supervisor.state { true } else { false } })
+
+        fixture.runtime.health = .ready
+        fixture.supervisor.restart()
+        fixture.supervisor.restart()
+        #expect(fixture.supervisor.state == .loading)
+        #expect(fixture.runtime.launches.count == 1)
+
+        await slowStop.open()
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(fixture.runtime.launches.count == 2)
+        #expect(await within { fixture.supervisor.state == .ready(images: true) })
+    }
+
+    @Test func startWhileAnAbandonedServerStopsWaitsForItToStop() async throws {
+        let fixture = makeFixture(healthPolicy: Self.impatient)
+        let slowStop = AsyncGate()
+        fixture.runtime.stopGate = slowStop
+        fixture.runtime.health = .unreachable
+        fixture.supervisor.start()
+        #expect(await within { if case .failed = fixture.supervisor.state { true } else { false } })
+
+        fixture.runtime.health = .ready
+        fixture.supervisor.start()
+        fixture.supervisor.start()
+        #expect(fixture.supervisor.state == .loading)
+        #expect(fixture.runtime.launches.count == 1)
+
+        await slowStop.open()
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(fixture.runtime.launches.count == 2)
+        #expect(await within { fixture.supervisor.state == .ready(images: true) })
+    }
+
+    @Test func stopWhileAnAbandonedServerStopsDoesNotRelaunch() async throws {
+        let fixture = makeFixture(healthPolicy: Self.impatient)
+        let slowStop = AsyncGate()
+        fixture.runtime.stopGate = slowStop
+        fixture.runtime.health = .unreachable
+        fixture.supervisor.start()
+        #expect(await within { if case .failed = fixture.supervisor.state { true } else { false } })
+
+        fixture.supervisor.start()
+        fixture.supervisor.stop()
+        await slowStop.open()
+        await fixture.supervisor.waitForPendingRestart()
+
+        #expect(fixture.supervisor.state == .stopped)
+        #expect(fixture.runtime.launches.count == 1)
     }
 }
 

@@ -34,7 +34,7 @@ fetch_patched_source() {
 
 if [[ "$LLAMA_DIR" == "$DEFAULT_LLAMA_DIR" ]]; then
   if [[ "$(cat "$LLAMA_DIR/$STAMP" 2>/dev/null)" != "$SOURCE_ID" ]]; then
-    if [[ -d "$LLAMA_DIR/.git" && "$(git -C "$LLAMA_DIR" rev-parse HEAD)" == "$LLAMA_COMMIT" ]] && patches_applied "$LLAMA_DIR"; then
+    if [[ ! -e "$LLAMA_DIR/$STAMP" && -d "$LLAMA_DIR/.git" && "$(git -C "$LLAMA_DIR" rev-parse HEAD)" == "$LLAMA_COMMIT" ]] && patches_applied "$LLAMA_DIR"; then
       printf '%s\n' "$SOURCE_ID" > "$LLAMA_DIR/$STAMP"
     else
       fetch_patched_source "$LLAMA_DIR"
