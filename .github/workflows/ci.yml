@@ -36,6 +36,9 @@ jobs:
         run: shellcheck --external-sources Scripts/*.sh
       - name: No comments
         run: Scripts/check_comments.sh
+      - name: Edge worker tests
+        working-directory: edge
+        run: node --test test/*.test.js
 
   test:
     runs-on: macos-26
