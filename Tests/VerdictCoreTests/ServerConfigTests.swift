@@ -109,15 +109,16 @@ struct PortInputTests {
 }
 
 struct DiagnosticSummaryTests {
-    @Test func summaryNamesTheSetupWithoutSecretsOrHomePath() {
+    @Test func summaryNamesTheSetupWithoutSecretsOrPaths() {
         let config = ServerConfig(port: 8080, modelPath: "/Users/someone/models/gguf/pplx-decider-flash-v1.3-Q8_0.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey)
-        let summary = config.diagnosticSummary(state: .ready(images: false), appVersion: "0.1.0 (7)", systemVersion: "27.2", home: "/Users/someone")
+        let summary = config.diagnosticSummary(state: .ready(images: false), appVersion: "0.1.0 (7)", systemVersion: "27.2")
 
         #expect(summary.contains("Verdict 0.1.0 (7)"))
         #expect(summary.contains("Address: http://127.0.0.1:8080/v1/decisions"))
         #expect(summary.contains("Network access: on, sign-in API Key"))
-        #expect(summary.contains("Model file: ~/models/gguf/pplx-decider-flash-v1.3-Q8_0.gguf"))
+        #expect(summary.contains("Model: pplx-decider-flash-v1.3 (Q8_0)"))
         #expect(!summary.contains("/Users/someone"))
+        #expect(!summary.contains("gguf/"))
         #expect(!summary.contains("vk_"))
     }
 
