@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/PyModel/verdict/compare/v0.2.0...v0.3.0) (2026-12-01)
+
+
+### Features
+
+* add a Connection page above the server log ([#28](https://github.com/PyModel/verdict/issues/28)) ([96f0f32](https://github.com/PyModel/verdict/commit/96f0f321e51a5d269ff4112cf3fdbb6242bd384f))
+* lay out General settings in two columns on a wide window ([#25](https://github.com/PyModel/verdict/issues/25)) ([9b239d3](https://github.com/PyModel/verdict/commit/9b239d3575dfc1082dad3f66890c75801f685b01))
+* show each release's changes in the update window ([#30](https://github.com/PyModel/verdict/issues/30)) ([5abeb0c](https://github.com/PyModel/verdict/commit/5abeb0c6e721206cb31ee7852e598e839af566a4))
+
+
+### Bug Fixes
+
+* close the menu before opening windows and remind of updates quietly ([#27](https://github.com/PyModel/verdict/issues/27)) ([d0a917a](https://github.com/PyModel/verdict/commit/d0a917a9fd2e8fc5f8f3fec4593b211458f8923c))
+
 ## [0.2.0](https://github.com/PyModel/verdict/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
