@@ -154,7 +154,7 @@ struct ServerSupervisorTests {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let stub = try StubServer(in: folder, ignoringSIGTERM: true)
-        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, stopGracePeriod: .seconds(2))
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, logURL: stub.log, stopGracePeriod: .seconds(2))
         supervisor.start()
         let first = try await stub.waitForLaunch(1)
 
@@ -176,7 +176,7 @@ struct ServerSupervisorTests {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let stub = try StubServer(in: folder, ignoringSIGTERM: true)
-        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, stopGracePeriod: .seconds(2))
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, logURL: stub.log, stopGracePeriod: .seconds(2))
         supervisor.start()
         let first = try await stub.waitForLaunch(1)
 
@@ -194,7 +194,7 @@ struct ServerSupervisorTests {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let stub = try StubServer(in: folder, then: "exit 3")
-        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, crashRestartDelay: .milliseconds(10))
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, logURL: stub.log, crashRestartDelay: .milliseconds(10))
 
         supervisor.start()
         let expected = ServerState.failed("Server stopped (exit 3) after 3 restarts, see log")
@@ -325,11 +325,13 @@ struct ServerSupervisorTests {
 private struct StubServer {
     let executable: URL
     let config: URL
+    let log: URL
     private let launchLog: URL
 
     init(in folder: URL, ignoringSIGTERM: Bool = false, then body: String = "while :; do sleep 0.1; done") throws {
         executable = folder.appending(path: "stub-server")
         config = folder.appending(path: "config.json")
+        log = folder.appending(path: "server.log")
         launchLog = folder.appending(path: "launches")
         let model = folder.appending(path: "model.gguf")
         let trap = ignoringSIGTERM ? "trap '' TERM\n" : ""
