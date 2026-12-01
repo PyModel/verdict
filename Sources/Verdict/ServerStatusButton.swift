@@ -10,8 +10,7 @@ struct ServerStatusButton: View {
     var body: some View {
         Button(action: toggleDetails) {
             Label {
-                Text(verbatim: "\(supervisor.state.shortTitle)  :\(supervisor.port)")
-                    .monospacedDigit()
+                Text(supervisor.state.shortTitle)
             } icon: {
                 Image(systemName: supervisor.state.symbolName)
                     .foregroundStyle(supervisor.state.indicatorColor)
@@ -19,7 +18,7 @@ struct ServerStatusButton: View {
             .labelStyle(.titleAndIcon)
         }
         .help(supervisor.state.summary)
-        .accessibilityLabel("\(supervisor.state.shortTitle), port \(supervisor.port)")
+        .accessibilityLabel(supervisor.state.shortTitle)
         .popover(isPresented: $showsDetails, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
                 Label(supervisor.state.summary, systemImage: supervisor.state.symbolName)
