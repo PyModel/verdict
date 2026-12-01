@@ -15,6 +15,8 @@ found=$(
     git grep "${scope[@]}" -n -E '(^|[[:space:]])#' -- '*.yml' '*.yaml' | grep -v -E '@[0-9a-f]{40}[[:space:]]#[[:space:]]v[0-9][0-9.]*$'
   } || true
 )
+scanned=$(python3 -I Scripts/find_comments.py "${1:-}")
+found=$(printf '%s\n%s' "$found" "$scanned" | sed '/^$/d')
 
 if [[ -n "$found" ]]; then
   printf 'Comments are not allowed in this repository; make the code say it instead:\n%s\n' "$found" >&2
