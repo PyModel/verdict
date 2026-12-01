@@ -3,6 +3,7 @@ public enum DashboardDestination: Hashable, Sendable {
     case server
     case model
     case serverLog
+    case usage
     case agents
 
     public var mode: VerificationMode? {
