@@ -1,7 +1,7 @@
 import Foundation
 
 public struct UpdateConfiguration: Equatable, Sendable {
-    public static let feedURL = URL(string: "https://github.com/PyModel/verdict/releases/latest/download/appcast.xml")!
+    public static let feedURL = URL(string: "https://verdict.pymodel.com/appcast.xml")!
 
     public let feedURL: URL
 
