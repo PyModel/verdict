@@ -1,13 +1,15 @@
 import io
 import re
+import xml.parsers.expat
+from html.parser import HTMLParser
 import subprocess
 import sys
 import tokenize
 
 SCRIPT_PATTERNS = ("*.js", "*.mjs", "*.jsonc")
 PYTHON_PATTERNS = ("*.py",)
-MARKUP_PATTERNS = ("*.svg", "*.xml", "*.html")
-CDATA = re.compile(r"<!\[CDATA\[.*?\]\]>", re.DOTALL)
+XML_PATTERNS = ("*.svg", "*.xml")
+HTML_PATTERNS = ("*.html",)
 REGEX_PREFIX = set("(,=:[!&|?{};+-*%<>~^") | {""}
 REGEX_KEYWORDS = {"return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "yield", "await"}
 
@@ -28,6 +30,8 @@ def python_comments(text):
 
 
 def previous_word(text, end):
+    while end > 0 and text[end - 1].isspace():
+        end -= 1
     start = end
     while start > 0 and (text[start - 1].isalnum() or text[start - 1] in "_$"):
         start -= 1
@@ -48,6 +52,8 @@ def script_comments(text):
         while i < n and text[i] != quote:
             if text[i] == "\\":
                 i += 1
+                if i < n and text[i] == "\n":
+                    line += 1
             elif text[i] == "\n":
                 line += 1
             i += 1
@@ -58,6 +64,8 @@ def script_comments(text):
         while i < n:
             c = text[i]
             if c == "\\":
+                if i + 1 < n and text[i + 1] == "\n":
+                    line += 1
                 i += 2
                 continue
             if c == "\n":
@@ -117,7 +125,10 @@ def script_comments(text):
             i, opened = skip_template(i + 1)
             if opened:
                 braces.append("template")
-            last = "a"
+            last = "(" if opened else "a"
+            continue
+        if c in "+-" and text.startswith(c * 2, i) and last == "a":
+            i += 2
             continue
         if c == "/":
             word = previous_word(text, i) if last == "a" else ""
@@ -132,21 +143,46 @@ def script_comments(text):
                 i, opened = skip_template(i + 1)
                 if opened:
                     braces.append("template")
-                last = "a"
+                last = "(" if opened else "a"
                 continue
         last = "a" if (c.isalnum() or c in "_$)]}") else c
         i += 1
     return found
 
 
-def markup_comments(text):
+def xml_comments(text):
     found = []
-    for match in re.finditer(r"<!--", CDATA.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)):
-        found.append(text.count("\n", 0, match.start()) + 1)
+    parser = xml.parsers.expat.ParserCreate()
+    parser.CommentHandler = lambda _: found.append(parser.CurrentLineNumber)
+    try:
+        parser.Parse(text, True)
+    except xml.parsers.expat.ExpatError as error:
+        found.append(f"cannot be parsed ({error})")
     return found
 
 
-SCANNERS = ((SCRIPT_PATTERNS, script_comments), (PYTHON_PATTERNS, python_comments), (MARKUP_PATTERNS, markup_comments))
+class HTMLCommentFinder(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.found = []
+
+    def handle_comment(self, data):
+        self.found.append(self.getpos()[0])
+
+
+def html_comments(text):
+    finder = HTMLCommentFinder()
+    finder.feed(text)
+    finder.close()
+    return finder.found
+
+
+SCANNERS = (
+    (SCRIPT_PATTERNS, script_comments),
+    (PYTHON_PATTERNS, python_comments),
+    (XML_PATTERNS, xml_comments),
+    (HTML_PATTERNS, html_comments),
+)
 
 
 def read(path, staged):
