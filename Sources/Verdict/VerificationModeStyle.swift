@@ -4,7 +4,7 @@ extension VerificationMode {
     var symbolName: String {
         switch self {
         case .gate: "checkmark.shield"
-        case .screen: "eye"
+        case .screen: "doc.text.magnifyingglass"
         case .verify: "checkmark.seal"
         }
     }
