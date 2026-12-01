@@ -9,6 +9,7 @@ public final class ServerSupervisor {
     public private(set) var config: ServerConfig
     public private(set) var configError: String?
     public private(set) var configNotice: String?
+    public private(set) var loadingNotice: String?
 
     static let maxCrashRestarts = 3
 
@@ -30,7 +31,7 @@ public final class ServerSupervisor {
     private let system: any SystemEnvironment
     private let stopGracePeriod: Duration
     private let crashRestartDelay: Duration
-    private let healthPollInterval: Duration
+    private let healthPolicy: HealthPolicy
 
     private var configStatus: ConfigStatus = .loaded
     private var running: RunningHandle?
@@ -48,7 +49,7 @@ public final class ServerSupervisor {
         system: any SystemEnvironment,
         stopGracePeriod: Duration = .seconds(5),
         crashRestartDelay: Duration = .seconds(1),
-        healthPollInterval: Duration = .milliseconds(500)
+        healthPolicy: HealthPolicy = .standard
     ) {
         self.configStore = configStore
         self.secretStore = secretStore
@@ -57,7 +58,7 @@ public final class ServerSupervisor {
         self.system = system
         self.stopGracePeriod = stopGracePeriod
         self.crashRestartDelay = crashRestartDelay
-        self.healthPollInterval = healthPollInterval
+        self.healthPolicy = healthPolicy
         self.config = ServerConfig.defaultConfig(modelsRoot: modelStorage.root, physicalMemory: system.physicalMemoryBytes)
         loadConfig()
     }
@@ -320,6 +321,7 @@ public final class ServerSupervisor {
     private func cancelBackgroundWork() {
         healthTask?.cancel()
         healthTask = nil
+        loadingNotice = nil
         crashRestartTask?.cancel()
         crashRestartTask = nil
     }
@@ -344,19 +346,64 @@ public final class ServerSupervisor {
 
     private func pollHealth(token: UUID) {
         let url = config.healthURL
+        let port = config.port
         let runtime = runtime
-        let interval = healthPollInterval
+        let policy = healthPolicy
         healthTask = Task { [weak self] in
+            let clock = ContinuousClock()
+            let started = clock.now
+            var lastAnswer = started
+            var interval = policy.firstInterval
             while !Task.isCancelled {
-                let healthy = await runtime.isHealthy(at: url)
+                let health = await runtime.health(at: url)
                 guard !Task.isCancelled, let self, let running = self.running, running.token == token else { return }
-                if healthy {
+                switch health {
+                case .ready:
                     self.crashRestarts = 0
+                    self.loadingNotice = nil
                     self.state = .ready(images: running.imagesEnabled)
                     return
+                case .loading:
+                    lastAnswer = clock.now
+                case .unreachable, .unexpected:
+                    break
+                }
+                let now = clock.now
+                if now - lastAnswer >= policy.noAnswerLimit {
+                    self.abandonUnresponsiveServer(Self.unresponsiveReason(health, port: port, after: policy.noAnswerLimit))
+                    return
+                }
+                if self.loadingNotice == nil, now - started >= policy.slowLoadNotice {
+                    self.loadingNotice = "Still loading after \(Self.spoken(now - started)). Large models on slow disks can take longer; the server log shows progress."
                 }
                 try? await Task.sleep(for: interval)
+                interval = policy.interval(after: interval)
             }
         }
+    }
+
+    private func abandonUnresponsiveServer(_ reason: String) {
+        guard let process = detachProcess() else { return }
+        cancelBackgroundWork()
+        stoppingProcesses.append(process)
+        state = .failed(reason)
+        let gracePeriod = stopGracePeriod
+        Task { [weak self] in
+            await process.stop(gracePeriod: gracePeriod)
+            self?.stoppingProcesses.removeAll { $0 === process }
+        }
+    }
+
+    private static func unresponsiveReason(_ health: ServerHealth, port: ServerPort, after limit: Duration) -> String {
+        switch health {
+        case .unexpected(let reply):
+            "llama-server kept answering its health check with \(reply) for \(spoken(limit)), so Verdict stopped it. See the server log."
+        case .ready, .loading, .unreachable:
+            "llama-server did not answer on port \(port) for \(spoken(limit)), so Verdict stopped it. See the server log."
+        }
+    }
+
+    private static func spoken(_ duration: Duration) -> String {
+        duration.formatted(.units(allowed: [.minutes, .seconds], width: .wide, maximumUnitCount: 1))
     }
 }

@@ -123,13 +123,27 @@ public struct LlamaServerRuntime: InferenceRuntime {
         let status: String
     }
 
-    public func isHealthy(at url: URL) async -> Bool {
+    public func health(at url: URL) async -> ServerHealth {
         var request = URLRequest(url: url)
-        request.timeoutInterval = 1
-        guard let (data, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let health = try? JSONDecoder().decode(HealthPayload.self, from: data)
-        else { return false }
-        return health.status == "ok"
+        request.timeoutInterval = 2
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            return .unreachable
+        }
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            return .unexpected("a reply that is not HTTP")
+        }
+        switch status {
+        case 200:
+            let payload = try? JSONDecoder().decode(HealthPayload.self, from: data)
+            return payload?.status == "ok" ? .ready : .unexpected("an unreadable health reply")
+        case 503:
+            return .loading
+        default:
+            return .unexpected("HTTP \(status)")
+        }
     }
 }

@@ -17,7 +17,8 @@ struct ServerSupervisorTests {
         config: ServerConfig? = nil,
         modelPresent: Bool = true,
         projectorPresent: Bool = true,
-        physicalMemory: UInt64 = 64 * ModelRelease.gibibyte
+        physicalMemory: UInt64 = 64 * ModelRelease.gibibyte,
+        healthPolicy: HealthPolicy = .fast
     ) -> Fixture {
         let initial = config ?? ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: "/models/mmproj.gguf")
         let configStore = InMemoryConfigStore(initial: initial)
@@ -38,7 +39,7 @@ struct ServerSupervisorTests {
             system: FakeSystemEnvironment(physicalMemoryBytes: physicalMemory),
             stopGracePeriod: .milliseconds(50),
             crashRestartDelay: .zero,
-            healthPollInterval: .milliseconds(1)
+            healthPolicy: healthPolicy
         )
         return Fixture(supervisor: supervisor, configStore: configStore, secretStore: secretStore, runtime: runtime, storage: storage)
     }
@@ -365,4 +366,73 @@ struct ServerSupervisorTests {
         let textOnly = makeFixture(config: ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: nil))
         #expect(!textOnly.supervisor.supportsImages)
     }
+
+    private static let impatient = HealthPolicy(
+        firstInterval: .milliseconds(1),
+        maxInterval: .milliseconds(4),
+        slowLoadNotice: .milliseconds(30),
+        noAnswerLimit: .milliseconds(30)
+    )
+
+    @Test func aServerThatNeverAnswersIsStoppedAndReported() async throws {
+        let fixture = makeFixture(healthPolicy: Self.impatient)
+        fixture.runtime.health = .unreachable
+        fixture.supervisor.start()
+
+        #expect(await within { if case .failed = fixture.supervisor.state { true } else { false } })
+        guard case .failed(let reason) = fixture.supervisor.state else { return }
+        #expect(reason.contains("did not answer on port \(ServerPort.default)"))
+        let process = try #require(fixture.runtime.launches.first?.process)
+        #expect(await within { process.asyncStopCount == 1 })
+
+        fixture.runtime.health = .ready
+        fixture.supervisor.start()
+        #expect(await within { fixture.supervisor.state == .ready(images: true) })
+        #expect(fixture.runtime.launches.count == 2)
+    }
+
+    @Test func aServerAnsweringWithAnErrorIsStoppedWithThatReply() async {
+        let fixture = makeFixture(healthPolicy: Self.impatient)
+        fixture.runtime.health = .unexpected("HTTP 500")
+        fixture.supervisor.start()
+
+        #expect(await within { if case .failed = fixture.supervisor.state { true } else { false } })
+        guard case .failed(let reason) = fixture.supervisor.state else { return }
+        #expect(reason.contains("HTTP 500"))
+    }
+
+    @Test func aSlowLoadKeepsWaitingAndSaysSo() async throws {
+        let fixture = makeFixture(healthPolicy: Self.impatient)
+        fixture.runtime.health = .loading
+        fixture.supervisor.start()
+
+        #expect(await within { fixture.supervisor.loadingNotice != nil })
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(fixture.supervisor.state == .loading)
+        #expect(fixture.runtime.launches.first?.process.asyncStopCount == 0)
+
+        fixture.runtime.health = .ready
+        #expect(await within { fixture.supervisor.state == .ready(images: true) })
+        #expect(fixture.supervisor.loadingNotice == nil)
+    }
+
+    @Test func pollingBacksOffToTheCap() {
+        let policy = HealthPolicy.standard
+        var interval = policy.firstInterval
+        var seen: [Duration] = []
+        for _ in 0..<6 {
+            seen.append(interval)
+            interval = policy.interval(after: interval)
+        }
+        #expect(seen == [.milliseconds(250), .milliseconds(500), .seconds(1), .seconds(2), .seconds(2), .seconds(2)])
+    }
+}
+
+@MainActor
+func within(_ limit: Duration = .seconds(5), _ condition: () -> Bool) async -> Bool {
+    let deadline = ContinuousClock.now + limit
+    while !condition(), ContinuousClock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(2))
+    }
+    return condition()
 }

@@ -273,4 +273,23 @@ struct LlamaServerRuntimeTests {
         try #require(ProcessInspector.parentPID(of: pid) == 1 && ProcessInspector.executablePath(of: pid) == path)
         return pid
     }
+
+    @Test(arguments: [
+        (200, #"{"status":"ok"}"#, ServerHealth.ready),
+        (200, "not json", ServerHealth.unexpected("an unreadable health reply")),
+        (503, #"{"error":{"message":"Loading model"}}"#, ServerHealth.loading),
+        (500, "", ServerHealth.unexpected("HTTP 500")),
+    ])
+    func healthClassifiesTheServerReply(status: Int, body: String, expected: ServerHealth) async {
+        let (session, url) = StubProtocol.session(replying: status, body: body)
+        let runtime = LlamaServerRuntime(executableURL: nil, pidFileURL: URL(filePath: "/unused.pid"), logURL: URL(filePath: "/unused.log"), session: session)
+        #expect(await runtime.health(at: url) == expected)
+    }
+
+    @Test func healthOfAClosedPortIsUnreachable() async throws {
+        let port = try Self.freePort()
+        let runtime = LlamaServerRuntime(executableURL: nil, pidFileURL: URL(filePath: "/unused.pid"), logURL: URL(filePath: "/unused.log"))
+        let url = try #require(URL(string: "http://127.0.0.1:\(port.rawValue)/health"))
+        #expect(await runtime.health(at: url) == .unreachable)
+    }
 }

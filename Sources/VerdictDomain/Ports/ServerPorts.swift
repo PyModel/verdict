@@ -56,11 +56,43 @@ public protocol InferenceRuntime: Sendable {
         stopGracePeriod: Duration,
         onExit: @escaping @Sendable (Int32) -> Void
     ) throws -> ServerLaunchResult
-    func isHealthy(at url: URL) async -> Bool
+    func health(at url: URL) async -> ServerHealth
 }
 
 public protocol SystemEnvironment: Sendable {
     var physicalMemoryBytes: UInt64 { get }
     var hostName: String { get }
     var operatingSystemVersionString: String { get }
+}
+
+public enum ServerHealth: Equatable, Sendable {
+    case ready
+    case loading
+    case unreachable
+    case unexpected(String)
+}
+
+public struct HealthPolicy: Equatable, Sendable {
+    public var firstInterval: Duration
+    public var maxInterval: Duration
+    public var slowLoadNotice: Duration
+    public var noAnswerLimit: Duration
+
+    public init(firstInterval: Duration, maxInterval: Duration, slowLoadNotice: Duration, noAnswerLimit: Duration) {
+        self.firstInterval = firstInterval
+        self.maxInterval = maxInterval
+        self.slowLoadNotice = slowLoadNotice
+        self.noAnswerLimit = noAnswerLimit
+    }
+
+    public static let standard = HealthPolicy(
+        firstInterval: .milliseconds(250),
+        maxInterval: .seconds(2),
+        slowLoadNotice: .seconds(180),
+        noAnswerLimit: .seconds(120)
+    )
+
+    public func interval(after previous: Duration) -> Duration {
+        min(previous * 2, maxInterval)
+    }
 }

@@ -230,7 +230,7 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         var launchError: InferenceLaunchError?
         var busyPorts: Set<ServerPort> = []
         var leftoverServerPorts: Set<ServerPort> = []
-        var healthy = false
+        var health = ServerHealth.loading
         var healthCheckGate: AsyncGate?
         var stopGate: AsyncGate?
         var crashOnLaunch: Int32?
@@ -243,8 +243,13 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
     }
 
     var healthy: Bool {
-        get { lock.withLock { $0.healthy } }
-        set { lock.withLock { $0.healthy = newValue } }
+        get { health == .ready }
+        set { health = newValue ? .ready : .loading }
+    }
+
+    var health: ServerHealth {
+        get { lock.withLock { $0.health } }
+        set { lock.withLock { $0.health = newValue } }
     }
 
     var healthCheckGate: AsyncGate? {
@@ -303,9 +308,9 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         return ServerLaunchResult(process: process, imagesEnabled: config.mmprojPath != nil)
     }
 
-    func isHealthy(at url: URL) async -> Bool {
+    func health(at url: URL) async -> ServerHealth {
         await healthCheckGate?.wait()
-        return healthy
+        return health
     }
 }
 
@@ -693,4 +698,13 @@ extension DashboardModel {
     convenience init(send: @escaping @Sendable (DecisionRequest) async throws -> DecisionResponse) {
         self.init(gateway: ClosureDecisionsGateway(handler: send))
     }
+}
+
+extension HealthPolicy {
+    static let fast = HealthPolicy(
+        firstInterval: .milliseconds(1),
+        maxInterval: .milliseconds(1),
+        slowLoadNotice: .seconds(600),
+        noAnswerLimit: .seconds(600)
+    )
 }
