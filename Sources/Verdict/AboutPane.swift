@@ -15,6 +15,7 @@ struct AboutPane: View {
                     .foregroundStyle(.secondary)
                 Text("Check what coding agents claim, with a model on this Mac.")
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 5) {
                 Label("Local Only", systemImage: "lock")
@@ -32,6 +33,7 @@ struct AboutPane: View {
             .buttonStyle(.bordered)
             VStack(spacing: 2) {
                 Text("Made by PyModel LLC. Runs llama.cpp (MIT); updates by Sparkle (MIT); agent icons by LobeHub (MIT).")
+                    .fixedSize(horizontal: false, vertical: true)
                 if let copyright = AppBuild.copyright {
                     Text(copyright)
                 }
@@ -40,6 +42,7 @@ struct AboutPane: View {
             .foregroundStyle(.tertiary)
         }
         .multilineTextAlignment(.center)
+        .frame(maxWidth: 440)
         .padding(28)
         .frame(maxWidth: .infinity)
     }
