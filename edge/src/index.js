@@ -44,7 +44,7 @@ export default {
     }
     if (pathname === "/v1/stats" || pathname === "/v1/badges/downloads.json") {
       if (request.method !== "GET" && request.method !== "HEAD") return text("Method not allowed", 405);
-      return stats(env, pathname);
+      return stats(request, env, ctx, pathname);
     }
     if (pathname === "/") return Response.redirect(`https://github.com/${REPOSITORY}`, 302);
     return text("Not found", 404);
@@ -87,18 +87,24 @@ function countOffset(env) {
   return Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
 }
 
-async function stats(env, pathname) {
+async function stats(request, env, ctx, pathname) {
   if (!env.COUNTER) return json({ error: "Download counting is not configured" }, 503);
+  const cache = globalThis.caches?.default;
+  const key = new Request(new URL(pathname, request.url));
+  const cached = await cache?.match(key);
+  if (cached) return cached;
   const response = await counter(env).fetch("https://counter/downloads");
   if (!response.ok) return json({ error: "Download count unavailable" }, 503);
   const downloads = countOffset(env) + (await response.json()).downloads;
   const body = pathname === "/v1/stats"
     ? { downloads }
     : { schemaVersion: 1, label: "downloads", message: COMPACT.format(downloads), color: "1f6feb", cacheSeconds: 300 };
-  return new Response(JSON.stringify(body), {
+  const fresh = new Response(JSON.stringify(body), {
     status: 200,
     headers: { "content-type": "application/json", "cache-control": "public, max-age=60" },
   });
+  if (cache) ctx.waitUntil(cache.put(key, fresh.clone()));
+  return fresh;
 }
 
 async function crashes(request, env) {
