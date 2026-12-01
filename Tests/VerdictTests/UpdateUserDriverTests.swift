@@ -34,6 +34,7 @@ struct UpdateUserDriverTests {
     @Test func downloadProgressReachesTheBarWithoutWaitingForAnimation() throws {
         _ = NSApplication.shared
         let host = try Self.hostBundle()
+        defer { try? FileManager.default.removeItem(at: host.bundleURL) }
         let driver = UpdateUserDriver(hostBundle: host, delegate: nil)
         defer { driver.dismissUpdateInstallation() }
         let total: UInt64 = 8_000_000
@@ -63,6 +64,19 @@ struct UpdateUserDriverTests {
         #expect(installing.source?.alphaValue == 1)
     }
 
+    @Test func barFollowsTheWindowKeyState() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+        let bar = NSProgressIndicator(frame: NSRect(x: 10, y: 30, width: 280, height: 20))
+        window.contentView?.addSubview(bar)
+        let mirror = InstantProgressBar(source: bar)
+        window.contentView?.addSubview(mirror)
+
+        #expect(mirror.fillColor == .tertiaryLabelColor)
+        mirror.needsDisplay = false
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        #expect(mirror.needsDisplay)
+    }
+
     @Test func leavesProgressBarsInOtherWindowsAlone() throws {
         _ = NSApplication.shared
         let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
@@ -71,7 +85,9 @@ struct UpdateUserDriverTests {
         other.contentView?.addSubview(bar)
         other.orderFront(nil)
         defer { other.orderOut(nil) }
-        let driver = UpdateUserDriver(hostBundle: try Self.hostBundle(), delegate: nil)
+        let host = try Self.hostBundle()
+        defer { try? FileManager.default.removeItem(at: host.bundleURL) }
+        let driver = UpdateUserDriver(hostBundle: host, delegate: nil)
         defer { driver.dismissUpdateInstallation() }
 
         driver.showDownloadInitiated(cancellation: {})

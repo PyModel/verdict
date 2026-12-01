@@ -72,6 +72,23 @@ final class InstantProgressBar: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self)
+        guard let window else { return }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyStateChanged), name: name, object: window)
+        }
+    }
+
+    @objc private func keyStateChanged() {
+        needsDisplay = true
+    }
+
+    var fillColor: NSColor {
+        window?.isKeyWindow == true ? .controlAccentColor : .tertiaryLabelColor
+    }
+
     var fraction: Double {
         guard let source else { return 0 }
         let span = source.maxValue - source.minValue
@@ -95,7 +112,7 @@ final class InstantProgressBar: NSView {
         guard fraction > 0 else { return }
         var filled = track
         filled.size.width = max(height, track.width * fraction)
-        NSColor.controlAccentColor.setFill()
+        fillColor.setFill()
         NSBezierPath(roundedRect: filled, xRadius: height / 2, yRadius: height / 2).fill()
     }
 }
