@@ -70,10 +70,12 @@ struct ServerSupervisorTests {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let stub = try StubServer(in: folder, ignoringSIGTERM: true)
-        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, stopGracePeriod: .milliseconds(300))
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, logURL: stub.log, stopGracePeriod: .milliseconds(300))
         supervisor.start()
         #expect(supervisor.state == .loading)
         let pid = try await stub.waitForLaunch(1)
+        #expect(supervisor.serverLogURL == stub.log)
+        #expect(FileManager.default.fileExists(atPath: stub.log.path(percentEncoded: false)))
 
         let started = ContinuousClock.now
         supervisor.stop()
@@ -88,7 +90,7 @@ struct ServerSupervisorTests {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let stub = try StubServer(in: folder)
-        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config)
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, logURL: stub.log)
 
         #expect(supervisor.requestSecretURL == nil)
         supervisor.shareOnNetwork = true
@@ -108,7 +110,7 @@ struct ServerSupervisorTests {
         config.shareOnNetwork = true
         config.networkAuth = .apiKey
         try config.save(to: stub.config)
-        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, stopGracePeriod: .seconds(2))
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, logURL: stub.log, stopGracePeriod: .seconds(2))
 
         supervisor.start()
         _ = try await stub.waitForLaunch(1)
@@ -125,7 +127,7 @@ struct ServerSupervisorTests {
         config.shareOnNetwork = true
         config.networkAuth = .password
         try config.save(to: stub.config)
-        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, stopGracePeriod: .seconds(2))
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, logURL: stub.log, stopGracePeriod: .seconds(2))
 
         supervisor.start()
 
@@ -137,7 +139,7 @@ struct ServerSupervisorTests {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let stub = try StubServer(in: folder)
-        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, stopGracePeriod: .seconds(5))
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config, logURL: stub.log, stopGracePeriod: .seconds(5))
         supervisor.start()
         let pid = try await stub.waitForLaunch(1)
 
