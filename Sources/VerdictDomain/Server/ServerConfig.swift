@@ -14,6 +14,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public var kvCacheType: KVCacheType
     public var shareOnNetwork: Bool
     public var networkAuth: NetworkAuth
+    public var runtimeTuning: RuntimeTuning
 
     public init(
         port: ServerPort = .default,
@@ -25,7 +26,8 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         batchSize: Int = 32_768,
         kvCacheType: KVCacheType = .f16,
         shareOnNetwork: Bool = false,
-        networkAuth: NetworkAuth = .none
+        networkAuth: NetworkAuth = .none,
+        runtimeTuning: RuntimeTuning = .automatic
     ) {
         self.port = port
         self.modelPath = modelPath
@@ -37,6 +39,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         self.kvCacheType = kvCacheType
         self.shareOnNetwork = shareOnNetwork
         self.networkAuth = networkAuth
+        self.runtimeTuning = runtimeTuning
     }
 
     public init(from decoder: any Decoder) throws {
@@ -52,6 +55,25 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         kvCacheType = (try? container.decodeIfPresent(KVCacheType.self, forKey: .kvCacheType)) ?? .f16
         shareOnNetwork = try container.decodeIfPresent(Bool.self, forKey: .shareOnNetwork) ?? false
         networkAuth = (try? container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth)) ?? .none
+        runtimeTuning = (try? container.decodeIfPresent(RuntimeTuning.self, forKey: .runtimeTuning)) ?? .automatic
+    }
+
+    public var runtimeSizes: RuntimeSizes {
+        get { RuntimeSizes(contextSize: contextSize, parallelSlots: parallelSlots, batchSize: batchSize) }
+        set {
+            contextSize = newValue.contextSize
+            parallelSlots = newValue.parallelSlots
+            batchSize = newValue.batchSize
+        }
+    }
+
+    public func followingRecommendation(of release: ModelRelease?, physicalMemory: UInt64) -> ServerConfig {
+        guard runtimeTuning == .automatic, let release, ModelRelease.verdictChosenRuntimeSizes.contains(runtimeSizes) else {
+            return self
+        }
+        var config = self
+        config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: physicalMemory).sizes
+        return config
     }
 
     public static func defaultConfig(modelsRoot: URL, physicalMemory: UInt64) -> ServerConfig {
@@ -64,7 +86,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public static func decodeStored(from data: Data) throws -> StoredServerConfig {
         struct Stored: Decodable {
             enum Keys: String, CodingKey {
-                case port, contextSize, parallelSlots, batchSize, kvCacheType, networkAuth
+                case port, contextSize, parallelSlots, batchSize, kvCacheType, networkAuth, runtimeTuning
             }
 
             let port: Int
@@ -73,6 +95,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             let batchSize: Int
             let kvCacheType: String?
             let networkAuth: String?
+            let runtimeTuning: String?
 
             init(from decoder: any Decoder) throws {
                 let container = try decoder.container(keyedBy: Keys.self)
@@ -82,6 +105,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
                 batchSize = try container.decode(Int.self, forKey: .batchSize)
                 kvCacheType = Self.unknownValue(KVCacheType.self, in: container, forKey: .kvCacheType)
                 networkAuth = Self.unknownValue(NetworkAuth.self, in: container, forKey: .networkAuth)
+                runtimeTuning = Self.unknownValue(RuntimeTuning.self, in: container, forKey: .runtimeTuning)
             }
 
             private static func unknownValue<Value: RawRepresentable<String>>(_ type: Value.Type, in container: KeyedDecodingContainer<Keys>, forKey key: Keys) -> String? {
@@ -108,6 +132,9 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         }
         if let value = stored.networkAuth {
             repairs.append("config.json sets networkAuth to \(value), which Verdict does not know. Verdict uses \(config.networkAuth.rawValue).")
+        }
+        if let value = stored.runtimeTuning {
+            repairs.append("config.json sets runtimeTuning to \(value), which Verdict does not know. Verdict uses \(config.runtimeTuning.rawValue).")
         }
         return StoredServerConfig(config: config, repairs: repairs)
     }

@@ -186,6 +186,66 @@ struct ServerSupervisorTests {
         #expect(try fixture.configStore.loadOrCreate().kvCacheType == .f16)
     }
 
+    private static func catalogConfig(_ release: ModelRelease, sizes: RuntimeSizes) -> ServerConfig {
+        var config = ServerConfig(modelPath: "", mmprojPath: nil)
+        release.apply(to: &config, root: URL(filePath: "/models"))
+        config.runtimeSizes = sizes
+        return config
+    }
+
+    @Test func loadingAConfigWithSizesVerdictChoseMovesThemToThisModelAndMac() async throws {
+        let legacy = Self.catalogConfig(.decider27BQ4, sizes: RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768))
+        let fixture = makeFixture(config: legacy, physicalMemory: 128 * ModelRelease.gibibyte)
+        let wide = RuntimeSizes(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536)
+
+        #expect(fixture.supervisor.config.runtimeSizes == wide)
+        #expect(try fixture.configStore.loadOrCreate().runtimeSizes == wide)
+        #expect(fixture.supervisor.recommendedRuntime == nil)
+
+        fixture.supervisor.start()
+        #expect(fixture.runtime.launches.last?.config.runtimeSizes == wide)
+        fixture.supervisor.stop()
+    }
+
+    @Test func handSetSizesAreKeptAndUseRecommendedReplacesThem() async throws {
+        let custom = RuntimeSizes(contextSize: 50_000, parallelSlots: 2, batchSize: 25_000)
+        var pinned = Self.catalogConfig(.decider27BQ4, sizes: custom)
+        pinned.runtimeTuning = .manual
+        let fixture = makeFixture(config: pinned, physicalMemory: 128 * ModelRelease.gibibyte)
+        let wide = RuntimeSizes(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536)
+
+        #expect(fixture.supervisor.config.runtimeSizes == custom)
+        #expect(fixture.configStore.saveCount == 0)
+        #expect(fixture.supervisor.recommendedRuntime == wide)
+
+        fixture.supervisor.useRecommendedRuntime()
+        await fixture.supervisor.waitForPendingRestart()
+        let saved = try fixture.configStore.loadOrCreate()
+        #expect(saved.runtimeSizes == wide)
+        #expect(saved.runtimeTuning == .automatic)
+        #expect(fixture.supervisor.recommendedRuntime == nil)
+    }
+
+    @Test func aFailedSaveOfTheFollowedSizesStillLaunchesWithThem() throws {
+        let legacy = Self.catalogConfig(.decider27BQ4, sizes: RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768))
+        let configStore = InMemoryConfigStore(initial: legacy)
+        configStore.setSaveError(CocoaError(.fileWriteNoPermission))
+        let storage = InMemoryModelStorage()
+        storage.setFile(atPath: legacy.modelPath, size: 1024)
+        let supervisor = ServerSupervisor(
+            configStore: configStore,
+            secretStore: InMemorySecretStore(),
+            runtime: FakeInferenceRuntime(),
+            modelStorage: storage,
+            system: FakeSystemEnvironment(physicalMemoryBytes: 128 * ModelRelease.gibibyte),
+            stopGracePeriod: .milliseconds(50),
+            crashRestartDelay: .zero,
+            healthPolicy: .fast
+        )
+        #expect(supervisor.config.runtimeSizes == RuntimeSizes(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536))
+        #expect(supervisor.configError?.hasPrefix("Could not save the recommended context") == true)
+    }
+
     @Test func useLocalModelAttachesSiblingProjectorAndInfersAlias() async throws {
         let fixture = makeFixture()
         let modelURL = URL(filePath: "/custom/pplx-decider-v1.3-Q4_K_M.gguf")

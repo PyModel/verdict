@@ -23,6 +23,64 @@ struct ServerDomainTests {
         #expect(stored.repairs.first?.contains("port \(port)") == true)
     }
 
+    @Test(arguments: [
+        (131_072, 2, 65_536, 65_536),
+        (65_536, 2, 16_384, 16_384),
+        (65_536, 1, 32_768, 32_768),
+        (16_384, 4, 32_768, 4_096),
+    ])
+    func eachRequestGetsTheSmallerOfItsSlotAndTheBatch(context: Int, slots: Int, batch: Int, limit: Int) {
+        let config = ServerConfig(modelPath: "/m.gguf", mmprojPath: nil, contextSize: context, parallelSlots: slots, batchSize: batch)
+        #expect(config.runtimeSizes.tokensPerRequest == limit)
+    }
+
+    static func config27B(_ sizes: RuntimeSizes, tuning: RuntimeTuning = .automatic, kv: KVCacheType = .q4_0) -> ServerConfig {
+        var config = ServerConfig(modelPath: "", mmprojPath: nil, kvCacheType: kv, runtimeTuning: tuning)
+        ModelRelease.decider27BQ4.apply(to: &config, root: URL(filePath: "/models"))
+        config.runtimeSizes = sizes
+        return config
+    }
+
+    @Test func sizesVerdictChoseFollowTheModelAndThisMac() {
+        let legacy = Self.config27B(RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768))
+        let followed = legacy.followingRecommendation(of: .decider27BQ4, physicalMemory: 128 * ModelRelease.gibibyte)
+        #expect(followed.runtimeSizes == RuntimeSizes(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536))
+        #expect(followed.kvCacheType == .q4_0)
+        #expect(followed.runtimeTuning == .automatic)
+
+        let smallMac = legacy.followingRecommendation(of: .decider27BQ4, physicalMemory: 32 * ModelRelease.gibibyte)
+        #expect(smallMac.runtimeSizes == RuntimeSizes(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384))
+    }
+
+    @Test(arguments: [
+        (RuntimeSizes(contextSize: 50_000, parallelSlots: 2, batchSize: 25_000), RuntimeTuning.automatic),
+        (RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768), RuntimeTuning.manual),
+    ])
+    func handSetOrPinnedSizesAreKept(sizes: RuntimeSizes, tuning: RuntimeTuning) {
+        let config = Self.config27B(sizes, tuning: tuning)
+        #expect(config.followingRecommendation(of: .decider27BQ4, physicalMemory: 128 * ModelRelease.gibibyte) == config)
+    }
+
+    @Test func aModelOutsideTheCatalogKeepsItsSizes() {
+        let config = Self.config27B(RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768))
+        #expect(config.followingRecommendation(of: nil, physicalMemory: 128 * ModelRelease.gibibyte) == config)
+    }
+
+    @Test func runtimeTuningIsReadWrittenAndRepaired() throws {
+        let base = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080"#
+        #expect(try ServerConfig.decodeStored(from: Data((base + "}").utf8)).config.runtimeTuning == .automatic)
+        #expect(try ServerConfig.decodeStored(from: Data((base + #","runtimeTuning":"manual"}"#).utf8)).config.runtimeTuning == .manual)
+
+        let unknown = try ServerConfig.decodeStored(from: Data((base + #","runtimeTuning":"sometimes"}"#).utf8))
+        #expect(unknown.config.runtimeTuning == .automatic)
+        #expect(unknown.repairs == ["config.json sets runtimeTuning to \"sometimes\", which Verdict does not know. Verdict uses automatic."])
+
+        let pinned = ServerConfig(modelPath: "/m.gguf", mmprojPath: nil, runtimeTuning: .manual)
+        let written = try JSONEncoder().encode(pinned)
+        #expect(String(decoding: written, as: UTF8.self).contains(#""runtimeTuning":"manual""#))
+        #expect(try JSONDecoder().decode(ServerConfig.self, from: written) == pinned)
+    }
+
     @Test func urlsUsePortAndHost() throws {
         let config = ServerConfig(port: try #require(ServerPort(rawValue: 8080)), modelPath: "/m.gguf", mmprojPath: nil)
         #expect(config.baseURL.absoluteString == "http://127.0.0.1:8080")

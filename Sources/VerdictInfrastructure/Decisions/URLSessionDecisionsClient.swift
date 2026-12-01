@@ -7,7 +7,7 @@ public struct URLSessionDecisionsClient: DecisionsTransport {
     private let session: URLSession
     private let timeout: TimeInterval
 
-    public init(session: URLSession = .shared, timeout: TimeInterval = 120) {
+    public init(session: URLSession = .shared, timeout: TimeInterval = 600) {
         self.session = session
         self.timeout = timeout
     }
@@ -50,18 +50,36 @@ public struct URLSessionDecisionsClient: DecisionsTransport {
         case 401:
             throw DecisionsError.unauthorized
         default:
-            throw DecisionsError.server(status: http.statusCode, message: Self.errorMessage(in: data))
+            throw Self.error(status: http.statusCode, in: data)
         }
     }
 
-    static func errorMessage(in data: Data) -> String {
+    static func error(status: Int, in data: Data) -> DecisionsError {
         struct Wire: Decodable {
-            struct Detail: Decodable { let message: String }
+            struct Detail: Decodable {
+                let message: String
+                let type: String?
+                let promptTokens: Int?
+                let contextSize: Int?
+
+                enum CodingKeys: String, CodingKey {
+                    case message, type
+                    case promptTokens = "n_prompt_tokens"
+                    case contextSize = "n_ctx"
+                }
+            }
             let error: Detail
         }
-        if let wire = try? JSONDecoder().decode(Wire.self, from: data) {
-            return String(wire.error.message.prefix(300))
+        guard let detail = try? JSONDecoder().decode(Wire.self, from: data).error else {
+            return .server(status: status, message: String(decoding: data.prefix(300), as: UTF8.self))
         }
-        return String(decoding: data.prefix(300), as: UTF8.self)
+        if detail.type == "exceed_context_size_error", let tokens = detail.promptTokens, let limit = detail.contextSize {
+            return .inputTooLong(tokens: tokens, limit: limit)
+        }
+        if let match = detail.message.firstMatch(of: /^input \((\d+) tokens\) is too large to process\. increase the physical batch size \(current batch size: (\d+)\)/),
+           let tokens = Int(match.1), let limit = Int(match.2) {
+            return .inputTooLong(tokens: tokens, limit: limit)
+        }
+        return .server(status: status, message: String(detail.message.prefix(300)))
     }
 }

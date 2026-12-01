@@ -170,14 +170,22 @@ edits, choose **Restart Server** from the menu.
 | `modelAlias` | `pplx-decider-flash-v1.3` | the `model` name reported in responses |
 | `contextSize` | `65536` | total context, shared by the slots |
 | `parallelSlots` | `2` | requests served at once |
-| `batchSize` | `32768` | batch size; must hold the longest prompt, since a question is read in one pass |
+| `batchSize` | `32768` | batch size; a request is read in one pass, so it holds at most the smaller of `batchSize` and `contextSize / parallelSlots` tokens (the Model page shows this as tokens per request) |
 | `kvCacheType` | `f16` | KV cache type (`f16`, `q8_0`, `q4_0`); `f16` is fastest on M5, `q8_0` reduces RAM. A config without it loads as `f16` |
+| `runtimeTuning` | `automatic` | `manual` keeps `contextSize`, `parallelSlots` and `batchSize` as written |
 
 The defaults above are for Macs with 16 GB or more. `contextSize`, `parallelSlots`, `batchSize` and `kvCacheType` are
 set from the model and this Mac's memory when Verdict creates the config and whenever you switch models: under 16 GB,
 Flash uses `16384`, `1`, `16384` and `q8_0`. 27B Q4_K_M uses `16384`, `1`, `16384` and `q8_0` under 48 GB, and
 `32768`, `2`, `16384` and `f16` under 96 GB. 27B Q8_0 uses `16384`, `1`, `16384` and `q8_0` under 64 GB, and `32768`,
-`1`, `32768` and `f16` under 96 GB. With 96 GB or more, both 27B models use the defaults above.
+`1`, `32768` and `f16` under 96 GB. With 96 GB or more, both 27B models use `131072`, `2`, `65536` and `f16`, so each
+request can hold 65,536 tokens; the model was trained for 262,144.
+
+Each time Verdict loads `config.json`, it moves `contextSize`, `parallelSlots` and `batchSize` to the values for the
+configured model and this Mac, as long as the three still match a combination Verdict itself chose, now or in an
+earlier version. Values you set by hand are kept, and the Model page then offers Use Recommended. Set
+`runtimeTuning` to `manual` to keep the values even when they match. `kvCacheType` is set only when you choose a
+model or pick it on the Model page.
 
 The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 

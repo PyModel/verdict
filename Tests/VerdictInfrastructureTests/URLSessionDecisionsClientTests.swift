@@ -76,6 +76,25 @@ struct URLSessionDecisionsClientTests {
         }
     }
 
+    @Test(arguments: [
+        (500, #"{"error":{"code":500,"message":"input (37399 tokens) is too large to process. increase the physical batch size (current batch size: 32768)","type":"server_error"}}"#, 37_399, 32_768),
+        (400, #"{"error":{"code":400,"message":"request (70000 tokens) exceeds the available context size (65536 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":70000,"n_ctx":65536}}"#, 70_000, 65_536),
+    ])
+    func anInputOverTheServerLimitNamesBothSizes(status: Int, body: String, tokens: Int, limit: Int) async throws {
+        let (session, url) = StubProtocol.session(replying: status, body: body)
+        await #expect(throws: DecisionsError.inputTooLong(tokens: tokens, limit: limit)) {
+            try await URLSessionDecisionsClient(session: session).send(Self.verifyRequest, to: DecisionEndpoint(url: url))
+        }
+    }
+
+    @Test func aContextErrorWithoutSizesKeepsTheServerMessage() async throws {
+        let body = #"{"error":{"code":400,"message":"the question and its options (40000 tokens) are too large to process. increase the batch size (current batch size: 32768)","type":"invalid_request_error"}}"#
+        let (session, url) = StubProtocol.session(replying: 400, body: body)
+        await #expect(throws: DecisionsError.server(status: 400, message: "the question and its options (40000 tokens) are too large to process. increase the batch size (current batch size: 32768)")) {
+            try await URLSessionDecisionsClient(session: session).send(Self.verifyRequest, to: DecisionEndpoint(url: url))
+        }
+    }
+
     @Test func aReplyLargerThanTheCapIsRefused() async throws {
         let body = String(repeating: "x", count: URLSessionDecisionsClient.maxResponseBytes + 1)
         let (session, url) = StubProtocol.session(replying: 200, body: body)

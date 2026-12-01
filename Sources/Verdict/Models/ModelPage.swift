@@ -30,13 +30,21 @@ struct ModelPage: View {
                 )
                 ControlCard("Runtime configuration") {
                     HStack(spacing: 0) {
-                        RuntimeMetric(title: "Context size", value: config.contextSize)
+                        RuntimeMetric(title: "Tokens per request", value: config.runtimeSizes.tokensPerRequest)
                         Divider()
                         RuntimeMetric(title: "Parallel slots", value: config.parallelSlots)
+                        Divider()
+                        RuntimeMetric(title: "Total context", value: config.contextSize)
                         Divider()
                         RuntimeMetric(title: "Batch size", value: config.batchSize)
                     }
                     .fixedSize(horizontal: false, vertical: true)
+                    if let recommended = supervisor.recommendedRuntime {
+                        Divider()
+                        ControlRow("Recommended for this Mac", detail: Self.describe(recommended)) {
+                            Button("Use Recommended", action: supervisor.useRecommendedRuntime)
+                        }
+                    }
                     Divider()
                     ControlRow("KV cache", detail: "FP16 is fastest on Apple M5; Q8_0 cuts memory on 24–36 GB Macs") {
                         Picker("KV cache", selection: $supervisor.kvCacheType) {
@@ -68,6 +76,10 @@ struct ModelPage: View {
     private func openPicker() {
         picker.prepare(selecting: nil)
         showsPicker = true
+    }
+
+    private static func describe(_ sizes: RuntimeSizes) -> String {
+        "\(sizes.tokensPerRequest.formatted()) tokens per request: \(sizes.contextSize.formatted()) context, \(sizes.parallelSlots) slots, \(sizes.batchSize.formatted()) batch"
     }
 }
 

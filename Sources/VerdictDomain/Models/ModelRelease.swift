@@ -72,6 +72,23 @@ public struct ModelRuntimeDefaults: Equatable, Hashable, Sendable {
         self.batchSize = batchSize
         self.kvCacheType = kvCacheType
     }
+
+    public var sizes: RuntimeSizes {
+        RuntimeSizes(contextSize: contextSize, parallelSlots: parallelSlots, batchSize: batchSize)
+    }
+}
+
+struct RuntimeTiers {
+    let below: [(gibibytes: UInt64, defaults: ModelRuntimeDefaults)]
+    let otherwise: ModelRuntimeDefaults
+
+    func defaults(forPhysicalMemory bytes: UInt64) -> ModelRuntimeDefaults {
+        below.first { bytes < $0.gibibytes * ModelRelease.gibibyte }?.defaults ?? otherwise
+    }
+
+    var all: [ModelRuntimeDefaults] {
+        below.map(\.defaults) + [otherwise]
+    }
 }
 
 public struct ModelRelease: Hashable, Identifiable, Sendable {
@@ -203,29 +220,37 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         return .insufficient
     }
 
+    public static let earlierRuntimeSizes: Set<RuntimeSizes> = [
+        RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768),
+    ]
+
+    public static let verdictChosenRuntimeSizes: Set<RuntimeSizes> = Set(
+        catalog.flatMap { $0.runtimeTiers.all.map(\.sizes) }
+    ).union(earlierRuntimeSizes)
+
     public func runtimeDefaults(forPhysicalMemory bytes: UInt64) -> ModelRuntimeDefaults {
+        runtimeTiers.defaults(forPhysicalMemory: bytes)
+    }
+
+    var runtimeTiers: RuntimeTiers {
+        let small = ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0)
+        let wide = ModelRuntimeDefaults(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536, kvCacheType: .f16)
         if minimumMemoryBytes >= 48 * Self.gibibyte {
-            if bytes < 64 * Self.gibibyte {
-                return ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0)
-            }
-            if bytes < 96 * Self.gibibyte {
-                return ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 1, batchSize: 32_768, kvCacheType: .f16)
-            }
-            return ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16)
+            return RuntimeTiers(
+                below: [(64, small), (96, ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 1, batchSize: 32_768, kvCacheType: .f16))],
+                otherwise: wide
+            )
         }
         if minimumMemoryBytes >= 24 * Self.gibibyte {
-            if bytes < 48 * Self.gibibyte {
-                return ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0)
-            }
-            if bytes < 96 * Self.gibibyte {
-                return ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384, kvCacheType: .f16)
-            }
-            return ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16)
+            return RuntimeTiers(
+                below: [(48, small), (96, ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384, kvCacheType: .f16))],
+                otherwise: wide
+            )
         }
-        if bytes < 16 * Self.gibibyte {
-            return ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0)
-        }
-        return ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16)
+        return RuntimeTiers(
+            below: [(16, small)],
+            otherwise: ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16)
+        )
     }
 
     public func folder(in root: URL) -> URL {

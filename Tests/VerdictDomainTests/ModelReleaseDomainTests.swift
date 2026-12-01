@@ -59,8 +59,43 @@ struct ModelReleaseDomainTests {
             == ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0))
         #expect(ModelRelease.decider27BQ4.runtimeDefaults(forPhysicalMemory: 64 * giB)
             == ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384, kvCacheType: .f16))
+        #expect(ModelRelease.decider27BQ4.runtimeDefaults(forPhysicalMemory: 96 * giB)
+            == ModelRuntimeDefaults(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536, kvCacheType: .f16))
         #expect(ModelRelease.decider27BQ8.runtimeDefaults(forPhysicalMemory: 128 * giB)
-            == ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16))
+            == ModelRuntimeDefaults(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536, kvCacheType: .f16))
+    }
+
+    @Test(arguments: [
+        (ModelRelease.deciderFlash, UInt64(16), 16_384, 65_536),
+        (ModelRelease.decider27BQ4, UInt64(48), 16_384, 32_768),
+        (ModelRelease.decider27BQ4, UInt64(96), 32_768, 131_072),
+        (ModelRelease.decider27BQ8, UInt64(64), 16_384, 32_768),
+        (ModelRelease.decider27BQ8, UInt64(96), 32_768, 131_072),
+    ])
+    func eachTierStartsAtItsExactMemorySize(release: ModelRelease, gigabytes: UInt64, below: Int, from: Int) {
+        let edge = gigabytes * ModelRelease.gibibyte
+        #expect(release.runtimeDefaults(forPhysicalMemory: edge - 1).contextSize == below)
+        #expect(release.runtimeDefaults(forPhysicalMemory: edge).contextSize == from)
+    }
+
+    @Test func everyDefaultVerdictChoseIsRecognisedAsItsOwn() {
+        for release in ModelRelease.catalog {
+            for gigabytes: UInt64 in [8, 16, 24, 32, 48, 64, 96, 128, 192] {
+                let sizes = release.runtimeDefaults(forPhysicalMemory: gigabytes * ModelRelease.gibibyte).sizes
+                #expect(ModelRelease.verdictChosenRuntimeSizes.contains(sizes))
+            }
+        }
+        #expect(ModelRelease.verdictChosenRuntimeSizes.contains(RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768)))
+        #expect(!ModelRelease.verdictChosenRuntimeSizes.contains(RuntimeSizes(contextSize: 50_000, parallelSlots: 2, batchSize: 25_000)))
+    }
+
+    @Test(arguments: ModelRelease.catalog)
+    func everyDefaultBatchHoldsAWholeSlot(release: ModelRelease) {
+        for gigabytes: UInt64 in [8, 16, 24, 32, 48, 64, 96, 128, 192] {
+            let defaults = release.runtimeDefaults(forPhysicalMemory: gigabytes * ModelRelease.gibibyte)
+            #expect(defaults.contextSize % defaults.parallelSlots == 0)
+            #expect(defaults.batchSize == defaults.contextSize / defaults.parallelSlots, "\(release.id) at \(gigabytes) GB")
+        }
     }
 
     @Test(arguments: [

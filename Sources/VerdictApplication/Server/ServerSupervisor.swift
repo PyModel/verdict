@@ -181,6 +181,29 @@ public final class ServerSupervisor {
         }
     }
 
+    public var recommendedRuntime: RuntimeSizes? {
+        guard let release = catalogRelease(for: config) else { return nil }
+        let recommended = release.runtimeDefaults(forPhysicalMemory: system.physicalMemoryBytes).sizes
+        return recommended == config.runtimeSizes ? nil : recommended
+    }
+
+    public func useRecommendedRuntime() {
+        let memory = system.physicalMemoryBytes
+        updateConfig { config in
+            guard let release = catalogRelease(for: config) else { return }
+            config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: memory).sizes
+            config.runtimeTuning = .automatic
+        }
+    }
+
+    private func followingRecommendation(_ config: ServerConfig) -> ServerConfig {
+        config.followingRecommendation(of: catalogRelease(for: config), physicalMemory: system.physicalMemoryBytes)
+    }
+
+    private func catalogRelease(for config: ServerConfig) -> ModelRelease? {
+        ModelRelease.catalog.first { modelStorage.matches($0, config: config) }
+    }
+
     public func useLocalModel(at modelURL: URL) throws -> ModelRelease? {
         let path = modelURL.path(percentEncoded: false)
         guard let name = GGUFFileName(path: path) else {
@@ -193,7 +216,7 @@ public final class ServerSupervisor {
             throw LocalModelError.notFirstShard(first)
         }
         let candidate = ServerConfig(modelPath: path, mmprojPath: nil)
-        if let release = ModelRelease.catalog.first(where: { modelStorage.matches($0, config: candidate) }) {
+        if let release = catalogRelease(for: candidate) {
             return release
         }
         let projector = try modelStorage.siblingProjector(nextTo: modelURL)
@@ -311,9 +334,12 @@ public final class ServerSupervisor {
     private func loadConfig() {
         do {
             let stored = try configStore.load()
-            config = stored.config
+            config = followingRecommendation(stored.config)
             configNotice = stored.repairs.isEmpty ? nil : stored.repairs.joined(separator: " ")
             configStatus = .loaded
+            if config != stored.config {
+                saveFollowedRecommendation()
+            }
         } catch {
             let reason = "Config file unreadable: \(error.localizedDescription)"
             configStatus = .unreadable(reason)
@@ -321,9 +347,20 @@ public final class ServerSupervisor {
         }
     }
 
-    private func updateConfig(_ change: (inout ServerConfig) -> Void) {
+    private func saveFollowedRecommendation() {
         do {
             var latest = try configStore.load().config
+            latest.runtimeSizes = followingRecommendation(latest).runtimeSizes
+            try configStore.save(latest)
+            configError = nil
+        } catch {
+            configError = "Could not save the recommended context: \(error.localizedDescription)"
+        }
+    }
+
+    private func updateConfig(_ change: (inout ServerConfig) -> Void) {
+        do {
+            var latest = followingRecommendation(try configStore.load().config)
             change(&latest)
             try configStore.save(latest)
         } catch {

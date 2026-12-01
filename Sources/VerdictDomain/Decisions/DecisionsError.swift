@@ -7,6 +7,7 @@ public enum DecisionsError: LocalizedError, Equatable {
     case server(status: Int, message: String)
     case tooLarge
     case timedOut
+    case inputTooLong(tokens: Int, limit: Int)
     case unreachable(String)
 
     public var errorDescription: String? {
@@ -17,6 +18,8 @@ public enum DecisionsError: LocalizedError, Equatable {
         case .server(let status, let message): "The server answered HTTP \(status). \(message)"
         case .tooLarge: "The reply is larger than 1 MB, so it was not read."
         case .timedOut: "The request timed out."
+        case .inputTooLong(let tokens, let limit):
+            "The input is \(tokens.formatted()) tokens, but the server reads at most \(limit.formatted()) per request. Shorten the input, or raise contextSize and batchSize in config.json."
         case .unreachable(let reason): "The server could not be reached. \(reason)"
         }
     }
