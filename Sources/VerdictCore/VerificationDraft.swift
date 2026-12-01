@@ -7,6 +7,11 @@ public struct VerificationDraft: Equatable, Sendable {
 
     public init() {}
 
+    public static func appending(_ pasted: String, to text: String) -> String {
+        guard !text.isEmpty else { return pasted }
+        return text.hasSuffix("\n") ? text + pasted : text + "\n" + pasted
+    }
+
     public subscript(field: DraftField) -> String {
         get {
             switch field {
