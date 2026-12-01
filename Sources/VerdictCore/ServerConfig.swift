@@ -104,6 +104,8 @@ public struct ServerConfig: Codable, Equatable, Sendable {
 
     public var healthURL: URL { endpoint("/health") }
 
+    public var systemOneURL: URL { endpoint("/v1/systemone") }
+
     public func networkDecisionsURL(hostName: String) -> URL { endpoint("/v1/decisions", host: hostName) }
 
     private func endpoint(_ path: String, host: String = loopbackHost) -> URL {
