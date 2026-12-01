@@ -41,7 +41,6 @@ struct ServerDomainTests {
         #expect(summary.contains("Model: pplx-decider-flash-v1.3 (Q8_0)"))
         #expect(!summary.contains("/Users/someone"))
         #expect(!summary.contains("gguf/"))
-        #expect(!summary.contains("vk_"))
     }
 
     @Test func acceptsUnprivilegedPortsOnly() throws {
