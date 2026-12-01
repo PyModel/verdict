@@ -42,38 +42,46 @@ struct ServerLogPage: View {
             Divider()
             if let error {
                 ContentUnavailableView("No Server Log", systemImage: "doc.text", description: Text(error))
+            } else if shownLines.isEmpty {
+                ContentUnavailableView.search(text: search)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView([.vertical, .horizontal]) {
-                        Text(shownText)
-                            .font(.callout.monospaced())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(DashboardMetrics.medium)
-                        Color.clear
-                            .frame(height: 1)
-                            .id("end")
+                    List(shownLines) { line in
+                        LogLineRow(line: line)
                     }
-                    .onChange(of: text) {
-                        if follows { proxy.scrollTo("end", anchor: .bottom) }
+                    .listStyle(.inset(alternatesRowBackgrounds: true))
+                    .onChange(of: lines) {
+                        scrollToEnd(proxy)
+                    }
+                    .onAppear {
+                        scrollToEnd(proxy)
                     }
                 }
             }
         }
         .navigationTitle("Server Log")
+        .navigationSubtitle("\(lines.count.formatted()) lines")
+        .searchable(text: $search, placement: .toolbar, prompt: "Filter")
         .task(id: follows) {
             await reload(repeating: follows)
         }
     }
 
+    private func scrollToEnd(_ proxy: ScrollViewProxy) {
+        guard follows, let last = shownLines.last else { return }
+        proxy.scrollTo(last.id, anchor: .bottom)
+    }
+
     private func copy() {
-        ServerActions.copy(shownText)
+        ServerActions.copy(shownLines.map(\.message).joined(separator: "\n"))
     }
 
     private func reload(repeating: Bool) async {
         repeat {
             do {
-                text = try await LogTail.read(ServerSupervisor.logURL)
+                let text = try await LogTail.read(ServerSupervisor.logURL)
+                let parsed = LogLine.parse(text)
+                if parsed != lines { lines = parsed }
                 error = nil
             } catch {
                 self.error = "Verdict has not written \(ServerSupervisor.logURL.path(percentEncoded: false)) yet."
