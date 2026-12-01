@@ -7,7 +7,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: pr-title-${{ github.event.pull_request.number }}
+  group: pr-title-${{ github.event.pull_request.number }}-${{ github.event.changes.title != null }}
   cancel-in-progress: true
 
 jobs:
