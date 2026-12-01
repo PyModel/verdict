@@ -13,9 +13,9 @@ import VerdictCore
 
 #Preview("Result states") {
     VStack(spacing: 20) {
-        ResultColumn(mode: .verify, run: .idle, isStale: false)
-        ResultColumn(mode: .verify, run: .running, isStale: false)
-        ResultColumn(mode: .verify, run: .failed(DecisionsError.timedOut.localizedDescription), isStale: false)
+        ResultColumn(mode: .verify, run: .idle, isStale: false, inspect: {})
+        ResultColumn(mode: .verify, run: .running, isStale: false, inspect: {})
+        ResultColumn(mode: .verify, run: .failed(DecisionsError.timedOut.localizedDescription), isStale: false, inspect: {})
     }
     .frame(width: 520, height: 900)
 }
