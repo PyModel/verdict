@@ -3,6 +3,7 @@ import VerdictCore
 
 struct SettingsView: View {
     @Bindable var supervisor: ServerSupervisor
+    let updates: UpdateModel
     let showOnboarding: () -> Void
 
     var body: some View {
@@ -41,6 +42,13 @@ struct SettingsView: View {
                 LabeledContent("Quantization", value: supervisor.config.modelVariant ?? "—")
                 LabeledContent("Status", value: supervisor.state.summary)
                 Button(supervisor.needsModel ? "Download Model…" : "Change Model…", action: showOnboarding)
+            }
+
+            UpdateSettingsSection(updates: updates)
+
+            Section("About") {
+                LabeledContent("Made by", value: "PyModel LLC")
+                Button("About Verdict", action: AboutPanel.show)
             }
 
             Section("Diagnostics") {
