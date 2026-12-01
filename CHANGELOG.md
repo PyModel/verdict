@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/PyModel/verdict/compare/v0.4.0...v0.5.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* keep the update progress bar moving and split toolbar buttons ([#34](https://github.com/PyModel/verdict/issues/34)) ([ebaae06](https://github.com/PyModel/verdict/commit/ebaae06875769e0c19ae4930c2e3ffadef290155))
+
 ## [0.4.0](https://github.com/PyModel/verdict/compare/v0.3.0...v0.4.0) (2026-12-01)
 
 
