@@ -84,6 +84,22 @@ struct ServerSupervisorTests {
         #expect(!FileManager.default.fileExists(atPath: supervisor.pidFileURL.path(percentEncoded: false)))
     }
 
+    @Test func theDashboardSendsASecretOnlyWhenNetworkSignInIsOn() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stub = try StubServer(in: folder)
+        let supervisor = ServerSupervisor(executableURL: stub.executable, configURL: stub.config)
+
+        #expect(supervisor.requestSecretURL == nil)
+        supervisor.shareOnNetwork = true
+        #expect(supervisor.requestSecretURL == nil)
+        supervisor.networkAuth = .apiKey
+        #expect(supervisor.requestSecretURL == supervisor.apiKeyURL)
+        supervisor.networkAuth = .password
+        #expect(supervisor.requestSecretURL == supervisor.passwordURL)
+        supervisor.stop()
+    }
+
     @Test(.timeLimit(.minutes(1))) func sharingOnTheNetworkCreatesThePrivateKeyBeforeLaunch() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -291,11 +307,15 @@ struct ServerSupervisorTests {
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         let pid = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
         var polls = 0
-        while ServerSupervisor.parentPID(of: pid) != 1, polls < 200 {
+        let path = executable.resolvingSymlinksInPath().path(percentEncoded: false)
+        func isExecedOrphan() -> Bool {
+            ServerSupervisor.parentPID(of: pid) == 1 && ServerSupervisor.executablePath(of: pid) == path
+        }
+        while !isExecedOrphan(), polls < 500 {
             try await Task.sleep(for: .milliseconds(10))
             polls += 1
         }
-        try #require(ServerSupervisor.parentPID(of: pid) == 1)
+        try #require(isExecedOrphan())
         return pid
     }
 }
