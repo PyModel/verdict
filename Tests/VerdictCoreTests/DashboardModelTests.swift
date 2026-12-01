@@ -113,6 +113,12 @@ actor Counter {
 
 @MainActor
 struct DashboardNavigationTests {
+    @Test func theDashboardOpensOnTheOverviewWithVerifyAsTheDefaultMode() {
+        let model = DashboardModel { _ in throw CancellationError() }
+        #expect(model.destination == .usage)
+        #expect(model.mode == .verify)
+    }
+
     @Test func leavingTheWorkspaceKeepsTheLastModeAndAModeShortcutReturnsToIt() {
         let model = DashboardModel { _ in throw CancellationError() }
         model.mode = .gate
