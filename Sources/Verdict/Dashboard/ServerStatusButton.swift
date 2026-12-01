@@ -41,6 +41,7 @@ struct ServerStatusButton: View {
             }
             .padding(DashboardMetrics.large)
             .frame(width: 340, alignment: .leading)
+            .background(InitialFocusClearer())
         }
     }
 

@@ -72,6 +72,7 @@ final class SoftwareUpdater {
         guard let updater else { return }
         NSApp.activate()
         updater.checkForUpdates()
+        WindowRaiser.raiseUpdater()
     }
 
     private func mirror<Value>(_ updater: SPUUpdater, _ keyPath: KeyPath<SPUUpdater, Value>, into apply: @escaping (SoftwareUpdater, Value) -> Void) {

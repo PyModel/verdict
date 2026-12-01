@@ -12,9 +12,14 @@ struct UpdatesPane: View {
             Section {
                 LabeledContent("Version", value: AppBuild.versionLine)
                 if updater.isAvailable {
-                    LabeledContent("Last checked", value: lastCheck)
-                    Button("Check for Updates…", action: updater.checkForUpdates)
-                        .disabled(!updater.canCheckForUpdates)
+                    LabeledContent("Last checked") {
+                        HStack(spacing: 12) {
+                            Text(lastCheck)
+                            Button("Check Now", action: updater.checkForUpdates)
+                                .controlSize(.small)
+                                .disabled(!updater.canCheckForUpdates)
+                        }
+                    }
                 } else {
                     Text("Updates are unavailable in this build. Signed releases from GitHub update themselves.")
                         .foregroundStyle(.secondary)
@@ -32,5 +37,7 @@ struct UpdatesPane: View {
             }
         }
         .formStyle(.grouped)
+        .scrollDisabled(true)
+        .frame(width: SettingsView.compactWidth)
     }
 }

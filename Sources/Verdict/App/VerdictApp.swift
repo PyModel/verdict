@@ -56,6 +56,7 @@ struct VerdictApp: App {
             SettingsView(
                 supervisor: container.supervisor,
                 updater: container.updater,
+                loginItem: container.loginItem,
                 reporter: container.reporter,
                 showOnboarding: { appDelegate.showOnboarding() }
             )
