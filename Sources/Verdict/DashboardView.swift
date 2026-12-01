@@ -13,7 +13,7 @@ struct DashboardView: View {
             DashboardSidebar(model: model)
                 .navigationSplitViewColumnWidth(min: 170, ideal: 205, max: 260)
         } detail: {
-            Group {
+            VStack(spacing: 0) {
                 switch model.destination {
                 case .decision:
                     DecisionWorkspace(supervisor: supervisor, model: model)
@@ -26,8 +26,6 @@ struct DashboardView: View {
                 case .agents:
                     AgentsPage(supervisor: supervisor)
                 }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
                 StatusBar(supervisor: supervisor, lastRun: model.run(for: model.mode))
             }
         }
@@ -43,6 +41,6 @@ struct DashboardView: View {
                 .help("Verdict Settings (⌘,)")
             }
         }
-        .frame(minWidth: 800, minHeight: 560)
+        .frame(minWidth: 800, minHeight: 620)
     }
 }
