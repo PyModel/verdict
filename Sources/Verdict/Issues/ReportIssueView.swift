@@ -72,7 +72,7 @@ struct ReportIssueView: View {
             ReportActions(
                 status: status,
                 canSend: crash != nil && !sending,
-                canOpen: !title.trimmingCharacters(in: .whitespaces).isEmpty || crash != nil,
+                canOpen: !sending && (!title.trimmingCharacters(in: .whitespaces).isEmpty || crash != nil),
                 cancel: close,
                 send: sendCrash,
                 open: openOnGitHub

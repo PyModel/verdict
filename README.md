@@ -175,8 +175,9 @@ edits, choose **Restart Server** from the menu.
 
 The defaults above are for Macs with 16 GB or more. `contextSize`, `parallelSlots`, `batchSize` and `kvCacheType` are
 set from the model and this Mac's memory when Verdict creates the config and whenever you switch models: under 16 GB,
-Flash uses `16384`, `1`, `16384` and `q8_0`; the 27B models use `16384`, `1`, `16384` and `q8_0` under 48 GB, and
-`32768`, `2`, `16384` and `f16` under 96 GB.
+Flash uses `16384`, `1`, `16384` and `q8_0`. 27B Q4_K_M uses `16384`, `1`, `16384` and `q8_0` under 48 GB, and
+`32768`, `2`, `16384` and `f16` under 96 GB. 27B Q8_0 uses `16384`, `1`, `16384` and `q8_0` under 64 GB, and `32768`,
+`1`, `32768` and `f16` under 96 GB. With 96 GB or more, both 27B models use the defaults above.
 
 The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 

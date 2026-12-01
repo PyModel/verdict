@@ -91,7 +91,7 @@ public final class ModelOnboardingModel {
     }
 
     public var hasSwitchedToSelection: Bool {
-        pendingStartID == selectedRelease.id && selectedIsActive
+        pendingStartID == selectedRelease.id && selectedIsActive && !downloader.isBusy && selectedPhase.failure(for: selectedRelease.id) == nil
     }
 
     public var selectedNeedsDownload: Bool {
@@ -117,6 +117,7 @@ public final class ModelOnboardingModel {
         guard let release = try supervisor.useLocalModel(at: url) else { return true }
         selectedRelease = release
         pendingStartID = nil
+        downloader.refreshAll()
         if downloader.isDownloaded(release) {
             startSelected()
         }

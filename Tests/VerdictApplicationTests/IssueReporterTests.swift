@@ -147,4 +147,19 @@ struct IssueReporterTests {
 
         #expect(preferences.date(forKey: IssueReporter.seenKey) == cutoff)
     }
+
+    @Test func aSendThatFinishesAfterTheReportClosedDoesNotMoveTheCutoffBack() async throws {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let older = sampleCrash(name: "Verdict-1.ips", modified: Date(timeIntervalSince1970: 2_000))
+        let newer = sampleCrash(name: "Verdict-2.ips", modified: Date(timeIntervalSince1970: 3_000))
+        let preferences = InMemoryPreferencesStore()
+        preferences.set(cutoff, forKey: IssueReporter.seenKey)
+        let reporter = IssueReporter(crashStore: FakeCrashReportStore(reports: [older, newer]), telemetry: FakeCrashTelemetryGateway(), preferences: preferences)
+        #expect(try await reporter.processNewCrashes())
+
+        reporter.markCrashesSeen()
+        reporter.markHandled(older)
+
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == newer.modified)
+    }
 }

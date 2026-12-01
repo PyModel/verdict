@@ -233,8 +233,14 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         var health = ServerHealth.loading
         var healthCheckGate: AsyncGate?
         var stopGate: AsyncGate?
+        var reclaimGate: AsyncGate?
         var crashOnLaunch: Int32?
         var launches: [LaunchRecord] = []
+    }
+
+    var reclaimGate: AsyncGate? {
+        get { lock.withLock { $0.reclaimGate } }
+        set { lock.withLock { $0.reclaimGate = newValue } }
     }
 
     var launchError: InferenceLaunchError? {
@@ -290,7 +296,11 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
     }
 
     func reclaimLeftoverServer(gracePeriod: Duration) async {
-        lock.withLock { $0.leftoverServerPorts = [] }
+        let gate = lock.withLock { state in
+            state.leftoverServerPorts = []
+            return state.reclaimGate
+        }
+        await gate?.wait()
     }
 
     func start(
@@ -335,6 +345,7 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
         var installedFiles: [String] = []
         var verified: Set<String> = []
         var verifyError: (any Error)?
+        var verifyGate: AsyncGate?
         var verifiedFiles: [String] = []
     }
 
@@ -383,7 +394,12 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
         lock.withLock { $0.verified.contains(release.location(of: file, in: root).path(percentEncoded: false)) }
     }
 
+    func setVerifyGate(_ gate: AsyncGate?) {
+        lock.withLock { $0.verifyGate = gate }
+    }
+
     func verifyInstalledFile(_ file: ModelFile, of release: ModelRelease) async throws {
+        await lock.withLock { $0.verifyGate }?.wait()
         try lock.withLock { state in
             if let error = state.verifyError { throw error }
             state.verified.insert(release.location(of: file, in: root).path(percentEncoded: false))
@@ -436,6 +452,7 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
             if let error = state.installError { throw error }
             let path = release.location(of: file, in: root).path(percentEncoded: false)
             state.existingPaths[path] = file.size
+            state.verified.insert(path)
             state.installedFiles.append(file.name)
         }
     }

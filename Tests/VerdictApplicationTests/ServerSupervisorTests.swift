@@ -209,6 +209,9 @@ struct ServerSupervisorTests {
         #expect(throws: LocalModelError.notGGUF("notes.txt")) {
             try fixture.supervisor.useLocalModel(at: URL(filePath: "/custom/notes.txt"))
         }
+        #expect(throws: LocalModelError.notFirstShard("Qwen3-235B-Q4_K_M-00001-of-00003.gguf")) {
+            try fixture.supervisor.useLocalModel(at: URL(filePath: "/custom/Qwen3-235B-Q4_K_M-00002-of-00003.gguf"))
+        }
         #expect(fixture.configStore.saveCount == 0)
     }
 
@@ -496,6 +499,28 @@ struct ServerSupervisorTests {
 
         #expect(fixture.supervisor.state == .stopped)
         #expect(fixture.runtime.launches.count == 1)
+    }
+
+    @Test func startWhileAStopQueueIsStillReclaimingWaitsForItInsteadOfLaunching() async throws {
+        let fixture = makeFixture(healthPolicy: Self.impatient)
+        fixture.runtime.health = .unreachable
+        fixture.supervisor.start()
+        let otherPort = try #require(ServerPort(rawValue: 9100))
+        fixture.runtime.leftoverServerPorts = [otherPort]
+        let reclaiming = AsyncGate()
+        fixture.runtime.reclaimGate = reclaiming
+        #expect(await within { if case .failed = fixture.supervisor.state { true } else { false } })
+        #expect(await within { !fixture.runtime.hasLeftoverServer() })
+
+        fixture.runtime.health = .ready
+        fixture.supervisor.start()
+        #expect(fixture.runtime.launches.count == 1)
+        #expect(fixture.supervisor.state == .loading)
+
+        await reclaiming.open()
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(fixture.runtime.launches.count == 2)
+        #expect(await within { fixture.supervisor.state == .ready(images: true) })
     }
 }
 

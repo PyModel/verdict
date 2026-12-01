@@ -84,6 +84,12 @@ struct ModelReleaseDomainTests {
         #expect(name.isProjector == isProjector)
     }
 
+    @Test func aLaterShardNamesItsFirstPart() throws {
+        #expect(try #require(GGUFFileName(path: "/m/Q-Q4_K_M-00002-of-00003.gguf")).firstShardFileName == "Q-Q4_K_M-00001-of-00003.gguf")
+        #expect(try #require(GGUFFileName(path: "/m/Q-Q4_K_M-00001-of-00003.gguf")).firstShardFileName == nil)
+        #expect(try #require(GGUFFileName(path: "/m/Q-Q4_K_M.gguf")).firstShardFileName == nil)
+    }
+
     @Test func pathsThatAreNotGGUFFilesHaveNoName() {
         for path in ["", "/", "/m/model.bin", "/m/.gguf", "relative-dir-name"] {
             #expect(GGUFFileName(path: path) == nil, "\(path)")

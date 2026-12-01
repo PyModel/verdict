@@ -74,6 +74,7 @@ public final class IssueReporter {
     }
 
     public func markHandled(_ crash: CrashReport) {
+        guard crashes.contains(where: { $0.fileName == crash.fileName }) else { return }
         crashes.removeAll { $0.fileName == crash.fileName }
         if crashes.isEmpty {
             markSeen(through: [pendingSeenCutoff, crash.modified].compactMap(\.self).max())

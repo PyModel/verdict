@@ -110,14 +110,14 @@ public final class ModelDownloader {
             guard missing.isEmpty else {
                 throw ModelDownloadError(message: "\(release.name) is not hosted for download yet. Place its GGUF files in \(folder.path(percentEncoded: false)).")
             }
-            for file in release.files where !storage.isVerified(file, of: release) {
-                phase = .verifying(releaseID: release.id, file: file.name)
-                try await storage.verifyInstalledFile(file, of: release)
-            }
+            try await verifyUnstampedFiles(of: release)
             return
         }
 
-        guard !missing.isEmpty else { return }
+        guard !missing.isEmpty else {
+            try await verifyUnstampedFiles(of: release)
+            return
+        }
         try storage.requireFreeSpace(missing.reduce(0) { $0 + $1.size }, for: release)
 
         var received = release.downloadSize - missing.reduce(0) { $0 + $1.size }
@@ -134,6 +134,14 @@ public final class ModelDownloader {
             try await storage.installVerifiedFile(from: temporary, file: file, of: release)
             received += file.size
             phase = .downloading(releaseID: release.id, received: received, total: total)
+        }
+        try await verifyUnstampedFiles(of: release)
+    }
+
+    private func verifyUnstampedFiles(of release: ModelRelease) async throws {
+        for file in release.files where !storage.isVerified(file, of: release) {
+            phase = .verifying(releaseID: release.id, file: file.name)
+            try await storage.verifyInstalledFile(file, of: release)
         }
     }
 

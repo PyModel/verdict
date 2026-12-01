@@ -248,4 +248,34 @@ struct ModelOnboardingModelTests {
         model.loadState()
         #expect(model.rowStatus(for: .deciderFlash) == .inUse)
     }
+
+    @Test func aHandPlacedFileOfAHostedModelIsVerifiedOnceBeforeUse() async throws {
+        let (model, _, downloader, _, storage, transfer, _) = makeFixture()
+        let release = ModelRelease.deciderFlash
+        storage.markPresent(release)
+
+        _ = try model.useLocalFile(at: release.location(of: release.model, in: storage.root))
+        await downloader.waitForCurrentDownload()
+
+        #expect(Set(storage.verifiedFiles) == Set(release.files.map(\.name)))
+        #expect(transfer.requests.isEmpty)
+    }
+
+    @Test func pickingTheInUseModelsFileKeepsTheSheetOpenUntilItsCheckEndsAndShowsAFailure() async throws {
+        let (model, _, downloader, _, storage, _, _) = makeFixture()
+        let release = ModelRelease.deciderFlash
+        storage.markPresent(release)
+        storage.setVerifyError(ModelDownloadError(message: "checksum mismatch"))
+        let checking = AsyncGate()
+        storage.setVerifyGate(checking)
+
+        _ = try model.useLocalFile(at: release.location(of: release.model, in: storage.root))
+        #expect(await eventually { downloader.isBusy })
+        #expect(!model.hasSwitchedToSelection)
+
+        await checking.open()
+        await downloader.waitForCurrentDownload()
+        #expect(!model.hasSwitchedToSelection)
+        #expect(model.selectedPhase.failure(for: release.id) != nil)
+    }
 }

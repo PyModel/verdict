@@ -166,4 +166,15 @@ struct ModelDownloaderTests {
         #expect(!switched)
         #expect(downloader.phase == .idle)
     }
+
+    @Test func freshlyDownloadedFilesAreNotHashedASecondTime() async {
+        let storage = InMemoryModelStorage()
+        let downloader = ModelDownloader(storage: storage, transfer: FakeArtifactTransfer())
+
+        downloader.download(.deciderFlash, token: nil) {}
+        await downloader.waitForCurrentDownload()
+
+        #expect(downloader.phase == .finished(releaseID: ModelRelease.deciderFlash.id))
+        #expect(storage.verifiedFiles.isEmpty)
+    }
 }

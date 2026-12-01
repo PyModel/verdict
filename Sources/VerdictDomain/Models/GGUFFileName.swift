@@ -5,6 +5,7 @@ public struct GGUFFileName: Equatable, Hashable, Sendable {
     public let quantization: String?
     public let modelName: String
     public let isProjector: Bool
+    public let firstShardFileName: String?
 
     public init?(path: String) {
         guard let fileName = path.split(separator: "/").last.map(String.init),
@@ -12,8 +13,12 @@ public struct GGUFFileName: Equatable, Hashable, Sendable {
               fileName.count > ".gguf".count
         else { return nil }
         var stem = String(fileName.dropLast(".gguf".count))
-        if let shard = stem.firstMatch(of: /-\d{5}-of-\d{5}$/) {
+        var firstShardFileName: String?
+        if let shard = stem.firstMatch(of: /-(\d{5})-of-(\d{5})$/) {
             stem = String(stem[..<shard.range.lowerBound])
+            if shard.1 != "00001" {
+                firstShardFileName = "\(stem)-00001-of-\(shard.2)\(fileName.suffix(".gguf".count))"
+            }
         }
         let projectorPrefix = "mmproj"
         let isProjector = stem.lowercased().hasPrefix(projectorPrefix)
@@ -36,6 +41,7 @@ public struct GGUFFileName: Equatable, Hashable, Sendable {
         self.quantization = quantization
         self.modelName = name
         self.isProjector = isProjector
+        self.firstShardFileName = firstShardFileName
     }
 
     var isGeneric: Bool {
@@ -75,9 +81,11 @@ public struct GGUFFileName: Equatable, Hashable, Sendable {
 public enum LocalModelError: Error, LocalizedError, Equatable, Sendable {
     case notGGUF(String)
     case isProjector(String)
+    case notFirstShard(String)
 
     public var errorDescription: String? {
         switch self {
+        case .notFirstShard(let first): "This file is one part of a split model. Choose its first part, \(first)."
         case .notGGUF(let name): "\(name) is not a GGUF model file."
         case .isProjector(let name): "\(name) is a vision projector. Choose the model file next to it."
         }

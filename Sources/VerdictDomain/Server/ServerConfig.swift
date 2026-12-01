@@ -63,12 +63,32 @@ public struct ServerConfig: Codable, Equatable, Sendable {
 
     public static func decodeStored(from data: Data) throws -> StoredServerConfig {
         struct Stored: Decodable {
+            enum Keys: String, CodingKey {
+                case port, contextSize, parallelSlots, batchSize, kvCacheType, networkAuth
+            }
+
             let port: Int
             let contextSize: Int
             let parallelSlots: Int
             let batchSize: Int
             let kvCacheType: String?
             let networkAuth: String?
+
+            init(from decoder: any Decoder) throws {
+                let container = try decoder.container(keyedBy: Keys.self)
+                port = try container.decode(Int.self, forKey: .port)
+                contextSize = try container.decode(Int.self, forKey: .contextSize)
+                parallelSlots = try container.decode(Int.self, forKey: .parallelSlots)
+                batchSize = try container.decode(Int.self, forKey: .batchSize)
+                kvCacheType = Self.unknownValue(KVCacheType.self, in: container, forKey: .kvCacheType)
+                networkAuth = Self.unknownValue(NetworkAuth.self, in: container, forKey: .networkAuth)
+            }
+
+            private static func unknownValue<Value: RawRepresentable<String>>(_ type: Value.Type, in container: KeyedDecodingContainer<Keys>, forKey key: Keys) -> String? {
+                guard container.contains(key), (try? container.decodeNil(forKey: key)) == false else { return nil }
+                guard let raw = try? container.decode(String.self, forKey: key) else { return "a value that is not text" }
+                return Value(rawValue: raw) == nil ? "\"\(raw)\"" : nil
+            }
         }
         let stored = try JSONDecoder().decode(Stored.self, from: data)
         let config = try JSONDecoder().decode(ServerConfig.self, from: data)
@@ -83,11 +103,11 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         ] where value != used {
             repairs.append("config.json sets \(key) to \(value), which must be at least 1. Verdict uses \(used).")
         }
-        if let raw = stored.kvCacheType, KVCacheType(rawValue: raw) == nil {
-            repairs.append("config.json sets kvCacheType to \"\(raw)\", which Verdict does not know. Verdict uses \(config.kvCacheType.rawValue).")
+        if let value = stored.kvCacheType {
+            repairs.append("config.json sets kvCacheType to \(value), which Verdict does not know. Verdict uses \(config.kvCacheType.rawValue).")
         }
-        if let raw = stored.networkAuth, NetworkAuth(rawValue: raw) == nil {
-            repairs.append("config.json sets networkAuth to \"\(raw)\", which Verdict does not know. Verdict uses \(config.networkAuth.rawValue).")
+        if let value = stored.networkAuth {
+            repairs.append("config.json sets networkAuth to \(value), which Verdict does not know. Verdict uses \(config.networkAuth.rawValue).")
         }
         return StoredServerConfig(config: config, repairs: repairs)
     }

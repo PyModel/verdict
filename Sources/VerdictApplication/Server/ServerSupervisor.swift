@@ -189,6 +189,9 @@ public final class ServerSupervisor {
         guard !name.isProjector else {
             throw LocalModelError.isProjector(name.fileName)
         }
+        if let first = name.firstShardFileName {
+            throw LocalModelError.notFirstShard(first)
+        }
         let candidate = ServerConfig(modelPath: path, mmprojPath: nil)
         if let release = ModelRelease.catalog.first(where: { modelStorage.matches($0, config: candidate) }) {
             return release
@@ -206,7 +209,7 @@ public final class ServerSupervisor {
         guard running == nil, !relaunchAfterStopping else { return }
         cancelBackgroundWork()
         crashRestarts = 0
-        guard stoppingProcesses.isEmpty, !runtime.hasLeftoverServer() else {
+        guard stoppingProcesses.isEmpty, transition == nil, !runtime.hasLeftoverServer() else {
             state = .loading
             relaunchAfterStopping = true
             drainStoppingProcesses()

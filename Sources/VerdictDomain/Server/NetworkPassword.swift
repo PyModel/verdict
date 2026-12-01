@@ -15,7 +15,7 @@ public enum NetworkSecretError: Error, LocalizedError, Equatable, Sendable {
         case .unwritable(let reason): "Could not save the network secret: \(reason)"
         case .missing: "No API key yet. Restart the server to create one."
         case .passwordNotSet: "Set a network password, or turn off network access"
-        case .weakPassword: "Use at least 8 characters, no spaces, not starting with #"
+        case .weakPassword: "Use at least 8 characters from plain ASCII letters, digits and symbols, with no spaces, not starting with #"
         }
     }
 }

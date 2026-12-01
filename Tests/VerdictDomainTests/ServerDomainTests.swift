@@ -106,4 +106,20 @@ struct ServerDomainTests {
         }
         #expect(try NetworkPassword("A~!@#$%^&*()_+").rawValue == "A~!@#$%^&*()_+")
     }
+
+    @Test func choiceValuesThatAreNotTextLoadWithDefaultsAndSaySo() throws {
+        let json = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080,"kvCacheType":8,"networkAuth":true}"#
+        let stored = try ServerConfig.decodeStored(from: Data(json.utf8))
+
+        #expect(stored.config.kvCacheType == .f16)
+        #expect(stored.config.networkAuth == .none)
+        #expect(stored.repairs.count == 2)
+        #expect(stored.repairs.allSatisfy { $0.contains("a value that is not text") })
+        let nulls = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080,"kvCacheType":null,"networkAuth":null}"#
+        #expect(try ServerConfig.decodeStored(from: Data(nulls.utf8)).repairs.isEmpty)
+    }
+
+    @Test func theWeakPasswordMessageNamesTheCharacterRule() {
+        #expect(NetworkSecretError.weakPassword.localizedDescription.contains("ASCII"))
+    }
 }
