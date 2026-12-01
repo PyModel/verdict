@@ -20,7 +20,12 @@ struct SettingsView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }
-        .frame(width: 520)
+        .frame(width: 540)
         .fixedSize(horizontal: false, vertical: true)
+        .background(InitialFocusClearer(onClose: leaveAbout))
+    }
+
+    private func leaveAbout() {
+        if tab == .about { tab = .general }
     }
 }
