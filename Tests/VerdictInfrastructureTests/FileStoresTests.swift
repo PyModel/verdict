@@ -1,0 +1,140 @@
+import Foundation
+import Testing
+import VerdictDomain
+@testable import VerdictInfrastructure
+
+struct FileStoresTests {
+    @Test func configStoreRoundTripsAndKeepsCorruptFilesUntouched() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "config.json")
+        let store = FileServerConfigStore(fileURL: url, modelsRoot: URL(filePath: "/models"))
+
+        let created = try store.loadOrCreate()
+        #expect(created == ServerConfig.defaultConfig(modelsRoot: URL(filePath: "/models")))
+
+        var edited = created
+        edited.port = 9100
+        try store.save(edited)
+        #expect(try store.loadOrCreate() == edited)
+
+        try Data("not json".utf8).write(to: url)
+        #expect(throws: (any Error).self) { try store.loadOrCreate() }
+        #expect(try String(contentsOf: url, encoding: .utf8) == "not json")
+    }
+
+    @Test func secretStoreCreatesPrivateKeysAndValidatesPasswords() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = FileNetworkSecretStore(directory: folder)
+
+        #expect(throws: NetworkSecretError.missing) { try store.readAPIKey() }
+        let key = try store.ensureAPIKey()
+        let keyPerms = try FileManager.default.attributesOfItem(atPath: store.apiKeyURL.path(percentEncoded: false))[.posixPermissions] as? Int
+        #expect(key.hasPrefix("vk_") && key.count == 67)
+        #expect(keyPerms == 0o600)
+        #expect(try store.ensureAPIKey() == key)
+        #expect(try store.readAPIKey() == key)
+
+        try Data("\n".utf8).write(to: store.apiKeyURL)
+        #expect(throws: NetworkSecretError.missing) { try store.readAPIKey() }
+        #expect(try store.ensureAPIKey().hasPrefix("vk_"))
+
+        for weak in ["short", "has space1", "#comment1", ""] {
+            #expect(throws: NetworkSecretError.weakPassword) { try store.savePassword(weak) }
+        }
+        try store.savePassword("correct-horse")
+        let pwPerms = try FileManager.default.attributesOfItem(atPath: store.passwordURL.path(percentEncoded: false))[.posixPermissions] as? Int
+        #expect(store.hasPassword())
+        #expect(try store.readPassword() == "correct-horse")
+        #expect(pwPerms == 0o600)
+    }
+
+    @Test func usageStoreCopiesImportedFileAndLeavesValidCopyOnBadImport() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "export.json")
+        let stored = folder.appending(path: "Verdict/usage.json")
+        let store = FileUsageStore(storedURL: stored)
+        try Data(#"[{"day":"2026-10-30","apiKeyId":"key_a","apiKeyName":"Codex","requests":3,"inputTokens":10,"outputTokens":1}]"#.utf8).write(to: source)
+
+        let imported = try store.importFile(from: source)
+        try FileManager.default.removeItem(at: source)
+        #expect(store.hasStoredReport)
+        #expect(try store.load() == imported)
+
+        let bad = folder.appending(path: "bad.json")
+        try Data("not json".utf8).write(to: bad)
+        #expect(throws: UsageReportError.self) { try store.importFile(from: bad) }
+        #expect(try store.load() == imported)
+    }
+
+    @Test func logReaderTailsWholeLinesKeepsStableIDsAndSkipsUnchanged() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "server.log")
+        try Data(((1...20).map { "line \($0)" }.joined(separator: "\n") + "\n").utf8).write(to: file)
+        let reader = FileLogReader(fileURL: file)
+
+        let first = try #require(try reader.readLinesIfChanged(since: nil, limit: 60))
+        #expect(first.lines.last?.message == "line 20")
+        #expect(try reader.readLinesIfChanged(since: first.stamp, limit: 60) == nil)
+
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("line 21\nline 22\n".utf8))
+        try handle.close()
+
+        let second = try #require(try reader.readLinesIfChanged(since: first.stamp, limit: 60))
+        let shared = Set(first.lines.map(\.message)).intersection(second.lines.map(\.message))
+        #expect(!shared.isEmpty)
+        for message in shared {
+            #expect(first.lines.first { $0.message == message }?.id == second.lines.first { $0.message == message }?.id)
+        }
+    }
+
+    @Test func diagnosticReportsStoreFindsOnlyNewVerdictAndServerCrashes() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let old = Date(timeIntervalSinceNow: -3600)
+        let ours = #"{"procName":"llama-server","parentProc":"Verdict","threads":[]}"#
+        let foreign = #"{"procName":"llama-server","parentProc":"zsh","procPath":"/Users/x/llama.cpp/build/bin/llama-server","threads":[]}"#
+        let ips = URLSessionCrashTelemetryTests.ips
+        let files = [
+            "Verdict-old.ips": ips,
+            "Verdict-new.ips": ips,
+            "Verdict-other.ips": ips.replacingOccurrences(of: "com.pymodel.verdict", with: "com.example.verdict"),
+            "llama-server-ours.ips": #"{"name":"llama-server"}"# + "\n" + ours,
+            "llama-server-foreign.ips": #"{"name":"llama-server"}"# + "\n" + foreign,
+            "Safari-new.ips": ips,
+            "Verdict-new.txt": ips,
+        ]
+        for (name, text) in files {
+            let url = folder.appending(path: name)
+            try Data(text.utf8).write(to: url)
+            if name.contains("old") {
+                try FileManager.default.setAttributes([.modificationDate: old.addingTimeInterval(-60)], ofItemAtPath: url.path(percentEncoded: false))
+            }
+        }
+
+        let store = DiagnosticReportsStore(folder: folder)
+        #expect(Set(store.findReports(after: old).map(\.fileName)) == ["Verdict-new.ips", "llama-server-ours.ips"])
+        #expect(store.findReports(after: nil).count == 3)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VERDICT_INTERACTIVE_KEYCHAIN_TESTS"] == "1"))
+    func keychainTokenStoreRoundTrips() throws {
+        let store = KeychainTokenStore(service: "com.pymodel.verdict.tests.\(UUID().uuidString)")
+        defer { try? store.delete() }
+
+        #expect(try !store.exists())
+        #expect(try store.load() == nil)
+        try store.save("hf_first123456")
+        #expect(try store.exists())
+        #expect(try store.load() == "hf_first123456")
+        try store.save("hf_second123456")
+        #expect(try store.load() == "hf_second123456")
+        try store.delete()
+        #expect(try !store.exists())
+    }
+}

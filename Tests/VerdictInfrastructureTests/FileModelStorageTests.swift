@@ -1,0 +1,67 @@
+import Foundation
+import Testing
+import VerdictDomain
+@testable import VerdictInfrastructure
+
+struct FileModelStorageTests {
+    private let release = ModelRelease.deciderFlash
+
+    @Test func aReleaseCountsAsDownloadedOnlyWhenEveryFileHasItsSize() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = FileModelStorage(root: root)
+
+        #expect(!storage.hasExpectedSizes(for: release))
+
+        try makeSparseFile(release.location(of: release.model, in: root), size: release.model.size)
+        #expect(!storage.hasExpectedSizes(for: release))
+
+        try makeSparseFile(release.location(of: release.projector, in: root), size: release.projector.size - 1)
+        #expect(!storage.hasExpectedSizes(for: release))
+
+        try makeSparseFile(release.location(of: release.projector, in: root), size: release.projector.size)
+        #expect(storage.hasExpectedSizes(for: release))
+    }
+
+    @Test func aSymlinkedFileCountsByItsTargetSize() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = FileModelStorage(root: root)
+        let elsewhere = root.appending(path: "elsewhere")
+        for file in release.files {
+            let target = elsewhere.appending(path: file.name)
+            try makeSparseFile(target, size: file.size)
+            let link = release.location(of: file, in: root)
+            try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        }
+
+        #expect(storage.hasExpectedSizes(for: release))
+    }
+
+    @Test func siblingProjectorPrefersBF16() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = FileModelStorage(root: root)
+        let model = root.appending(path: "pplx-decider-v1.3-Q4_K_M.gguf")
+        let q8Proj = root.appending(path: "mmproj-pplx-decider-v1.3-Q8_0.gguf")
+        let bf16Proj = root.appending(path: "mmproj-pplx-decider-v1.3-BF16.gguf")
+        try Data().write(to: model)
+        try Data().write(to: q8Proj)
+        try Data().write(to: bf16Proj)
+
+        #expect(storage.siblingProjector(nextTo: model)?.lastPathComponent == "mmproj-pplx-decider-v1.3-BF16.gguf")
+    }
+
+    @Test func checksumAndFreeSpaceChecksWork() async throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appending(path: "abc.txt")
+        try Data("abc".utf8).write(to: file)
+
+        #expect(try await FileModelStorage.sha256(of: file) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        #expect(throws: ModelDownloadError.self) { try FileModelStorage.requireFreeSpace(Int64.max / 2, at: root) }
+        try FileModelStorage.requireFreeSpace(0, at: root)
+        try FileModelStorage.requireFreeSpace(1_000, at: root)
+    }
+}

@@ -10,11 +10,21 @@ let package = Package(
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.5"),
     ],
     targets: [
-        .target(name: "VerdictCore"),
+        .target(name: "VerdictDomain"),
+        .target(
+            name: "VerdictApplication",
+            dependencies: ["VerdictDomain"]
+        ),
+        .target(
+            name: "VerdictInfrastructure",
+            dependencies: ["VerdictDomain"]
+        ),
         .executableTarget(
             name: "Verdict",
             dependencies: [
-                "VerdictCore",
+                "VerdictDomain",
+                "VerdictApplication",
+                "VerdictInfrastructure",
                 .product(name: "Sparkle", package: "Sparkle"),
             ],
             linkerSettings: [
@@ -22,8 +32,16 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "VerdictCoreTests",
-            dependencies: ["VerdictCore"]
+            name: "VerdictDomainTests",
+            dependencies: ["VerdictDomain"]
+        ),
+        .testTarget(
+            name: "VerdictApplicationTests",
+            dependencies: ["VerdictDomain", "VerdictApplication"]
+        ),
+        .testTarget(
+            name: "VerdictInfrastructureTests",
+            dependencies: ["VerdictDomain", "VerdictInfrastructure"]
         ),
     ]
 )

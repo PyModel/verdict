@@ -1,0 +1,73 @@
+import Foundation
+import Testing
+import VerdictDomain
+@testable import VerdictApplication
+
+@MainActor
+struct IssueReporterTests {
+    private func sampleCrash(name: String, modified: Date) -> CrashReport {
+        CrashReport(
+            fileName: name,
+            process: "Verdict",
+            version: "0.1.0 (1)",
+            osVersion: "macOS 15",
+            timestamp: "2026-12-01",
+            modified: modified,
+            exception: "EXC_BAD_ACCESS",
+            termination: nil,
+            frames: ["Verdict  main"],
+            isVerdict: true
+        )
+    }
+
+    @Test func firstLaunchSetsCutoffWithoutPrompting() async {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let preferences = InMemoryPreferencesStore()
+        let reporter = IssueReporter(
+            crashStore: FakeCrashReportStore(reports: [sampleCrash(name: "a.ips", modified: Date(timeIntervalSince1970: 900))]),
+            telemetry: FakeCrashTelemetryGateway(),
+            preferences: preferences,
+            now: { now }
+        )
+
+        #expect(await !reporter.needsCrashPrompt())
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == now)
+    }
+
+    @Test func promptsWhenAutoSendIsOffAndAutoSendsWhenOn() async {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let crash = sampleCrash(name: "Verdict-new.ips", modified: Date(timeIntervalSince1970: 2_000))
+        let preferences = InMemoryPreferencesStore()
+        preferences.set(cutoff, forKey: IssueReporter.seenKey)
+        let telemetry = FakeCrashTelemetryGateway()
+
+        let manual = IssueReporter(crashStore: FakeCrashReportStore(reports: [crash]), telemetry: telemetry, preferences: preferences)
+        #expect(await manual.needsCrashPrompt())
+        #expect(manual.kind == .crash)
+        #expect(manual.crashes == [crash])
+        #expect(telemetry.sent.isEmpty)
+
+        preferences.set(true, forKey: IssueReporter.sendsKey)
+        let automatic = IssueReporter(crashStore: FakeCrashReportStore(reports: [crash]), telemetry: telemetry, preferences: preferences)
+        #expect(await !automatic.needsCrashPrompt())
+        #expect(telemetry.sent == [crash])
+        #expect(preferences.date(forKey: IssueReporter.seenKey) == crash.modified)
+    }
+
+    @Test func partialAutoSendFailurePromptsOnlyForUnsentCrashes() async {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let first = sampleCrash(name: "Verdict-1.ips", modified: Date(timeIntervalSince1970: 2_000))
+        let second = sampleCrash(name: "Verdict-2.ips", modified: Date(timeIntervalSince1970: 3_000))
+        let preferences = InMemoryPreferencesStore()
+        preferences.set(cutoff, forKey: IssueReporter.seenKey)
+        preferences.set(true, forKey: IssueReporter.sendsKey)
+        let telemetry = FakeCrashTelemetryGateway()
+        telemetry.fail(forFileName: second.fileName)
+
+        let reporter = IssueReporter(crashStore: FakeCrashReportStore(reports: [first, second]), telemetry: telemetry, preferences: preferences)
+
+        #expect(await reporter.needsCrashPrompt())
+        #expect(telemetry.sent == [first])
+        #expect(reporter.crashes == [second])
+    }
+}

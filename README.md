@@ -194,9 +194,13 @@ All quantized runs matched 9/9 (27B vs BF16 reference) and 10/10 (Flash vs basel
 
 | Path | Contents |
 |---|---|
-| `Sources/Verdict` | the SwiftUI menu bar app |
-| `Sources/VerdictCore` | configuration, port probe and server supervisor |
-| `Tests/VerdictCoreTests` | Swift Testing tests |
+| `Sources/VerdictDomain` | pure entities, value types, policies and port protocols (no OS, network or UI dependencies) |
+| `Sources/VerdictApplication` | use cases and observable feature controllers (`ServerSupervisor`, `ModelDownloader`, `ModelOnboardingModel`, `DashboardModel`, `IssueReporter`, `UsageModel`, `ServerLogModel`) depending only on `VerdictDomain` |
+| `Sources/VerdictInfrastructure` | concrete macOS, POSIX, `URLSession`, filesystem, Keychain and `llama-server` adapters implementing `VerdictDomain` ports |
+| `Sources/Verdict` | SwiftUI menu bar app, feature views, `DesktopServices` and `AppContainer` composition root |
+| `Tests/VerdictDomainTests` | pure unit tests for domain rules and parsers |
+| `Tests/VerdictApplicationTests` | fast unit tests for application controllers using in-memory fakes |
+| `Tests/VerdictInfrastructureTests` | seam tests for OS, filesystem, process, socket and HTTP adapters |
 | `Scripts` | server build, binary check, app packaging, disk image, notarization and the comment check |
 | `patches` | MIT patches applied to upstream llama.cpp |
 | `.github` | CI, release automation and Dependabot |
