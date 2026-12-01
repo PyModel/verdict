@@ -69,6 +69,14 @@ public final class ServerSupervisor {
         configURL.deletingLastPathComponent().appending(path: "api-key")
     }
 
+    public func readAPIKey() throws -> String {
+        do {
+            return try ServerAPIKey.read(at: apiKeyURL)
+        } catch {
+            throw ServerAPIKey.KeyError.missing
+        }
+    }
+
     public var passwordURL: URL {
         configURL.deletingLastPathComponent().appending(path: "network-password")
     }
