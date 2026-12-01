@@ -180,4 +180,18 @@ struct ServerDomainTests {
     @Test func theWeakPasswordMessageNamesTheCharacterRule() {
         #expect(NetworkSecretError.weakPassword.localizedDescription.contains("ASCII"))
     }
+
+    @Test func idleSleepDefaultsToFifteenMinutesAndReadsOffAndBadValues() throws {
+        let base = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080"#
+        func decode(_ extra: String) throws -> ServerConfig {
+            try JSONDecoder().decode(ServerConfig.self, from: Data((base + extra + "}").utf8))
+        }
+        #expect(try decode("").idleSleepMinutes == 15)
+        #expect(try decode(#","idleSleepMinutes":0"#).idleSleepSeconds == nil)
+        #expect(try decode(#","idleSleepMinutes":30"#).idleSleepSeconds == 1800)
+        #expect(try decode(#","idleSleepMinutes":-4"#).idleSleepMinutes == 15)
+        #expect(try decode(#","idleSleepMinutes":"soon""#).idleSleepMinutes == 15)
+        let saved = try JSONEncoder().encode(ServerConfig(modelPath: "/m.gguf", mmprojPath: nil, idleSleepMinutes: 5))
+        #expect(try JSONDecoder().decode(ServerConfig.self, from: saved).idleSleepMinutes == 5)
+    }
 }

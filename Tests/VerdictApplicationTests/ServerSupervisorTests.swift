@@ -451,6 +451,55 @@ struct ServerSupervisorTests {
         noAnswerLimit: .milliseconds(30)
     )
 
+    private static let sleepWatch = HealthPolicy(
+        firstInterval: .milliseconds(1),
+        maxInterval: .milliseconds(4),
+        slowLoadNotice: .seconds(30),
+        noAnswerLimit: .seconds(30),
+        sleepCheckInterval: .milliseconds(5)
+    )
+
+    @Test func aReadyServerReportsWhenItSleepsAndWakes() async {
+        let fixture = makeFixture(healthPolicy: Self.sleepWatch)
+        fixture.runtime.health = .ready
+        fixture.supervisor.start()
+        #expect(await within { fixture.supervisor.state == .ready(images: true) })
+        #expect(!fixture.supervisor.isAsleep)
+
+        fixture.runtime.health = .asleep
+        #expect(await within { fixture.supervisor.isAsleep })
+        #expect(fixture.supervisor.state == .ready(images: true))
+
+        fixture.runtime.health = .ready
+        #expect(await within { !fixture.supervisor.isAsleep })
+
+        fixture.runtime.health = .asleep
+        #expect(await within { fixture.supervisor.isAsleep })
+        fixture.supervisor.stop()
+        #expect(!fixture.supervisor.isAsleep)
+    }
+
+    @Test func withIdleSleepOffTheSupervisorStopsCheckingOnceReady() async throws {
+        let config = ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: "/models/mmproj.gguf", idleSleepMinutes: 0)
+        let fixture = makeFixture(config: config, healthPolicy: Self.sleepWatch)
+        fixture.runtime.health = .ready
+        fixture.supervisor.start()
+        #expect(await within { fixture.supervisor.state == .ready(images: true) })
+        fixture.runtime.health = .asleep
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(!fixture.supervisor.isAsleep)
+    }
+
+    @Test func changingIdleSleepSavesItAndRestarts() async {
+        let fixture = makeFixture()
+        fixture.runtime.health = .ready
+        fixture.supervisor.start()
+        #expect(await within { fixture.supervisor.state == .ready(images: true) })
+        fixture.supervisor.idleSleepMinutes = 30
+        #expect(fixture.supervisor.config.idleSleepMinutes == 30)
+        #expect(await within { fixture.runtime.launches.count == 2 })
+    }
+
     @Test func aServerThatNeverAnswersIsStoppedAndReported() async throws {
         let fixture = makeFixture(healthPolicy: Self.impatient)
         fixture.runtime.health = .unreachable

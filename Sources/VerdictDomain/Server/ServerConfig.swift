@@ -15,6 +15,10 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public var shareOnNetwork: Bool
     public var networkAuth: NetworkAuth
     public var runtimeTuning: RuntimeTuning
+    public var idleSleepMinutes: Int
+
+    public static let defaultIdleSleepMinutes = 15
+    public static let idleSleepChoices = [0, 5, 15, 30, 60]
 
     public init(
         port: ServerPort = .default,
@@ -27,7 +31,8 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         kvCacheType: KVCacheType = .f16,
         shareOnNetwork: Bool = false,
         networkAuth: NetworkAuth = .none,
-        runtimeTuning: RuntimeTuning = .automatic
+        runtimeTuning: RuntimeTuning = .automatic,
+        idleSleepMinutes: Int = ServerConfig.defaultIdleSleepMinutes
     ) {
         self.port = port
         self.modelPath = modelPath
@@ -40,6 +45,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         self.shareOnNetwork = shareOnNetwork
         self.networkAuth = networkAuth
         self.runtimeTuning = runtimeTuning
+        self.idleSleepMinutes = max(idleSleepMinutes, 0)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -56,6 +62,12 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         shareOnNetwork = try container.decodeIfPresent(Bool.self, forKey: .shareOnNetwork) ?? false
         networkAuth = (try? container.decodeIfPresent(NetworkAuth.self, forKey: .networkAuth)) ?? .none
         runtimeTuning = (try? container.decodeIfPresent(RuntimeTuning.self, forKey: .runtimeTuning)) ?? .automatic
+        let idle = (try? container.decodeIfPresent(Int.self, forKey: .idleSleepMinutes)) ?? nil
+        idleSleepMinutes = idle.flatMap { $0 >= 0 ? $0 : nil } ?? Self.defaultIdleSleepMinutes
+    }
+
+    public var idleSleepSeconds: Int? {
+        idleSleepMinutes > 0 ? idleSleepMinutes * 60 : nil
     }
 
     public var runtimeSizes: RuntimeSizes {
@@ -182,6 +194,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             "Model: \(modelAlias) (\(modelVariant ?? "unknown"))",
             "Vision projector: \(mmprojPath == nil ? "none" : "configured")",
             "Context \(contextSize), parallel \(parallelSlots), batch \(batchSize)\(kv)",
+            "Sleep when idle: \(idleSleepMinutes == 0 ? "off" : "after \(idleSleepMinutes) min")",
         ].joined(separator: "\n")
     }
 

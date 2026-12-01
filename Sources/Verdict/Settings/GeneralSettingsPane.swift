@@ -27,7 +27,7 @@ struct GeneralSettingsPane: View {
     private var serverColumn: some View {
         Form {
             Section("Server") {
-                LocalServerRow(state: supervisor.state, restart: supervisor.restart)
+                LocalServerRow(state: supervisor.state, asleep: supervisor.isAsleep, restart: supervisor.restart)
             }
 
             Section {
@@ -51,10 +51,32 @@ struct GeneralSettingsPane: View {
         }
     }
 
+    private var idleChoices: [Int] {
+        let choices = ServerConfig.idleSleepChoices
+        return choices.contains(supervisor.idleSleepMinutes) ? choices : (choices + [supervisor.idleSleepMinutes]).sorted()
+    }
+
+    static func idleTitle(_ minutes: Int) -> String {
+        switch minutes {
+        case 0: "Never"
+        case 60: "After 1 hour"
+        default: "After \(minutes) minutes"
+        }
+    }
+
     private var modelColumn: some View {
         Form {
             Section("Model") {
                 CurrentModelRows(supervisor: supervisor, showOnboarding: showOnboarding)
+                Picker(selection: $supervisor.idleSleepMinutes) {
+                    ForEach(idleChoices, id: \.self) { minutes in
+                        Text(Self.idleTitle(minutes)).tag(minutes)
+                    }
+                } label: {
+                    Text("Unload when idle")
+                    Text("Frees memory; the next request loads it again.")
+                }
+                .help("After this long without requests, the server unloads the model to free memory. Changing this restarts the server.")
             }
 
             Section("Startup") {

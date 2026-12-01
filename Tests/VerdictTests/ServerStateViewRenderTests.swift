@@ -19,6 +19,8 @@ struct ServerStateViewRenderTests {
 
     @Test func localServerRowLeadsAFailureWithFailed() {
         #expect(LocalServerRow.statusLine(for: .failed("Port 8080 is in use.")) == "Failed: Port 8080 is in use.")
+        #expect(LocalServerRow.statusLine(for: .ready(images: false), asleep: true).hasPrefix("Sleeping"))
+        #expect(LocalServerRow.statusLine(for: .loading, asleep: true) == ServerState.loading.summary)
         for (name, state) in Self.states where name != "failed" {
             #expect(LocalServerRow.statusLine(for: state) == state.summary)
         }

@@ -10,6 +10,7 @@ public final class ServerSupervisor {
     public private(set) var configError: String?
     public private(set) var configNotice: String?
     public private(set) var loadingNotice: String?
+    public private(set) var isAsleep = false
 
     static let maxCrashRestarts = 3
 
@@ -85,6 +86,14 @@ public final class ServerSupervisor {
         set {
             guard newValue != config.networkAuth else { return }
             updateConfig { $0.networkAuth = newValue }
+        }
+    }
+
+    public var idleSleepMinutes: Int {
+        get { config.idleSleepMinutes }
+        set {
+            guard newValue != config.idleSleepMinutes else { return }
+            updateConfig { $0.idleSleepMinutes = max(newValue, 0) }
         }
     }
 
@@ -381,6 +390,7 @@ public final class ServerSupervisor {
         healthTask?.cancel()
         healthTask = nil
         loadingNotice = nil
+        isAsleep = false
         crashRestartTask?.cancel()
         crashRestartTask = nil
     }
@@ -417,10 +427,14 @@ public final class ServerSupervisor {
                 let health = await runtime.health(at: url)
                 guard !Task.isCancelled, let self, let running = self.running, running.token == token else { return }
                 switch health {
-                case .ready:
+                case .ready, .asleep:
                     self.crashRestarts = 0
                     self.loadingNotice = nil
+                    self.isAsleep = health == .asleep
                     self.state = .ready(images: running.imagesEnabled)
+                    if self.config.idleSleepSeconds != nil {
+                        self.watchSleep(token: token)
+                    }
                     return
                 case .loading:
                     lastAnswer = clock.now
@@ -441,6 +455,24 @@ public final class ServerSupervisor {
         }
     }
 
+    private func watchSleep(token: UUID) {
+        let url = config.healthURL
+        let runtime = runtime
+        let interval = healthPolicy.sleepCheckInterval
+        healthTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                let health = await runtime.health(at: url)
+                guard !Task.isCancelled, let self, self.running?.token == token else { return }
+                switch health {
+                case .asleep: if !self.isAsleep { self.isAsleep = true }
+                case .ready: if self.isAsleep { self.isAsleep = false }
+                case .loading, .unreachable, .unexpected: break
+                }
+            }
+        }
+    }
+
     private func abandonUnresponsiveServer(_ reason: String) {
         guard let process = detachProcess() else { return }
         cancelBackgroundWork()
@@ -453,7 +485,7 @@ public final class ServerSupervisor {
         switch health {
         case .unexpected(let reply):
             "llama-server kept answering its health check with \(reply) for \(spoken(limit)), so Verdict stopped it. See the server log."
-        case .ready, .loading, .unreachable:
+        case .ready, .asleep, .loading, .unreachable:
             "llama-server did not answer on port \(port) for \(spoken(limit)), so Verdict stopped it. See the server log."
         }
     }

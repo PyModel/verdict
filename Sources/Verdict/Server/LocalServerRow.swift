@@ -3,6 +3,7 @@ import VerdictDomain
 
 struct LocalServerRow: View {
     let state: ServerState
+    var asleep = false
     let restart: () -> Void
 
     var body: some View {
@@ -21,7 +22,7 @@ struct LocalServerRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Local Server")
                         .font(.headline)
-                    StatusDot(title: Self.statusLine(for: state), color: state.indicatorColor)
+                    StatusDot(title: Self.statusLine(for: state, asleep: asleep), color: state.indicatorColor)
                         .lineLimit(2)
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -31,7 +32,11 @@ struct LocalServerRow: View {
         }
     }
 
-    static func statusLine(for state: ServerState) -> String {
-        if case .failed(let reason) = state { "Failed: " + reason } else { state.summary }
+    static func statusLine(for state: ServerState, asleep: Bool = false) -> String {
+        switch state {
+        case .failed(let reason): "Failed: " + reason
+        case .ready where asleep: "Sleeping to free memory. The next request wakes it."
+        default: state.summary
+        }
     }
 }

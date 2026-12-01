@@ -21,6 +21,9 @@ enum LlamaServerArguments {
                 "--cache-type-v", config.kvCacheType.rawValue,
             ]
         }
+        if let seconds = config.idleSleepSeconds {
+            arguments += ["--sleep-idle-seconds", String(seconds)]
+        }
         if let mmprojPath = config.mmprojPath {
             arguments += ["--mmproj", mmprojPath]
         }
