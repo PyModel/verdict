@@ -4,39 +4,50 @@ import VerdictCore
 struct ServerPage: View {
     @Bindable var supervisor: ServerSupervisor
 
-    @State private var copied = false
+    @State private var copied: String?
+
+    private var networkDetail: String {
+        guard supervisor.shareOnNetwork else { return "Connections restricted to this Mac" }
+        return "Other devices on your network can connect on 0.0.0.0"
+    }
 
     var body: some View {
-        Form {
-            Section("Service") {
-                LabeledContent("State") {
-                    Label(supervisor.state.summary, systemImage: supervisor.state.symbolName)
-                        .foregroundStyle(supervisor.state.indicatorColor)
+        ScrollView {
+            VStack(alignment: .leading, spacing: DashboardMetrics.inset) {
+                PageHeader(title: "Server", subtitle: "Manage your local inference service and connectivity.")
+                ServerStatusCard(state: supervisor.state, restart: supervisor.restart)
+                ControlCard("Connection") {
+                    VStack(alignment: .leading, spacing: DashboardMetrics.small) {
+                        Text("API endpoint")
+                        EndpointField(url: supervisor.config.decisionsURL.absoluteString, isCopied: copied == "url", copy: copyAPIURL)
+                    }
+                    .padding(DashboardMetrics.large)
+                    Divider()
+                    ControlRow("Port", detail: "Changing it restarts the server") {
+                        PortPicker(supervisor: supervisor)
+                            .labelsHidden()
+                            .fixedSize()
+                    }
+                    Divider()
+                    ControlRow("Network access", detail: networkDetail) {
+                        Toggle("Network access", isOn: $supervisor.shareOnNetwork)
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                    }
+                    if supervisor.shareOnNetwork {
+                        Divider()
+                        NetworkSignInRows(supervisor: supervisor, copied: copied, copy: copy)
+                    }
                 }
-                LabeledContent("Endpoint") {
-                    Text(supervisor.config.decisionsURL.absoluteString)
-                        .font(.body.monospaced())
-                        .textSelection(.enabled)
+                ControlCard("Diagnostics") {
+                    LinkRow(title: "Configuration file", detail: "View the server configuration", systemImage: "gearshape", action: ServerActions.openConfigFile)
+                    Divider()
+                    LinkRow(title: "Server logs", detail: "Inspect activity in Console", systemImage: "list.bullet", action: ServerActions.openServerLog)
                 }
-                PortPicker(supervisor: supervisor)
-                LabeledContent("Network access", value: supervisor.config.shareOnNetwork ? "On (\(supervisor.config.networkAuth.title))" : "Off, 127.0.0.1 only")
             }
-            Section("Operations") {
-                Button("Restart Server", systemImage: "arrow.clockwise", action: supervisor.restart)
-                Button(copied ? "Copied" : "Copy API URL", systemImage: copied ? "checkmark" : "doc.on.doc", action: copyAPIURL)
-                SettingsLink {
-                    Label("Network and Sign-in Settings…", systemImage: "gearshape")
-                }
-            }
-            Section("Diagnostics") {
-                if case .failed(let reason) = supervisor.state {
-                    Label(reason, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
-                        .textSelection(.enabled)
-                }
-                Button("Open Config File", systemImage: "doc.badge.gearshape", action: ServerActions.openConfigFile)
-                Button("Open Server Log in Console", systemImage: "doc.text", action: ServerActions.openServerLog)
-            }
+            .padding(DashboardMetrics.inset)
+            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .formStyle(.grouped)
         .navigationTitle("Server")
