@@ -7,7 +7,7 @@ struct AgentsPage: View {
     @State private var selection: CodingAgent.ID = "claude-code"
     @State private var showsLibrary = false
 
-    private static let featuredIDs = ["claude-code", "codex", "cursor", "gemini"]
+    static let featuredIDs = ["claude-code", "codex", "cursor", "gemini"]
 
     private var featured: [CodingAgent] {
         Self.featuredIDs.compactMap { id in CodingAgent.all.first { $0.id == id } }

@@ -4,128 +4,61 @@ import VerdictCore
 struct OnboardingView: View {
     let supervisor: ServerSupervisor
     let downloader: ModelDownloader
+    let openDashboard: () -> Void
     let close: () -> Void
 
-    @State private var tokenField = ""
-    @State private var hasSavedToken = false
-    @State private var tokenError: String?
+    @State private var step: OnboardingStep
+    @State private var movesForward = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let release = ModelRelease.deciderFlash
-    private static let tokensURL = URL(string: "https://huggingface.co/settings/tokens")!
+    init(supervisor: ServerSupervisor, downloader: ModelDownloader, start: OnboardingStep, openDashboard: @escaping () -> Void, close: @escaping () -> Void) {
+        self.supervisor = supervisor
+        self.downloader = downloader
+        self.openDashboard = openDashboard
+        self.close = close
+        _step = State(initialValue: start)
+    }
+
+    private var transition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: movesForward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: movesForward ? .leading : .trailing).combined(with: .opacity)
+        )
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            OnboardingHeader()
-            Form {
-                Section("Model") {
-                    LabeledContent(release.name) {
-                        Text(downloader.isDownloaded ? "Downloaded" : release.downloadSize.formatted(.byteCount(style: .file)))
-                            .foregroundStyle(.secondary)
-                    }
-                    Text("A decision model for yes/no, choice and score questions over text and images. It runs on this Mac, and nothing is sent elsewhere.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                tokenSection
-                Section("Status") {
-                    OnboardingStatusView(phase: downloader.phase, serverState: supervisor.state, isDownloaded: downloader.isDownloaded)
+        VStack(spacing: DashboardMetrics.large) {
+            OnboardingStepIndicator(current: step)
+            ZStack {
+                switch step {
+                case .welcome:
+                    OnboardingWelcomeStep(next: { go(to: .model) })
+                        .transition(transition)
+                case .model:
+                    OnboardingModelStep(supervisor: supervisor, downloader: downloader, back: { go(to: .welcome) }, next: { go(to: .connect) })
+                        .transition(transition)
+                case .connect:
+                    OnboardingConnectStep(supervisor: supervisor, back: { go(to: .model) }, openDashboard: finishInDashboard, done: close)
+                        .transition(transition)
                 }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .fixedSize(horizontal: false, vertical: true)
-
-            HStack {
-                Spacer()
-                if downloader.isBusy {
-                    Button("Cancel Download", role: .cancel, action: downloader.cancel)
-                } else if downloader.isDownloaded, supervisor.state.isRunning {
-                    Button("Done", action: close)
-                        .keyboardShortcut(.defaultAction)
-                } else {
-                    Button("Close", action: close)
-                        .keyboardShortcut(.cancelAction)
-                    Button(downloader.isDownloaded ? "Start Verdict" : "Download and Start", action: start)
-                        .keyboardShortcut(.defaultAction)
-                }
-            }
-            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(width: 520)
-        .task {
-            do {
-                hasSavedToken = try HuggingFaceToken.exists()
-            } catch {
-                tokenError = error.localizedDescription
-            }
+        .padding(DashboardMetrics.inset)
+        .frame(width: 600, height: 600)
+        .clipped()
+    }
+
+    private func go(to next: OnboardingStep) {
+        movesForward = next > step
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) {
+            step = next
         }
     }
 
-    private var tokenSection: some View {
-        Section {
-            if hasSavedToken {
-                LabeledContent("Access token") {
-                    Button("Remove", role: .destructive, action: removeToken)
-                }
-            } else {
-                SecureField("Access token", text: $tokenField, prompt: Text(verbatim: "hf_…"))
-                    .disabled(downloader.isBusy)
-            }
-            if let tokenError {
-                Text(tokenError)
-                    .foregroundStyle(.red)
-            }
-        } header: {
-            Text("Hugging Face token (optional)")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Signed-in downloads get higher rate limits. The token is kept in your keychain and sent only to huggingface.co.")
-                    .foregroundStyle(.secondary)
-                Link("Create a read token", destination: Self.tokensURL)
-            }
-            .font(.footnote)
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func start() {
-        tokenError = nil
-        let token: String?
-        do {
-            if tokenField.isEmpty {
-                token = downloader.isDownloaded ? nil : try HuggingFaceToken.load()
-            } else {
-                guard let valid = HuggingFaceToken.validated(tokenField) else {
-                    tokenError = "That does not look like a Hugging Face token. Tokens start with hf_."
-                    return
-                }
-                try HuggingFaceToken.save(valid)
-                tokenField = ""
-                hasSavedToken = true
-                token = valid
-            }
-        } catch {
-            tokenError = error.localizedDescription
-            return
-        }
-        let configHadNoModel = supervisor.needsModel
-        downloader.download(release, token: token) { [supervisor, downloader, release] in
-            if configHadNoModel {
-                supervisor.useModel(release, root: downloader.root)
-            } else {
-                supervisor.start()
-            }
-        }
-    }
-
-    private func removeToken() {
-        do {
-            try HuggingFaceToken.delete()
-            hasSavedToken = false
-            tokenError = nil
-        } catch {
-            tokenError = error.localizedDescription
-        }
+    private func finishInDashboard() {
+        close()
+        openDashboard()
     }
 }

@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         updater.start()
         if supervisor.needsModel {
-            showOnboarding()
+            showOnboarding(from: .welcome)
         } else {
             supervisor.start()
         }
@@ -46,6 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showOnboarding() {
-        onboarding.show(supervisor: supervisor, downloader: downloader)
+        showOnboarding(from: .model)
+    }
+
+    private func showOnboarding(from step: OnboardingStep) {
+        onboarding.show(supervisor: supervisor, downloader: downloader, from: step) { [weak self] in
+            self?.openWindow?(DashboardView.windowID)
+            NSApp.activate()
+        }
     }
 }
