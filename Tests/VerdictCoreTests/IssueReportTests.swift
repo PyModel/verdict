@@ -33,9 +33,20 @@ struct IssueReportTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let old = Date(timeIntervalSinceNow: -3600)
-        for name in ["Verdict-old.ips", "Verdict-new.ips", "llama-server-new.ips", "Safari-new.ips", "Verdict-new.txt"] {
+        let ours = #"{"procName":"llama-server","parentProc":"Verdict","threads":[]}"#
+        let foreign = #"{"procName":"llama-server","parentProc":"zsh","procPath":"/Users/x/llama.cpp/build/bin/llama-server","threads":[]}"#
+        let files = [
+            "Verdict-old.ips": Self.ips,
+            "Verdict-new.ips": Self.ips,
+            "Verdict-other.ips": Self.ips.replacingOccurrences(of: "com.pymodel.verdict", with: "com.example.verdict"),
+            "llama-server-ours.ips": #"{"name":"llama-server"}"# + "\n" + ours,
+            "llama-server-foreign.ips": #"{"name":"llama-server"}"# + "\n" + foreign,
+            "Safari-new.ips": Self.ips,
+            "Verdict-new.txt": Self.ips,
+        ]
+        for (name, text) in files {
             let url = folder.appending(path: name)
-            try Data(Self.ips.utf8).write(to: url)
+            try Data(text.utf8).write(to: url)
             if name.contains("old") {
                 try FileManager.default.setAttributes([.modificationDate: old.addingTimeInterval(-60)], ofItemAtPath: url.path(percentEncoded: false))
             }
@@ -43,7 +54,7 @@ struct IssueReportTests {
 
         let found = CrashReport.find(in: folder, after: old)
 
-        #expect(Set(found.map(\.fileName)) == ["Verdict-new.ips", "llama-server-new.ips"])
+        #expect(Set(found.map(\.fileName)) == ["Verdict-new.ips", "llama-server-ours.ips"])
         #expect(CrashReport.find(in: folder, after: nil).count == 3)
     }
 
