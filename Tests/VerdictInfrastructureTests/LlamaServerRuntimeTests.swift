@@ -7,8 +7,9 @@ import VerdictDomain
 struct LlamaServerRuntimeTests {
     private static let keyFile = URL(filePath: "/tmp/verdict/api-key")
 
-    @Test func argumentsReflectLoopbackNetworkProjectorAndKVCache() {
-        let base = ServerConfig(port: 9001, modelPath: "/m.gguf", mmprojPath: "/p.gguf")
+    @Test func argumentsReflectLoopbackNetworkProjectorAndKVCache() throws {
+        let port = try #require(ServerPort(rawValue: 9001))
+        let base = ServerConfig(port: port, modelPath: "/m.gguf", mmprojPath: "/p.gguf")
         let baseArgs = LlamaServerArguments.build(for: base, secretFile: Self.keyFile)
         #expect(value(after: "--host", in: baseArgs) == "127.0.0.1")
         #expect(value(after: "--port", in: baseArgs) == "9001")
@@ -18,7 +19,7 @@ struct LlamaServerRuntimeTests {
         #expect(!baseArgs.contains("--api-key-file"))
         #expect(!baseArgs.contains("--cache-type-k"))
 
-        let shared = ServerConfig(port: 9001, modelPath: "/m.gguf", mmprojPath: nil, kvCacheType: .q8_0, shareOnNetwork: true, networkAuth: .apiKey)
+        let shared = ServerConfig(port: port, modelPath: "/m.gguf", mmprojPath: nil, kvCacheType: .q8_0, shareOnNetwork: true, networkAuth: .apiKey)
         let sharedArgs = LlamaServerArguments.build(for: shared, secretFile: Self.keyFile)
         #expect(value(after: "--host", in: sharedArgs) == "0.0.0.0")
         #expect(value(after: "--api-key-file", in: sharedArgs) == "/tmp/verdict/api-key")
@@ -79,7 +80,7 @@ struct LlamaServerRuntimeTests {
         try Data().write(to: model)
 
         let runtime = LlamaServerRuntime(executableURL: script, pidFileURL: pidFile, logURL: logFile)
-        let config = ServerConfig(port: 8012, modelPath: model.path(percentEncoded: false), mmprojPath: nil)
+        let config = ServerConfig(port: .default, modelPath: model.path(percentEncoded: false), mmprojPath: nil)
         let launched = try runtime.start(config: config, secretFile: nil, stopGracePeriod: .milliseconds(200)) { _ in }
         let managed = try #require(launched.process as? LlamaManagedProcess)
         let pid = managed.processIdentifier

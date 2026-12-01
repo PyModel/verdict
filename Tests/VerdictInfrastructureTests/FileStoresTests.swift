@@ -14,7 +14,7 @@ struct FileStoresTests {
         #expect(created == ServerConfig.defaultConfig(modelsRoot: URL(filePath: "/models")))
 
         var edited = created
-        edited.port = 9100
+        edited.port = try #require(ServerPort(rawValue: 9100))
         try store.save(edited)
         #expect(try store.loadOrCreate() == edited)
 
@@ -41,9 +41,9 @@ struct FileStoresTests {
         #expect(try store.ensureAPIKey().hasPrefix("vk_"))
 
         for weak in ["short", "has space1", "#comment1", ""] {
-            #expect(throws: NetworkSecretError.weakPassword) { try store.savePassword(weak) }
+            #expect(throws: NetworkSecretError.weakPassword) { try store.savePassword(NetworkPassword(weak)) }
         }
-        try store.savePassword("correct-horse")
+        try store.savePassword(NetworkPassword("correct-horse"))
         let pwPerms = try FileManager.default.attributesOfItem(atPath: store.passwordURL.path(percentEncoded: false))[.posixPermissions] as? Int
         #expect(store.hasPassword())
         #expect(try store.readPassword() == "correct-horse")
@@ -129,11 +129,13 @@ struct FileStoresTests {
 
         #expect(try !store.exists())
         #expect(try store.load() == nil)
-        try store.save("hf_first123456")
+        let first = try #require(HuggingFaceToken("hf_first123456"))
+        let second = try #require(HuggingFaceToken("hf_second123456"))
+        try store.save(first)
         #expect(try store.exists())
-        #expect(try store.load() == "hf_first123456")
-        try store.save("hf_second123456")
-        #expect(try store.load() == "hf_second123456")
+        #expect(try store.load() == first)
+        try store.save(second)
+        #expect(try store.load() == second)
         try store.delete()
         #expect(try !store.exists())
     }

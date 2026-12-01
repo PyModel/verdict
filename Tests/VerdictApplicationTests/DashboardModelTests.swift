@@ -7,9 +7,12 @@ import VerdictDomain
 struct DashboardModelTests {
     nonisolated static func response(_ choice: String) -> DecisionResponse {
         let question = DecisionQuestion.relation
-        let rows = question.options.map { DecisionResponse.Row(key: $0.key, title: $0.title, probability: $0.key == choice ? 1 : 0) }
+        let selected = question.options.first { $0.key == choice }!
+        let rows = question.options.map {
+            DecisionResponse.Row(key: $0.key, title: $0.title, probability: $0.key == choice ? 1 : 0, tone: $0.tone)
+        }
         return DecisionResponse(
-            answers: [.init(question: question, rows: rows, choice: question.options.first { $0.key == choice })],
+            answers: [.init(question: question, outcome: .choice(selected: selected, probability: 1, distribution: rows))],
             model: nil,
             inputTokens: nil,
             requestTime: .milliseconds(5),
@@ -123,7 +126,7 @@ struct DashboardModelTests {
         let request = try #require(VerificationMode.verify.request(from: draft))
 
         let missingGateway = ServerDecisionsGateway(
-            resolveConfig: { ServerConfig(port: 8012, modelPath: "/m.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey) },
+            resolveConfig: { ServerConfig(port: .default, modelPath: "/m.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey) },
             secretStore: secrets,
             transport: transport
         )

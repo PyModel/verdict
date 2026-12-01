@@ -53,7 +53,7 @@ struct DiagnosticsDomainTests {
     }
 
     @Test func theIssueLinkCarriesTitleAndBodyForGitHub() throws {
-        let report = IssueReport(kind: .crash, title: "Quit while typing", details: "Typed in Gate.", diagnostics: "Verdict 0.1.0", crash: try Self.crash())
+        let report = IssueReport(category: .crash(try Self.crash()), title: "Quit while typing", details: "Typed in Gate.", diagnostics: "Verdict 0.1.0")
         let url = report.newIssueURL(repository: URL(string: "https://github.com/PyModel/verdict")!)
         let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
 
@@ -66,7 +66,7 @@ struct DiagnosticsDomainTests {
     }
 
     @Test func aBugReportLeavesOutTheCrashAndKeepsItsPrefixOnce() throws {
-        let report = IssueReport(kind: .bug, title: "Bug: port resets", crash: try Self.crash())
+        let report = IssueReport(category: IssueCategory(kind: .bug, crash: try Self.crash()), title: "Bug: port resets")
         #expect(report.fullTitle == "Bug: port resets")
         #expect(!report.body.contains("EXC_BAD_ACCESS"))
         #expect(report.body.contains("_No description._"))
@@ -74,7 +74,7 @@ struct DiagnosticsDomainTests {
 
     @Test func theIssueLinkStaysUnderGitHubsLengthLimitWhenEncodingGrowsTheText() throws {
         let wide = String(repeating: "<é>&👍 ", count: 2_000)
-        let report = IssueReport(kind: .bug, title: "C++ & friends", details: wide, diagnostics: wide)
+        let report = IssueReport(category: .bug, title: "C++ & friends", details: wide, diagnostics: wide)
         let url = report.newIssueURL(repository: URL(string: "https://github.com/PyModel/verdict")!)
 
         #expect(url.absoluteString.utf8.count <= IssueReport.urlLimit)
@@ -86,7 +86,7 @@ struct DiagnosticsDomainTests {
     }
 
     @Test func aLongReportIsShortenedAndItsCodeBlockClosed() {
-        let report = IssueReport(kind: .bug, title: "x", details: "short", diagnostics: String(repeating: "line\n", count: 3_000))
+        let report = IssueReport(category: .bug, title: "x", details: "short", diagnostics: String(repeating: "line\n", count: 3_000))
         let fence = String(repeating: "`", count: 3)
 
         #expect(report.body.count <= IssueReport.bodyLimit)

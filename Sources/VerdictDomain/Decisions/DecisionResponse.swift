@@ -5,25 +5,43 @@ public struct DecisionResponse: Equatable, Sendable {
         public let key: String
         public let title: String
         public let probability: Double
+        public let tone: DecisionTone
         public var id: String { key }
 
-        public init(key: String, title: String, probability: Double) {
+        public init(key: String, title: String, probability: Double, tone: DecisionTone = .neutral) {
             self.key = key
             self.title = title
             self.probability = probability
+            self.tone = tone
         }
+    }
+
+    public enum Outcome: Equatable, Sendable {
+        case choice(selected: DecisionQuestion.Option, probability: Double, distribution: [Row])
+        case noul(probability: Double, tone: DecisionTone)
     }
 
     public struct Answer: Equatable, Sendable, Identifiable {
         public let question: DecisionQuestion
-        public let rows: [Row]
-        public let choice: DecisionQuestion.Option?
+        public let outcome: Outcome
         public var id: String { question.key }
 
-        public init(question: DecisionQuestion, rows: [Row], choice: DecisionQuestion.Option?) {
+        public init(question: DecisionQuestion, outcome: Outcome) {
             self.question = question
-            self.rows = rows
-            self.choice = choice
+            self.outcome = outcome
+        }
+
+        public var choice: DecisionQuestion.Option? {
+            if case .choice(let selected, _, _) = outcome { selected } else { nil }
+        }
+
+        public var rows: [Row] {
+            switch outcome {
+            case .choice(_, _, let distribution):
+                distribution
+            case .noul(let probability, let tone):
+                [Row(key: question.key, title: question.title, probability: probability, tone: tone)]
+            }
         }
     }
 
@@ -114,7 +132,7 @@ public struct DecisionResponse: Equatable, Sendable {
                 guard let noul, Self.isProbability(noul) else {
                     throw DecisionsError.invalidResponse("The \(name) probability is missing or outside 0 to 1.")
                 }
-                return Answer(question: question, rows: [Row(key: question.key, title: question.title, probability: noul)], choice: nil)
+                return Answer(question: question, outcome: .noul(probability: noul, tone: question.tone))
             case .choice:
                 let keys = Set(question.options.map(\.key))
                 guard let probabilities, Set(probabilities.keys) == keys,
@@ -123,11 +141,19 @@ public struct DecisionResponse: Equatable, Sendable {
                 else {
                     throw DecisionsError.invalidResponse("The \(name) probabilities are missing, out of range or do not sum to 1.")
                 }
-                guard let choice, let option = question.options.first(where: { $0.key == choice }) else {
+                guard let choice,
+                      let option = question.options.first(where: { $0.key == choice }),
+                      let selectedProbability = probabilities[option.key]
+                else {
                     throw DecisionsError.invalidResponse("The \(name) choice is not one of the options asked.")
                 }
-                let rows = question.options.map { Row(key: $0.key, title: $0.title, probability: probabilities[$0.key] ?? 0) }
-                return Answer(question: question, rows: rows, choice: option)
+                let rows = question.options.map {
+                    Row(key: $0.key, title: $0.title, probability: probabilities[$0.key] ?? 0, tone: $0.tone)
+                }
+                return Answer(
+                    question: question,
+                    outcome: .choice(selected: option, probability: selectedProbability, distribution: rows)
+                )
             }
         }
 

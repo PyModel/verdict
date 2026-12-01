@@ -5,8 +5,8 @@ public enum LlamaServerArguments {
     public static func build(for config: ServerConfig, secretFile: URL?) -> [String] {
         var arguments = [
             "--model", config.modelPath,
-            "--host", config.shareOnNetwork ? ServerConfig.allInterfacesHost : ServerConfig.loopbackHost,
-            "--port", String(config.port),
+            "--host", config.networkBinding.host,
+            "--port", String(config.port.rawValue),
             "--alias", config.modelAlias,
             "--n-gpu-layers", "99",
             "--parallel", String(config.parallelSlots),
@@ -24,8 +24,13 @@ public enum LlamaServerArguments {
         if let mmprojPath = config.mmprojPath {
             arguments += ["--mmproj", mmprojPath]
         }
-        if config.requiresNetworkSecret, let secretFile {
-            arguments += ["--api-key-file", secretFile.path(percentEncoded: false)]
+        switch config.networkBinding {
+        case .loopbackOnly, .shared(.none):
+            break
+        case .shared(.apiKey), .shared(.password):
+            if let secretFile {
+                arguments += ["--api-key-file", secretFile.path(percentEncoded: false)]
+            }
         }
         return arguments
     }

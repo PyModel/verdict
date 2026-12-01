@@ -21,7 +21,7 @@ public final class HuggingFaceArtifactTransfer: ArtifactTransfer, Sendable {
 
     public func download(
         from url: URL,
-        token: String?,
+        token: HuggingFaceToken?,
         onProgress: @escaping @Sendable (Int64) -> Void
     ) async throws -> URL {
         let delegate = HuggingFaceDownloadDelegate()
@@ -47,10 +47,10 @@ public final class HuggingFaceArtifactTransfer: ArtifactTransfer, Sendable {
         return temporary
     }
 
-    public static func request(for url: URL, token: String?) -> URLRequest {
+    public static func request(for url: URL, token: HuggingFaceToken?) -> URLRequest {
         var request = URLRequest(url: url)
-        if let token, !token.isEmpty {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token {
+            request.setValue("Bearer \(token.rawValue)", forHTTPHeaderField: "Authorization")
         }
         return request
     }

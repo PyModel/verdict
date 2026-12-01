@@ -8,7 +8,7 @@ struct PortPicker: View {
     var body: some View {
         Picker("Port", selection: $supervisor.port) {
             ForEach(desktop.portOptions(including: supervisor.port), id: \.self) { port in
-                Text(verbatim: String(port)).tag(port)
+                Text(verbatim: port.description).tag(port)
             }
         }
         .help("The port the Decisions API serves on. Changing it restarts the server.")

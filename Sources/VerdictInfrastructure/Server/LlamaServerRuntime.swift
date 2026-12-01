@@ -72,7 +72,7 @@ public struct LlamaServerRuntime: InferenceRuntime {
         executableURL != nil
     }
 
-    public func hasListener(onLoopbackPort port: Int) -> Bool {
+    public func hasListener(onLoopbackPort port: ServerPort) -> Bool {
         POSIXPortProbe.hasListener(onLoopbackPort: port)
     }
 

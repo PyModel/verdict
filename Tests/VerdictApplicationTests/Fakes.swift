@@ -75,9 +75,8 @@ final class InMemorySecretStore: NetworkSecretStore, @unchecked Sendable {
     let apiKeyURL = URL(filePath: "/secrets/api-key")
     let passwordURL = URL(filePath: "/secrets/network-password")
 
-    func secretLocation(for auth: NetworkAuth) -> URL? {
-        switch auth {
-        case .none: nil
+    func secretLocation(for kind: NetworkSecretKind) -> URL {
+        switch kind {
         case .apiKey: apiKeyURL
         case .password: passwordURL
         }
@@ -111,9 +110,8 @@ final class InMemorySecretStore: NetworkSecretStore, @unchecked Sendable {
         }
     }
 
-    func savePassword(_ password: String) throws {
-        guard NetworkSecretPolicy.isAcceptablePassword(password) else { throw NetworkSecretError.weakPassword }
-        lock.withLock { $0.password = password }
+    func savePassword(_ password: NetworkPassword) throws {
+        lock.withLock { $0.password = password.rawValue }
     }
 }
 
@@ -182,7 +180,7 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
 
     private struct State {
         var isExecutableAvailable = true
-        var busyPorts: Set<Int> = []
+        var busyPorts: Set<ServerPort> = []
         var healthy = false
         var imagesEnabled = true
         var stopDelay: Duration = .zero
@@ -200,7 +198,7 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         set { lock.withLock { $0.healthy = newValue } }
     }
 
-    var busyPorts: Set<Int> {
+    var busyPorts: Set<ServerPort> {
         get { lock.withLock { $0.busyPorts } }
         set { lock.withLock { $0.busyPorts = newValue } }
     }
@@ -219,7 +217,7 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         lock.withLock { $0.launches }
     }
 
-    func hasListener(onLoopbackPort port: Int) -> Bool {
+    func hasListener(onLoopbackPort port: ServerPort) -> Bool {
         lock.withLock { $0.busyPorts.contains(port) }
     }
 
@@ -344,7 +342,7 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
 final class FakeArtifactTransfer: ArtifactTransfer, @unchecked Sendable {
     struct Request: Sendable {
         let url: URL
-        let token: String?
+        let token: HuggingFaceToken?
     }
 
     private let lock = OSAllocatedUnfairLock<State>(initialState: State())
@@ -365,7 +363,7 @@ final class FakeArtifactTransfer: ArtifactTransfer, @unchecked Sendable {
         lock.withLock { $0.error = error }
     }
 
-    func download(from url: URL, token: String?, onProgress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
+    func download(from url: URL, token: HuggingFaceToken?, onProgress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
         let (delay, error) = lock.withLock { state -> (Duration, (any Error)?) in
             state.requests.append(Request(url: url, token: token))
             return (state.delay, state.error)
@@ -381,9 +379,9 @@ final class FakeArtifactTransfer: ArtifactTransfer, @unchecked Sendable {
 }
 
 final class InMemoryTokenStore: TokenStore, @unchecked Sendable {
-    private let lock = OSAllocatedUnfairLock<String?>(initialState: nil)
+    private let lock = OSAllocatedUnfairLock<HuggingFaceToken?>(initialState: nil)
 
-    init(initial: String? = nil) {
+    init(initial: HuggingFaceToken? = nil) {
         lock.withLock { $0 = initial }
     }
 
@@ -391,11 +389,11 @@ final class InMemoryTokenStore: TokenStore, @unchecked Sendable {
         lock.withLock { $0 != nil }
     }
 
-    func load() throws -> String? {
+    func load() throws -> HuggingFaceToken? {
         lock.withLock { $0 }
     }
 
-    func save(_ token: String) throws {
+    func save(_ token: HuggingFaceToken) throws {
         lock.withLock { $0 = token }
     }
 

@@ -79,12 +79,12 @@ public final class ModelOnboardingModel {
     public func startSelected() {
         tokenError = nil
         startedHere = true
-        let token: String?
+        let token: HuggingFaceToken?
         do {
             if tokenField.isEmpty {
                 token = selectedIsDownloaded ? nil : try tokenStore.load()
             } else {
-                guard let valid = HuggingFaceTokenPolicy.validated(tokenField) else {
+                guard let valid = HuggingFaceToken(tokenField) else {
                     tokenError = "That does not look like a Hugging Face token. Tokens start with hf_."
                     return
                 }

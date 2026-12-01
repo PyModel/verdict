@@ -3,7 +3,7 @@ import Testing
 @testable import VerdictDomain
 
 struct CodingAgentTests {
-    static let base = ServerConfig(port: 8080, modelPath: "/m.gguf", mmprojPath: nil).systemOneURL
+    static let base = ServerConfig(port: ServerPort(rawValue: 8080)!, modelPath: "/m.gguf", mmprojPath: nil).systemOneURL
 
     static func agent(_ icon: String) -> CodingAgent {
         CodingAgent.all.first { $0.icon == icon }!

@@ -35,7 +35,7 @@ struct PortField: View {
     }
 
     private func showCurrentPort() {
-        text = String(supervisor.port)
+        text = supervisor.port.description
         problem = nil
     }
 

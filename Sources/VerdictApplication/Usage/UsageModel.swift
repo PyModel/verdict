@@ -5,11 +5,17 @@ import VerdictDomain
 @MainActor
 @Observable
 public final class UsageModel {
+    public enum State: Equatable, Sendable {
+        case empty
+        case loaded(UsageReport)
+        case failed(String)
+    }
+
     public static let fileNameKey = "usageFileName"
     public static let legacyFilePathKey = "usageFilePath"
 
-    public private(set) var report: UsageReport?
-    public private(set) var error: String?
+    public private(set) var state: State = .empty
+    public private(set) var importError: String?
     public private(set) var fileName: String
 
     @ObservationIgnored private let store: any UsageStore
@@ -21,6 +27,18 @@ public final class UsageModel {
         self.fileName = preferences.string(forKey: Self.fileNameKey) ?? ""
     }
 
+    public var report: UsageReport? {
+        if case .loaded(let report) = state { report } else { nil }
+    }
+
+    public var error: String? {
+        switch state {
+        case .failed(let message): message
+        case .loaded: importError
+        case .empty: importError
+        }
+    }
+
     public func load() async {
         if let legacyPath = preferences.string(forKey: Self.legacyFilePathKey), !legacyPath.isEmpty {
             let legacy = URL(filePath: legacyPath)
@@ -30,30 +48,44 @@ public final class UsageModel {
                 return
             }
         }
-        guard store.hasStoredReport else { return }
+        guard store.hasStoredReport else {
+            state = .empty
+            return
+        }
         let store = store
         do {
-            report = try await Task.detached { try store.load() }.value
-            error = nil
+            let loaded = try await Task.detached { try store.load() }.value
+            state = loaded.days.isEmpty ? .empty : .loaded(loaded)
+            importError = nil
         } catch {
-            report = nil
-            self.error = error.localizedDescription
+            state = .failed(error.localizedDescription)
         }
     }
 
     public func importUsage(from url: URL) async {
         let store = store
         do {
-            report = try await Task.detached { try store.importFile(from: url) }.value
+            let imported = try await Task.detached { try store.importFile(from: url) }.value
+            state = imported.days.isEmpty ? .empty : .loaded(imported)
             fileName = url.lastPathComponent
             preferences.set(fileName, forKey: Self.fileNameKey)
-            error = nil
+            importError = nil
         } catch {
-            self.error = error.localizedDescription
+            recordImportFailure(error.localizedDescription)
         }
     }
 
     public func recordImportFailure(_ message: String) {
-        error = message
+        switch state {
+        case .loaded:
+            importError = message
+        case .empty, .failed:
+            state = .failed(message)
+            importError = nil
+        }
+    }
+
+    public func clearImportError() {
+        importError = nil
     }
 }

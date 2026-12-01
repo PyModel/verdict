@@ -10,6 +10,16 @@ public final class ServerSupervisor {
 
     public static let maxCrashRestarts = 3
 
+    private struct RunningHandle {
+        let token: UUID
+        let process: any ManagedProcess
+    }
+
+    private enum ConfigStatus {
+        case loaded
+        case unreadable(String)
+    }
+
     private let configStore: any ServerConfigStore
     private let secretStore: any NetworkSecretStore
     private let runtime: any InferenceRuntime
@@ -20,8 +30,8 @@ public final class ServerSupervisor {
     private let healthPollInterval: Duration
     private let healthPollAttempts: Int
 
-    private var configError: String?
-    private var activeProcess: (any ManagedProcess)?
+    private var configStatus: ConfigStatus = .loaded
+    private var running: RunningHandle?
     private var stoppingProcess: (any ManagedProcess)?
     private var healthTask: Task<Void, Never>?
     private var crashRestartTask: Task<Void, Never>?
@@ -52,7 +62,7 @@ public final class ServerSupervisor {
         loadConfig()
     }
 
-    public var port: Int {
+    public var port: ServerPort {
         get { config.port }
         set {
             guard newValue != config.port else { return }
@@ -98,7 +108,7 @@ public final class ServerSupervisor {
     }
 
     public var serverMemoryBytes: UInt64? {
-        activeProcess?.memoryBytes
+        running?.process.memoryBytes
     }
 
     public var physicalMemoryBytes: UInt64 {
@@ -117,9 +127,9 @@ public final class ServerSupervisor {
         try secretStore.readAPIKey()
     }
 
-    public func setNetworkPassword(_ password: String) throws {
+    public func setNetworkPassword(_ password: NetworkPassword) throws {
         try secretStore.savePassword(password)
-        if config.shareOnNetwork, config.networkAuth == .password {
+        if case .shared(.password) = config.networkBinding {
             restart()
         }
     }
@@ -188,7 +198,7 @@ public final class ServerSupervisor {
     }
 
     public func start() {
-        guard configError == nil, activeProcess == nil else { return }
+        guard case .loaded = configStatus, running == nil else { return }
         guard runtime.isExecutableAvailable else {
             state = .failed(InferenceLaunchError.executableMissing.localizedDescription)
             return
@@ -202,29 +212,28 @@ public final class ServerSupervisor {
             return
         }
 
-        if config.shareOnNetwork {
-            switch config.networkAuth {
-            case .apiKey:
-                do {
-                    try secretStore.ensureAPIKey()
-                } catch {
-                    state = .failed("Could not create the API key: \(error.localizedDescription)")
-                    return
-                }
-            case .password:
-                guard hasNetworkPassword else {
-                    state = .failed("Set a network password, or turn off network access")
-                    return
-                }
-            case .none:
-                break
+        let secretFile: URL?
+        switch config.networkBinding {
+        case .loopbackOnly, .shared(.none):
+            secretFile = nil
+        case .shared(.apiKey):
+            do {
+                try secretStore.ensureAPIKey()
+            } catch {
+                state = .failed("Could not create the API key: \(error.localizedDescription)")
+                return
             }
+            secretFile = secretStore.secretLocation(for: .apiKey)
+        case .shared(.password):
+            guard hasNetworkPassword else {
+                state = .failed("Set a network password, or turn off network access")
+                return
+            }
+            secretFile = secretStore.secretLocation(for: .password)
         }
 
-        let secretFile = config.requiresNetworkSecret ? secretStore.secretLocation(for: config.networkAuth) : nil
-        let launched: ServerLaunchResult
         let launchToken = UUID()
-        activeLaunchToken = launchToken
+        let launched: ServerLaunchResult
         do {
             launched = try runtime.start(config: config, secretFile: secretFile, stopGracePeriod: stopGracePeriod) { [weak self] status in
                 Task { @MainActor in
@@ -232,11 +241,10 @@ public final class ServerSupervisor {
                 }
             }
         } catch {
-            activeLaunchToken = nil
             state = .failed(error.localizedDescription)
             return
         }
-        activeProcess = launched.process
+        running = RunningHandle(token: launchToken, process: launched.process)
         state = .loading
         pollHealth(images: launched.imagesEnabled)
     }
@@ -261,9 +269,10 @@ public final class ServerSupervisor {
             await previous?.value
             await stopWithoutBlocking()
             guard !Task.isCancelled else { return }
-            if let configError {
-                state = .failed(configError)
-            } else {
+            switch configStatus {
+            case .unreadable(let reason):
+                state = .failed(reason)
+            case .loaded:
                 start()
             }
         }
@@ -273,15 +282,13 @@ public final class ServerSupervisor {
         await transition?.value
     }
 
-    private var activeLaunchToken: UUID?
-
     private func loadConfig() {
         do {
             config = try configStore.loadOrCreate()
-            configError = nil
+            configStatus = .loaded
         } catch {
             let reason = "Config file unreadable: \(error.localizedDescription)"
-            configError = reason
+            configStatus = .unreadable(reason)
             state = .failed(reason)
         }
     }
@@ -292,7 +299,7 @@ public final class ServerSupervisor {
             change(&latest)
             try configStore.save(latest)
             config = latest
-            configError = nil
+            configStatus = .loaded
         } catch {
             state = .failed("Could not update config: \(error.localizedDescription)")
             return
@@ -311,9 +318,8 @@ public final class ServerSupervisor {
     }
 
     private func detachProcess() -> (any ManagedProcess)? {
-        let current = activeProcess
-        activeProcess = nil
-        activeLaunchToken = nil
+        let current = running?.process
+        running = nil
         return current
     }
 
@@ -325,7 +331,7 @@ public final class ServerSupervisor {
     }
 
     private func processExited(token: UUID, status: Int32) {
-        guard activeLaunchToken == token else { return }
+        guard running?.token == token else { return }
         healthTask?.cancel()
         healthTask = nil
         _ = detachProcess()

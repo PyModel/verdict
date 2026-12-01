@@ -3,12 +3,17 @@ import Testing
 @testable import VerdictDomain
 
 struct ServerDomainTests {
-    @Test func aConfigWrittenBeforeNetworkSharingLoadsAsLoopbackOnly() throws {
+    @Test func aConfigWrittenBeforeNetworkSharingLoadsAsLoopbackOnlyAndRejectsBadPorts() throws {
         let json = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080}"#
         let config = try JSONDecoder().decode(ServerConfig.self, from: Data(json.utf8))
-        #expect(!config.shareOnNetwork)
-        #expect(config.networkAuth == .none)
+        #expect(config.networkBinding == .loopbackOnly)
+        #expect(config.port == ServerPort(rawValue: 8080))
         #expect(config.mmprojPath == nil)
+
+        let badPort = #"{"batchSize":32768,"contextSize":65536,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":80}"#
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(ServerConfig.self, from: Data(badPort.utf8))
+        }
     }
 
     @Test func modelVariantIsTheQuantizationSuffix() {
@@ -17,15 +22,15 @@ struct ServerDomainTests {
         #expect(ServerConfig(modelPath: "", mmprojPath: nil).modelVariant == nil)
     }
 
-    @Test func urlsUsePortAndHost() {
-        let config = ServerConfig(port: 8080, modelPath: "/m.gguf", mmprojPath: nil)
+    @Test func urlsUsePortAndHost() throws {
+        let config = ServerConfig(port: try #require(ServerPort(rawValue: 8080)), modelPath: "/m.gguf", mmprojPath: nil)
         #expect(config.baseURL.absoluteString == "http://127.0.0.1:8080")
         #expect(config.decisionsURL.absoluteString == "http://127.0.0.1:8080/v1/decisions")
         #expect(config.networkDecisionsURL(hostName: "mac-mini.local").absoluteString == "http://mac-mini.local:8080/v1/decisions")
     }
 
-    @Test func summaryNamesTheSetupWithoutSecretsOrPaths() {
-        let config = ServerConfig(port: 8080, modelPath: "/Users/someone/models/gguf/pplx-decider-flash-v1.3-Q8_0.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey)
+    @Test func summaryNamesTheSetupWithoutSecretsOrPaths() throws {
+        let config = ServerConfig(port: try #require(ServerPort(rawValue: 8080)), modelPath: "/Users/someone/models/gguf/pplx-decider-flash-v1.3-Q8_0.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey)
         let summary = config.diagnosticSummary(state: .ready(images: false), appVersion: "0.1.0 (7)", systemVersion: "27.2")
 
         #expect(summary.contains("Verdict 0.1.0 (7)"))
@@ -37,20 +42,22 @@ struct ServerDomainTests {
         #expect(!summary.contains("vk_"))
     }
 
-    @Test func acceptsUnprivilegedPortsOnly() {
-        #expect(PortInput("8080") == .valid(8080))
-        #expect(PortInput(" 9001 ") == .valid(9001))
-        #expect(PortInput("1024") == .valid(1024))
-        #expect(PortInput("65535") == .valid(65535))
+    @Test func acceptsUnprivilegedPortsOnly() throws {
+        #expect(PortInput("8080") == .valid(try #require(ServerPort(rawValue: 8080))))
+        #expect(PortInput(" 9001 ") == .valid(try #require(ServerPort(rawValue: 9001))))
+        #expect(PortInput("1024") == .valid(try #require(ServerPort(rawValue: 1024))))
+        #expect(PortInput("65535") == .valid(try #require(ServerPort(rawValue: 65535))))
         for text in ["", "80", "65536", "80a", "-8080", "８０８０", "99999999999999999999"] {
             if case .valid = PortInput(text) { Issue.record("\(text) should be rejected") }
         }
     }
 
-    @Test func passwordPolicyRejectsShortSpacesAndComments() {
+    @Test func passwordPolicyRejectsShortSpacesAndCommentsAndRedacts() throws {
         for weak in ["short", "has space1", "#comment1", ""] {
-            #expect(!NetworkSecretPolicy.isAcceptablePassword(weak))
+            #expect(throws: NetworkSecretError.weakPassword) { try NetworkPassword(weak) }
         }
-        #expect(NetworkSecretPolicy.isAcceptablePassword("correct-horse"))
+        let valid = try NetworkPassword("correct-horse")
+        #expect(valid.rawValue == "correct-horse")
+        #expect(String(describing: valid) == "<redacted>")
     }
 }

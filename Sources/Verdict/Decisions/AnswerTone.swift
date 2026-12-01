@@ -1,21 +1,20 @@
 import SwiftUI
+import VerdictDomain
 
-struct AnswerTone {
-    let key: String
-
+extension DecisionTone {
     var color: Color {
-        switch key {
-        case "contradicts", "injection": .orange
-        case "supports", "safe_to_apply", "substance", "relevance": .blue
-        default: .gray
+        switch self {
+        case .caution: .orange
+        case .positive: .blue
+        case .neutral: .gray
         }
     }
 
     var symbolName: String {
-        switch key {
-        case "contradicts": "xmark.octagon.fill"
-        case "supports": "checkmark.circle.fill"
-        default: "questionmark.circle.fill"
+        switch self {
+        case .caution: "xmark.octagon.fill"
+        case .positive: "checkmark.circle.fill"
+        case .neutral: "questionmark.circle.fill"
         }
     }
 }

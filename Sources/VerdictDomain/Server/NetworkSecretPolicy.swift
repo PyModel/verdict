@@ -16,6 +16,20 @@ public enum NetworkSecretError: Error, LocalizedError, Equatable, Sendable {
     }
 }
 
+public struct NetworkPassword: Equatable, Hashable, CustomStringConvertible, CustomDebugStringConvertible, Sendable {
+    public let rawValue: String
+
+    public init(_ raw: String) throws {
+        guard NetworkSecretPolicy.isAcceptablePassword(raw) else {
+            throw NetworkSecretError.weakPassword
+        }
+        self.rawValue = raw
+    }
+
+    public var description: String { "<redacted>" }
+    public var debugDescription: String { "<redacted>" }
+}
+
 public enum NetworkSecretPolicy {
     public static func isAcceptablePassword(_ password: String) -> Bool {
         password.count >= 8 && !password.hasPrefix("#") && !password.contains(where: \.isWhitespace)

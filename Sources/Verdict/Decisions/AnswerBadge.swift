@@ -5,12 +5,12 @@ struct AnswerBadge: View {
     let option: DecisionQuestion.Option
 
     var body: some View {
-        Label(option.title, systemImage: AnswerTone(key: option.key).symbolName)
+        Label(option.title, systemImage: option.tone.symbolName)
             .font(.callout)
-            .foregroundStyle(AnswerTone(key: option.key).color)
+            .foregroundStyle(option.tone.color)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(AnswerTone(key: option.key).color.opacity(0.12), in: .rect(cornerRadius: 6))
+            .background(option.tone.color.opacity(0.12), in: .rect(cornerRadius: 6))
             .accessibilityLabel("Model answer: \(option.title)")
             .help("The model's top answer. It is not a policy decision.")
     }

@@ -12,6 +12,55 @@ public struct ModelFile: Hashable, Sendable {
     }
 }
 
+public struct HuggingFaceSource: Hashable, Sendable {
+    public let repo: String
+    public let revision: String
+
+    public init?(repo: String, revision: String) {
+        let trimmedRepo = repo.trimmed
+        let trimmedRevision = revision.trimmed
+        guard !trimmedRepo.isEmpty, !trimmedRevision.isEmpty else { return nil }
+        self.repo = trimmedRepo
+        self.revision = trimmedRevision
+    }
+
+    init(uncheckedRepo repo: String, revision: String) {
+        self.repo = repo
+        self.revision = revision
+    }
+
+    public var folderName: String {
+        repo.split(separator: "/").last.map(String.init) ?? repo
+    }
+
+    public func downloadURL(for file: ModelFile) -> URL {
+        var url = URL(string: "https://huggingface.co")!
+        for part in repo.split(separator: "/") {
+            url.append(component: String(part))
+        }
+        url.append(component: "resolve")
+        url.append(component: revision)
+        url.append(component: file.name)
+        return url
+    }
+}
+
+public enum ModelDistribution: Hashable, Sendable {
+    case huggingFace(HuggingFaceSource)
+    case localOnly(folderName: String)
+
+    public var folderName: String {
+        switch self {
+        case .huggingFace(let source): source.folderName
+        case .localOnly(let folderName): folderName
+        }
+    }
+
+    public var hostedSource: HuggingFaceSource? {
+        if case .huggingFace(let source) = self { source } else { nil }
+    }
+}
+
 public enum MemoryFit: Equatable, Hashable, Sendable {
     case recommended
     case supported
@@ -39,8 +88,7 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
     public let name: String
     public let shortName: String
     public let summary: String
-    public let repo: String
-    public let revision: String
+    public let distribution: ModelDistribution
     public let model: ModelFile
     public let projector: ModelFile
     public let alias: String
@@ -52,8 +100,7 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         name: String,
         shortName: String? = nil,
         summary: String = "",
-        repo: String,
-        revision: String,
+        distribution: ModelDistribution,
         model: ModelFile,
         projector: ModelFile,
         alias: String,
@@ -64,8 +111,7 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         self.name = name
         self.shortName = shortName ?? name
         self.summary = summary
-        self.repo = repo
-        self.revision = revision
+        self.distribution = distribution
         self.model = model
         self.projector = projector
         self.alias = alias
@@ -84,8 +130,12 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         name: "Decider Flash v1.3",
         shortName: "Flash v1.3",
         summary: "Fast 4B model for every Apple silicon Mac",
-        repo: "py-model/pplx-decider-flash-v1.3-GGUF",
-        revision: "044f697fd26df82d81500529310ddbca5177b5d2",
+        distribution: .huggingFace(
+            HuggingFaceSource(
+                uncheckedRepo: "py-model/pplx-decider-flash-v1.3-GGUF",
+                revision: "044f697fd26df82d81500529310ddbca5177b5d2"
+            )
+        ),
         model: ModelFile(
             name: "pplx-decider-flash-v1.3-Q8_0.gguf",
             size: 5_157_833_856,
@@ -106,8 +156,7 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         name: "Decider 27B v1.3 (Q4_K_M)",
         shortName: "27B Q4_K_M",
         summary: "Flagship 27B model, 4-bit quantized for 32 GB+ Macs",
-        repo: "py-model/pplx-decider-v1.3-GGUF",
-        revision: "",
+        distribution: .localOnly(folderName: "pplx-decider-v1.3-GGUF"),
         model: ModelFile(
             name: "pplx-decider-v1.3-Q4_K_M.gguf",
             size: 16_742_039_776,
@@ -124,8 +173,7 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         name: "Decider 27B v1.3 (Q8_0)",
         shortName: "27B Q8_0",
         summary: "Flagship 27B model, near-lossless 8-bit for 48 GB+ Macs",
-        repo: "py-model/pplx-decider-v1.3-GGUF",
-        revision: "",
+        distribution: .localOnly(folderName: "pplx-decider-v1.3-GGUF"),
         model: ModelFile(
             name: "pplx-decider-v1.3-Q8_0.gguf",
             size: 28_595_761_376,
@@ -144,7 +192,7 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
     ]
 
     public var isDownloadable: Bool {
-        !repo.isEmpty && !revision.isEmpty
+        distribution.hostedSource != nil
     }
 
     public var minimumMemoryLabel: String {
@@ -188,18 +236,11 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
     }
 
     public func folder(in root: URL) -> URL {
-        root.appending(path: repo.split(separator: "/").last.map(String.init) ?? repo)
+        root.appending(path: distribution.folderName)
     }
 
     public func location(of file: ModelFile, in root: URL) -> URL {
         folder(in: root).appending(path: file.name)
-    }
-
-    public func downloadURL(for file: ModelFile) -> URL {
-        guard let url = URL(string: "https://huggingface.co/\(repo)/resolve/\(revision)/\(file.name)") else {
-            preconditionFailure("Invalid model file name \(file.name)")
-        }
-        return url
     }
 
     public func matches(config: ServerConfig, root: URL) -> Bool {

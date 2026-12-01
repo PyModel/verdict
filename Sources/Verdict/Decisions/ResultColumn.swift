@@ -111,8 +111,8 @@ private struct FinishedRunView: View {
                     .font(.callout)
                     .foregroundStyle(.orange)
             }
-            if let primary, let choice = primary.choice {
-                ResultCard(option: choice, probability: primary.rows.first { $0.key == choice.key }?.probability ?? 0)
+            if let primary, case .choice(let choice, let probability, _) = primary.outcome {
+                ResultCard(option: choice, probability: probability)
             }
             ForEach(completed.response.answers) { answer in
                 AnswerSection(answer: answer)
@@ -132,7 +132,7 @@ private struct ResultCard: View {
     let probability: Double
 
     var body: some View {
-        let tone = AnswerTone(key: option.key)
+        let tone = option.tone
         VStack(alignment: .leading, spacing: DashboardMetrics.small) {
             HStack(alignment: .firstTextBaseline) {
                 Label(option.title, systemImage: tone.symbolName)
@@ -169,7 +169,7 @@ private struct AnswerSection: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(answer.rows) { row in
-                ProbabilityBar(title: row.title, probability: row.probability, tint: AnswerTone(key: row.key).color)
+                ProbabilityBar(title: row.title, probability: row.probability, tint: row.tone.color)
             }
         }
     }

@@ -1,24 +1,46 @@
 import Foundation
 
+public enum IssueCategory: Equatable, Sendable {
+    case bug
+    case crash(CrashReport?)
+    case feature
+
+    public var kind: IssueKind {
+        switch self {
+        case .bug: .bug
+        case .crash: .crash
+        case .feature: .feature
+        }
+    }
+
+    public init(kind: IssueKind, crash: CrashReport?) {
+        switch kind {
+        case .bug: self = .bug
+        case .crash: self = .crash(crash)
+        case .feature: self = .feature
+        }
+    }
+}
+
 public struct IssueReport: Equatable, Sendable {
     public static let bodyLimit = 6_000
     public static let urlLimit = 7_500
     static let titleLimit = 200
     static let fence = String(repeating: "`", count: 3)
 
-    public var kind: IssueKind
+    public var category: IssueCategory
     public var title: String
     public var details: String
     public var diagnostics: String?
-    public var crash: CrashReport?
 
-    public init(kind: IssueKind, title: String = "", details: String = "", diagnostics: String? = nil, crash: CrashReport? = nil) {
-        self.kind = kind
+    public init(category: IssueCategory, title: String = "", details: String = "", diagnostics: String? = nil) {
+        self.category = category
         self.title = title
         self.details = details
         self.diagnostics = diagnostics
-        self.crash = crash
     }
+
+    public var kind: IssueKind { category.kind }
 
     public var fullTitle: String {
         let title = title.trimmed
@@ -32,8 +54,11 @@ public struct IssueReport: Equatable, Sendable {
     public func body(limit: Int) -> String {
         let description = details.trimmed.isEmpty ? "_No description._" : details.trimmed
         var sections = ["### Description\n\n\(description)"]
-        if kind == .crash, let crash {
+        switch category {
+        case .crash(let crash?):
             sections.append("### Crash\n\n\(Self.block(crash.summary))")
+        case .bug, .feature, .crash(nil):
+            break
         }
         if let diagnostics {
             sections.append("### Environment\n\n\(Self.block(diagnostics))")

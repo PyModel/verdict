@@ -9,7 +9,7 @@ struct OnboardingStatusView: View {
 
     var body: some View {
         switch phase {
-        case .downloading(let received, let total):
+        case .downloading(_, let received, let total):
             VStack(alignment: .leading) {
                 ProgressView(value: Double(received), total: Double(max(total, 1)))
                     .accessibilityLabel("Model download")
@@ -17,7 +17,7 @@ struct OnboardingStatusView: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
-        case .verifying(let file):
+        case .verifying(_, let file):
             HStack {
                 ProgressView().controlSize(.small)
                 Text("Checking \(file)…")

@@ -16,9 +16,8 @@ public struct FileNetworkSecretStore: NetworkSecretStore {
         self.passwordURL = directory.appending(path: "network-password")
     }
 
-    public func secretLocation(for auth: NetworkAuth) -> URL? {
-        switch auth {
-        case .none: nil
+    public func secretLocation(for kind: NetworkSecretKind) -> URL {
+        switch kind {
         case .apiKey: apiKeyURL
         case .password: passwordURL
         }
@@ -54,9 +53,8 @@ public struct FileNetworkSecretStore: NetworkSecretStore {
         try Self.readFile(at: passwordURL)
     }
 
-    public func savePassword(_ password: String) throws {
-        guard NetworkSecretPolicy.isAcceptablePassword(password) else { throw NetworkSecretError.weakPassword }
-        try Self.writeFile(password, to: passwordURL)
+    public func savePassword(_ password: NetworkPassword) throws {
+        try Self.writeFile(password.rawValue, to: passwordURL)
     }
 
     public static func readFile(at url: URL) throws -> String {

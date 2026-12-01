@@ -21,20 +21,22 @@ struct ModelDownloaderTests {
         #expect(downloader.isDownloaded(.deciderFlash))
     }
 
-    @Test func missingFilesDownloadWithTokenAndInstallBothArtifacts() async {
+    @Test func missingFilesDownloadWithTokenAndInstallBothArtifacts() async throws {
         let storage = InMemoryModelStorage()
         let transfer = FakeArtifactTransfer()
         let downloader = ModelDownloader(storage: storage, transfer: transfer)
+        let token = try #require(HuggingFaceToken("hf_secret123456"))
 
         var succeeded = false
-        downloader.download(.deciderFlash, token: "hf_secret123456") { succeeded = true }
+        downloader.download(.deciderFlash, token: token) { succeeded = true }
         await downloader.waitForCurrentDownload()
 
         #expect(succeeded)
         #expect(transfer.requests.count == 2)
-        #expect(transfer.requests.allSatisfy { $0.token == "hf_secret123456" })
+        #expect(transfer.requests.allSatisfy { $0.token == token })
         #expect(storage.installedFiles == [ModelRelease.deciderFlash.model.name, ModelRelease.deciderFlash.projector.name])
         #expect(downloader.phase == .finished)
+        #expect(downloader.activeReleaseID == nil)
         #expect(downloader.isDownloaded(.deciderFlash))
     }
 

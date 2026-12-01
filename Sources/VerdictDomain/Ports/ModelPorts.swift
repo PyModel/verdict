@@ -28,14 +28,14 @@ public protocol ModelStorage: Sendable {
 public protocol ArtifactTransfer: Sendable {
     func download(
         from url: URL,
-        token: String?,
+        token: HuggingFaceToken?,
         onProgress: @escaping @Sendable (Int64) -> Void
     ) async throws -> URL
 }
 
 public protocol TokenStore: Sendable {
     func exists() throws -> Bool
-    func load() throws -> String?
-    func save(_ token: String) throws
+    func load() throws -> HuggingFaceToken?
+    func save(_ token: HuggingFaceToken) throws
     func delete() throws
 }

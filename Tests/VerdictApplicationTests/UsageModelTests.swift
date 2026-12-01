@@ -43,4 +43,19 @@ struct UsageModelTests {
         #expect(store.importedURLs.isEmpty)
         #expect(preferences.string(forKey: UsageModel.legacyFilePathKey) == "")
     }
+
+    @Test func failedImportPreservesLoadedReportAndSurfacesImportError() async {
+        let store = FakeUsageStore()
+        let existing = sampleReport(agent: "claude")
+        store.setStored(existing)
+        let model = UsageModel(store: store, preferences: InMemoryPreferencesStore())
+        await model.load()
+
+        await model.importUsage(from: URL(filePath: "/Downloads/bad.json"))
+
+        #expect(model.state == .loaded(existing))
+        #expect(model.importError != nil)
+        model.clearImportError()
+        #expect(model.importError == nil)
+    }
 }

@@ -1,11 +1,12 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import VerdictDomain
 import VerdictInfrastructure
 
 protocol DesktopServices: Sendable {
-    var portChoices: [Int] { get }
-    func portOptions(including port: Int) -> [Int]
+    var portChoices: [ServerPort] { get }
+    func portOptions(including port: ServerPort) -> [ServerPort]
     @MainActor func copyToClipboard(_ text: String)
     @MainActor func readClipboard() -> String?
     @MainActor func openConfigFile()
@@ -18,11 +19,11 @@ protocol DesktopServices: Sendable {
 struct MacDesktopServices: DesktopServices {
     let paths: AppPaths
     let repositoryURL: URL
-    let portChoices = [8080, 8012, 8013, 8014]
+    let portChoices: [ServerPort] = [8080, 8012, 8013, 8014].compactMap(ServerPort.init(rawValue:))
 
     static let standard = MacDesktopServices(paths: .standard, repositoryURL: AppBuild.repositoryURL)
 
-    func portOptions(including port: Int) -> [Int] {
+    func portOptions(including port: ServerPort) -> [ServerPort] {
         portChoices.contains(port) ? portChoices : portChoices + [port]
     }
 

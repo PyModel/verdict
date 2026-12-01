@@ -1,19 +1,15 @@
 public enum PortInput: Equatable, Sendable {
-    case valid(Int)
+    case valid(ServerPort)
     case invalid(String)
 
-    public static let allowed = 1024...65535
+    public static var allowed: ClosedRange<Int> { ServerPort.allowed }
 
     public init(_ text: String) {
-        let digits = text.trimmed
-        guard !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber), let port = Int(digits) else {
-            self = .invalid("Enter a number from \(Self.allowed.lowerBound) to \(Self.allowed.upperBound).")
-            return
+        switch ServerPort.parse(text) {
+        case .success(let port):
+            self = .valid(port)
+        case .failure(let error):
+            self = .invalid(error.localizedDescription)
         }
-        guard Self.allowed.contains(port) else {
-            self = .invalid("Use a port from \(Self.allowed.lowerBound) to \(Self.allowed.upperBound).")
-            return
-        }
-        self = .valid(port)
     }
 }

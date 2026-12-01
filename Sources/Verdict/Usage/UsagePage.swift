@@ -16,13 +16,37 @@ struct UsagePage: View {
 
     var body: some View {
         Group {
-            if let report = model.report, !report.days.isEmpty {
-                UsageCharts(report: report, metric: $metric)
-            } else {
+            switch model.state {
+            case .loaded(let report):
+                VStack(spacing: 0) {
+                    if let importError = model.importError {
+                        HStack(spacing: DashboardMetrics.small) {
+                            Label(importError, systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                            Spacer()
+                            Button("Dismiss", action: model.clearImportError)
+                                .buttonStyle(.link)
+                        }
+                        .font(.callout)
+                        .padding(.horizontal, DashboardMetrics.large)
+                        .padding(.vertical, DashboardMetrics.small)
+                        Divider()
+                    }
+                    UsageCharts(report: report, metric: $metric)
+                }
+            case .empty:
                 ContentUnavailableView {
-                    Label(model.error == nil ? "No Usage Imported" : "Can't Read Usage", systemImage: "chart.bar.xaxis")
+                    Label("No Usage Imported", systemImage: "chart.bar.xaxis")
                 } description: {
-                    Text(model.error ?? "Import a usage export (JSON) to see requests and tokens for each API key.")
+                    Text("Import a usage export (JSON) to see requests and tokens for each API key.")
+                } actions: {
+                    Button("Import Usage…", action: showImporter)
+                }
+            case .failed(let message):
+                ContentUnavailableView {
+                    Label("Can't Read Usage", systemImage: "chart.bar.xaxis")
+                } description: {
+                    Text(message)
                 } actions: {
                     Button("Import Usage…", action: showImporter)
                 }

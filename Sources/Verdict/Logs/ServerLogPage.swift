@@ -30,23 +30,26 @@ struct ServerLogPage: View {
             .padding(.horizontal, DashboardMetrics.large)
             .padding(.vertical, DashboardMetrics.small)
             Divider()
-            if let error = model.error {
-                ContentUnavailableView("No Server Log", systemImage: "doc.text", description: Text(error))
-            } else if shownLines.isEmpty && !model.search.isEmpty {
-                ContentUnavailableView.search(text: model.search)
-            } else if shownLines.isEmpty {
-                ContentUnavailableView(model.level == .errors ? "No Errors" : "No Warnings", systemImage: "checkmark.circle", description: Text("The last 256 KB of the server log has none."))
-            } else {
-                ScrollViewReader { proxy in
-                    List(shownLines) { line in
-                        LogLineRow(line: line)
-                    }
-                    .listStyle(.inset(alternatesRowBackgrounds: true))
-                    .onChange(of: model.lines) {
-                        scrollToEnd(proxy, shownLines)
-                    }
-                    .onAppear {
-                        scrollToEnd(proxy, shownLines)
+            switch model.state {
+            case .unavailable(let message):
+                ContentUnavailableView("No Server Log", systemImage: "doc.text", description: Text(message))
+            case .loaded:
+                if shownLines.isEmpty && !model.search.isEmpty {
+                    ContentUnavailableView.search(text: model.search)
+                } else if shownLines.isEmpty {
+                    ContentUnavailableView(model.level == .errors ? "No Errors" : "No Warnings", systemImage: "checkmark.circle", description: Text("The last 256 KB of the server log has none."))
+                } else {
+                    ScrollViewReader { proxy in
+                        List(shownLines) { line in
+                            LogLineRow(line: line)
+                        }
+                        .listStyle(.inset(alternatesRowBackgrounds: true))
+                        .onChange(of: model.lines) {
+                            scrollToEnd(proxy, shownLines)
+                        }
+                        .onAppear {
+                            scrollToEnd(proxy, shownLines)
+                        }
                     }
                 }
             }

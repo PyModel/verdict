@@ -1,6 +1,11 @@
 import Darwin
+import VerdictDomain
 
 public enum POSIXPortProbe {
+    public static func hasListener(onLoopbackPort port: ServerPort) -> Bool {
+        hasListener(onLoopbackPort: port.rawValue)
+    }
+
     public static func hasListener(onLoopbackPort port: Int) -> Bool {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return false }

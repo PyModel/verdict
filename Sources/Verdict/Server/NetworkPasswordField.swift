@@ -1,5 +1,6 @@
 import SwiftUI
 import VerdictApplication
+import VerdictDomain
 
 struct NetworkPasswordField: View {
     let supervisor: ServerSupervisor
@@ -26,7 +27,7 @@ struct NetworkPasswordField: View {
 
     private func save() {
         do {
-            try supervisor.setNetworkPassword(password)
+            try supervisor.setNetworkPassword(NetworkPassword(password))
             password = ""
             message = "Saved. Clients send it as the API key."
         } catch {

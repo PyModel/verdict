@@ -11,7 +11,7 @@ struct ServerSupervisorTests {
         modelPresent: Bool = true,
         physicalMemory: UInt64 = 64 * ModelRelease.gibibyte
     ) -> (ServerSupervisor, InMemoryConfigStore, InMemorySecretStore, FakeInferenceRuntime, InMemoryModelStorage) {
-        let initial = config ?? ServerConfig(port: 8012, modelPath: "/models/model.gguf", mmprojPath: "/models/mmproj.gguf")
+        let initial = config ?? ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: "/models/mmproj.gguf")
         let configStore = InMemoryConfigStore(initial: initial)
         let secretStore = InMemorySecretStore()
         let runtime = FakeInferenceRuntime()
@@ -41,20 +41,21 @@ struct ServerSupervisorTests {
         edited.contextSize = 4096
         try configStore.save(edited)
 
-        supervisor.port = 9200
+        let port = try #require(ServerPort(rawValue: 9200))
+        supervisor.port = port
         await supervisor.waitForPendingRestart()
 
         let saved = try configStore.loadOrCreate()
-        #expect(saved.port == 9200)
+        #expect(saved.port == port)
         #expect(saved.contextSize == 4096)
         #expect(supervisor.config == saved)
     }
 
-    @Test func unreadableConfigStoreFailsWithoutOverwriting() {
+    @Test func unreadableConfigStoreFailsWithoutOverwriting() throws {
         let (supervisor, configStore, _, _, _) = makeFixture()
         configStore.setLoadError(CocoaError(.fileReadCorruptFile))
 
-        supervisor.port = 9200
+        supervisor.port = try #require(ServerPort(rawValue: 9200))
 
         #expect(configStore.saveCount == 0)
         guard case .failed = supervisor.state else {
@@ -73,16 +74,18 @@ struct ServerSupervisorTests {
         #expect(noModel.state == .failed("Model not found"))
 
         let (busy, _, _, runtime, _) = makeFixture()
-        runtime.busyPorts = [8012]
+        runtime.busyPorts = [.default]
         busy.start()
         #expect(busy.state == .failed("Port 8012 is in use"))
     }
 
-    @Test func validatePortInputChecksFormatAndActiveListeners() {
+    @Test func validatePortInputChecksFormatAndActiveListeners() throws {
         let (supervisor, _, _, runtime, _) = makeFixture()
-        runtime.busyPorts = [9000]
-        #expect(supervisor.validatePortInput("8012") == .valid(8012))
-        #expect(supervisor.validatePortInput("9001") == .valid(9001))
+        let busyPort = try #require(ServerPort(rawValue: 9000))
+        let freePort = try #require(ServerPort(rawValue: 9001))
+        runtime.busyPorts = [busyPort]
+        #expect(supervisor.validatePortInput("8012") == .valid(.default))
+        #expect(supervisor.validatePortInput("9001") == .valid(freePort))
         guard case .invalid(let message) = supervisor.validatePortInput("9000") else {
             Issue.record("expected busy port rejection")
             return
@@ -91,7 +94,7 @@ struct ServerSupervisorTests {
     }
 
     @Test func networkAPIKeyIsCreatedBeforeLaunchAndPasswordIsRequired() throws {
-        var config = ServerConfig(port: 8012, modelPath: "/models/model.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey)
+        var config = ServerConfig(port: .default, modelPath: "/models/model.gguf", mmprojPath: nil, shareOnNetwork: true, networkAuth: .apiKey)
         let (supervisor, _, secretStore, runtime, _) = makeFixture(config: config)
         supervisor.start()
         #expect(try supervisor.readAPIKey().hasPrefix("vk_"))

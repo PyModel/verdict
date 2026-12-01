@@ -5,7 +5,7 @@ import VerdictDomain
 
 @MainActor
 struct ModelOnboardingModelTests {
-    private func makeFixture(savedToken: String? = nil) -> (ModelOnboardingModel, ServerSupervisor, ModelDownloader, InMemoryTokenStore, InMemoryModelStorage, FakeArtifactTransfer) {
+    private func makeFixture(savedToken: HuggingFaceToken? = nil) -> (ModelOnboardingModel, ServerSupervisor, ModelDownloader, InMemoryTokenStore, InMemoryModelStorage, FakeArtifactTransfer) {
         let storage = InMemoryModelStorage()
         let configStore = InMemoryConfigStore(initial: ServerConfig.defaultConfig(modelsRoot: storage.root))
         let secretStore = InMemorySecretStore()
@@ -50,7 +50,7 @@ struct ModelOnboardingModelTests {
         await downloader.waitForCurrentDownload()
         await supervisor.waitForPendingRestart()
 
-        #expect(try tokenStore.load() == "hf_validtoken1234")
+        #expect(try tokenStore.load()?.rawValue == "hf_validtoken1234")
         #expect(model.hasSavedToken)
         #expect(model.tokenField.isEmpty)
         #expect(transfer.requests.count == 2)
@@ -59,7 +59,8 @@ struct ModelOnboardingModelTests {
     }
 
     @Test func removesSavedTokenCleanly() throws {
-        let (model, _, _, tokenStore, _, _) = makeFixture(savedToken: "hf_existing123456")
+        let saved = try #require(HuggingFaceToken("hf_existing123456"))
+        let (model, _, _, tokenStore, _, _) = makeFixture(savedToken: saved)
         model.loadState()
         #expect(model.hasSavedToken)
 

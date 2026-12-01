@@ -5,8 +5,12 @@ import VerdictDomain
 @MainActor
 @Observable
 public final class ServerLogModel {
-    public private(set) var lines: [LogLine] = []
-    public private(set) var error: String?
+    public enum State: Equatable, Sendable {
+        case loaded([LogLine])
+        case unavailable(String)
+    }
+
+    public private(set) var state: State = .loaded([])
     public var search = ""
     public var level = LogLevelFilter.all
     public var follows = true
@@ -18,6 +22,14 @@ public final class ServerLogModel {
     public init(reader: any LogReader, pollInterval: Duration = .seconds(2)) {
         self.reader = reader
         self.pollInterval = pollInterval
+    }
+
+    public var lines: [LogLine] {
+        if case .loaded(let lines) = state { lines } else { [] }
+    }
+
+    public var error: String? {
+        if case .unavailable(let message) = state { message } else { nil }
     }
 
     public var shownLines: [LogLine] {
@@ -45,12 +57,11 @@ public final class ServerLogModel {
             do {
                 if let update = try await Task.detached(operation: { try reader.readLinesIfChanged(since: previous) }).value {
                     stamp = update.stamp
-                    lines = update.lines
+                    state = .loaded(update.lines)
                 }
-                error = nil
             } catch {
                 stamp = nil
-                self.error = "Verdict has not written \(reader.displayPath) yet."
+                state = .unavailable("Verdict has not written \(reader.displayPath) yet.")
             }
             guard repeating else { return }
             try? await Task.sleep(for: pollInterval)

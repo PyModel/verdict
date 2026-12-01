@@ -35,19 +35,21 @@ public struct KeychainTokenStore: TokenStore {
         }
     }
 
-    public func load() throws -> String? {
+    public func load() throws -> HuggingFaceToken? {
         var request = query()
         request[kSecReturnData] = true
         request[kSecMatchLimit] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(request as CFDictionary, &item)
         guard status != errSecItemNotFound else { return nil }
-        guard status == errSecSuccess, let data = item as? Data else { throw KeychainError(status: status) }
-        return String(data: data, encoding: .utf8)
+        guard status == errSecSuccess, let data = item as? Data, let raw = String(data: data, encoding: .utf8) else {
+            throw KeychainError(status: status)
+        }
+        return HuggingFaceToken(raw)
     }
 
-    public func save(_ token: String) throws {
-        let secret: [CFString: Any] = [kSecValueData: Data(token.utf8)]
+    public func save(_ token: HuggingFaceToken) throws {
+        let secret: [CFString: Any] = [kSecValueData: Data(token.rawValue.utf8)]
         var status = SecItemUpdate(query() as CFDictionary, secret as CFDictionary)
         if status == errSecItemNotFound {
             let item = query().merging(secret) { $1 }.merging([kSecAttrLabel: "Verdict Hugging Face token"]) { $1 }

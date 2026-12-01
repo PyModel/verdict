@@ -7,28 +7,32 @@ import VerdictDomain
 public final class ModelDownloader {
     public enum Phase: Equatable, Sendable {
         case idle
-        case downloading(received: Int64, total: Int64)
-        case verifying(file: String)
+        case downloading(releaseID: String, received: Int64, total: Int64)
+        case verifying(releaseID: String, file: String)
         case finished
         case failed(String)
+
+        public var activeReleaseID: String? {
+            switch self {
+            case .downloading(let id, _, _), .verifying(let id, _): id
+            case .idle, .finished, .failed: nil
+            }
+        }
     }
 
     public private(set) var phase: Phase = .idle
-    public private(set) var isDownloaded = false
     public private(set) var downloadedReleaseIDs: Set<String> = []
-    public private(set) var activeReleaseID: String?
 
     public let storage: any ModelStorage
     public let catalog: any ModelCatalog
 
     public var root: URL { storage.root }
     public var releases: [ModelRelease] { catalog.releases }
+    public var activeReleaseID: String? { phase.activeReleaseID }
+    public var isDownloaded: Bool { downloadedReleaseIDs.contains(ModelRelease.deciderFlash.id) }
 
     public var isBusy: Bool {
-        switch phase {
-        case .downloading, .verifying: true
-        case .idle, .finished, .failed: false
-        }
+        activeReleaseID != nil
     }
 
     private let transfer: any ArtifactTransfer
@@ -58,9 +62,7 @@ public final class ModelDownloader {
 
     public func refresh(_ release: ModelRelease) {
         guard !isBusy else { return }
-        let present = storage.hasExpectedSizes(for: release)
-        isDownloaded = present
-        if present {
+        if storage.hasExpectedSizes(for: release) {
             downloadedReleaseIDs.insert(release.id)
         } else {
             downloadedReleaseIDs.remove(release.id)
@@ -74,18 +76,14 @@ public final class ModelDownloader {
             present.insert(release.id)
         }
         downloadedReleaseIDs = present
-        isDownloaded = present.contains(ModelRelease.deciderFlash.id)
     }
 
-    public func download(_ release: ModelRelease, token: String?, onSuccess: @escaping @MainActor () -> Void) {
+    public func download(_ release: ModelRelease, token: HuggingFaceToken?, onSuccess: @escaping @MainActor () -> Void) {
         guard !isBusy else { return }
-        activeReleaseID = release.id
-        phase = .downloading(received: 0, total: release.downloadSize)
+        phase = .downloading(releaseID: release.id, received: 0, total: release.downloadSize)
         job = Task {
-            defer { activeReleaseID = nil }
             do {
                 try await fetchMissingFiles(of: release, token: token)
-                isDownloaded = true
                 downloadedReleaseIDs.insert(release.id)
                 phase = .finished
                 onSuccess()
@@ -107,24 +105,32 @@ public final class ModelDownloader {
         await job?.value
     }
 
-    private func fetchMissingFiles(of release: ModelRelease, token: String?) async throws {
+    private func fetchMissingFiles(of release: ModelRelease, token: HuggingFaceToken?) async throws {
         let folder = try storage.prepareFolder(for: release)
         let missing = release.files.filter { !storage.hasExpectedSize(for: $0, of: release) }
-        if !missing.isEmpty, !release.isDownloadable {
+        guard !missing.isEmpty else { return }
+
+        let source: HuggingFaceSource
+        switch release.distribution {
+        case .huggingFace(let hosted):
+            source = hosted
+        case .localOnly:
             throw ModelDownloadError(message: "\(release.name) is not hosted for download yet. Place its GGUF files in \(folder.path(percentEncoded: false)).")
         }
+
         try storage.requireFreeSpace(missing.reduce(0) { $0 + $1.size }, for: release)
 
         var received = release.downloadSize - missing.reduce(0) { $0 + $1.size }
         for file in missing {
             let baseReceived = received
             let total = release.downloadSize
-            let temporary = try await transfer.download(from: release.downloadURL(for: file), token: token) { [weak self] bytes in
+            let releaseID = release.id
+            let temporary = try await transfer.download(from: source.downloadURL(for: file), token: token) { [weak self] bytes in
                 Task { @MainActor in
-                    self?.phase = .downloading(received: baseReceived + bytes, total: total)
+                    self?.phase = .downloading(releaseID: releaseID, received: baseReceived + bytes, total: total)
                 }
             }
-            phase = .verifying(file: file.name)
+            phase = .verifying(releaseID: release.id, file: file.name)
             try await storage.installVerifiedFile(from: temporary, file: file, of: release)
             received += file.size
         }

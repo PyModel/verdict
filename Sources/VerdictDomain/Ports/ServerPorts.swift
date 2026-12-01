@@ -6,23 +6,19 @@ public protocol ServerConfigStore: Sendable {
 }
 
 public protocol NetworkSecretStore: Sendable {
-    func secretLocation(for auth: NetworkAuth) -> URL?
+    func secretLocation(for kind: NetworkSecretKind) -> URL
     func readAPIKey() throws -> String
     @discardableResult func ensureAPIKey() throws -> String
     func hasPassword() -> Bool
     func readPassword() throws -> String
-    func savePassword(_ password: String) throws
+    func savePassword(_ password: NetworkPassword) throws
 }
 
 public extension NetworkSecretStore {
-    func readSecret(for auth: NetworkAuth) throws -> String? {
-        switch auth {
-        case .none:
-            return nil
-        case .apiKey:
-            return try readAPIKey()
-        case .password:
-            return try readPassword()
+    func readSecret(for kind: NetworkSecretKind) throws -> String {
+        switch kind {
+        case .apiKey: try readAPIKey()
+        case .password: try readPassword()
         }
     }
 }
@@ -59,7 +55,7 @@ public struct ServerLaunchResult: Sendable {
 
 public protocol InferenceRuntime: Sendable {
     var isExecutableAvailable: Bool { get }
-    func hasListener(onLoopbackPort port: Int) -> Bool
+    func hasListener(onLoopbackPort port: ServerPort) -> Bool
     func start(
         config: ServerConfig,
         secretFile: URL?,

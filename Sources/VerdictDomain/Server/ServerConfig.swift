@@ -4,7 +4,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public static let loopbackHost = "127.0.0.1"
     public static let allInterfacesHost = "0.0.0.0"
 
-    public var port: Int
+    public var port: ServerPort
     public var modelPath: String
     public var mmprojPath: String?
     public var modelAlias: String
@@ -16,7 +16,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public var networkAuth: NetworkAuth
 
     public init(
-        port: Int = 8012,
+        port: ServerPort = .default,
         modelPath: String,
         mmprojPath: String?,
         modelAlias: String = ModelRelease.deciderFlash.alias,
@@ -41,7 +41,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        port = try container.decode(Int.self, forKey: .port)
+        port = try container.decode(ServerPort.self, forKey: .port)
         modelPath = try container.decode(String.self, forKey: .modelPath)
         mmprojPath = try container.decodeIfPresent(String.self, forKey: .mmprojPath)
         modelAlias = try container.decode(String.self, forKey: .modelAlias)
@@ -59,6 +59,10 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         return config
     }
 
+    public var networkBinding: NetworkBinding {
+        shareOnNetwork ? .shared(networkAuth) : .loopbackOnly
+    }
+
     public var modelVariant: String? {
         let name = URL(filePath: modelPath).deletingPathExtension().lastPathComponent
         guard let variant = name.split(separator: "-").last, variant != Substring(name) else { return nil }
@@ -66,7 +70,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     }
 
     public var requiresNetworkSecret: Bool {
-        shareOnNetwork && networkAuth != .none
+        networkBinding.secretKind != nil
     }
 
     public var baseURL: URL { endpoint("") }
@@ -82,7 +86,10 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public func networkDecisionsURL(hostName: String) -> URL { endpoint("/v1/decisions", host: hostName) }
 
     public func diagnosticSummary(state: ServerState, appVersion: String, systemVersion: String) -> String {
-        let network = shareOnNetwork ? "on, sign-in \(networkAuth.title)" : "off"
+        let network: String = switch networkBinding {
+        case .loopbackOnly: "off"
+        case .shared(let auth): "on, sign-in \(auth.title)"
+        }
         let kv = kvCacheType.map { ", KV \($0.title)" } ?? ""
         return [
             "Verdict \(appVersion)",
@@ -97,9 +104,19 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     }
 
     private func endpoint(_ path: String, host: String = loopbackHost) -> URL {
-        guard let url = URL(string: "http://\(host):\(port)\(path)") else {
-            preconditionFailure("Invalid port \(port)")
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = host
+        components.port = port.rawValue
+        components.path = path
+        if let url = components.url {
+            return url
         }
-        return url
+        var fallback = URLComponents()
+        fallback.scheme = "http"
+        fallback.host = Self.loopbackHost
+        fallback.port = port.rawValue
+        fallback.path = path
+        return fallback.url!
     }
 }

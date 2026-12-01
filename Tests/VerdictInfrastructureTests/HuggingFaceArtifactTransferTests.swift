@@ -4,11 +4,11 @@ import VerdictDomain
 @testable import VerdictInfrastructure
 
 struct HuggingFaceArtifactTransferTests {
-    @Test func theTokenIsSentOnlyWhenPresent() {
+    @Test func theTokenIsSentOnlyWhenPresent() throws {
         let url = URL(string: "https://huggingface.co/a/b")!
-        #expect(HuggingFaceArtifactTransfer.request(for: url, token: "hf_abcdefgh").value(forHTTPHeaderField: "Authorization") == "Bearer hf_abcdefgh")
+        let token = try #require(HuggingFaceToken("hf_abcdefgh"))
+        #expect(HuggingFaceArtifactTransfer.request(for: url, token: token).value(forHTTPHeaderField: "Authorization") == "Bearer hf_abcdefgh")
         #expect(HuggingFaceArtifactTransfer.request(for: url, token: nil).value(forHTTPHeaderField: "Authorization") == nil)
-        #expect(HuggingFaceArtifactTransfer.request(for: url, token: "").value(forHTTPHeaderField: "Authorization") == nil)
     }
 
     @Test func redirectsToOtherHostsDropTheToken() {
@@ -35,10 +35,10 @@ struct HuggingFaceArtifactTransferTests {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }
         let flash = ModelRelease.deciderFlash
+        let source = try #require(flash.distribution.hostedSource)
         let release = ModelRelease(
             name: "small files",
-            repo: flash.repo,
-            revision: flash.revision,
+            distribution: .huggingFace(source),
             model: ModelFile(name: "NOTICE", size: 132, sha256: "7cb7e9b7b26e8dc334c64c5926de55e16c28ea181d4d10f02d58e9a6632bd3ed"),
             projector: ModelFile(name: "LICENSE", size: 11_544, sha256: "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a"),
             alias: "test"
@@ -47,7 +47,7 @@ struct HuggingFaceArtifactTransferTests {
         let transfer = HuggingFaceArtifactTransfer()
         _ = try storage.prepareFolder(for: release)
         for file in release.files {
-            let temp = try await transfer.download(from: release.downloadURL(for: file), token: nil) { _ in }
+            let temp = try await transfer.download(from: source.downloadURL(for: file), token: nil) { _ in }
             try await storage.installVerifiedFile(from: temp, file: file, of: release)
         }
         #expect(storage.hasExpectedSizes(for: release))

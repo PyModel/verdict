@@ -5,19 +5,21 @@ import Testing
 struct ModelReleaseDomainTests {
     private let release = ModelRelease.deciderFlash
 
-    @Test func downloadURLIsPinnedToTheRevision() {
-        #expect(release.downloadURL(for: release.model).absoluteString
+    @Test func downloadURLIsPinnedToTheRevision() throws {
+        let source = try #require(release.distribution.hostedSource)
+        #expect(source.downloadURL(for: release.model).absoluteString
             == "https://huggingface.co/py-model/pplx-decider-flash-v1.3-GGUF/resolve/044f697fd26df82d81500529310ddbca5177b5d2/pplx-decider-flash-v1.3-Q8_0.gguf")
     }
 
-    @Test func applyingAReleaseKeepsTheOtherSettings() {
-        var config = ServerConfig(port: 9300, modelPath: "/old.gguf", mmprojPath: nil, modelAlias: "old", contextSize: 4096)
+    @Test func applyingAReleaseKeepsTheOtherSettings() throws {
+        let port = try #require(ServerPort(rawValue: 9300))
+        var config = ServerConfig(port: port, modelPath: "/old.gguf", mmprojPath: nil, modelAlias: "old", contextSize: 4096)
         release.apply(to: &config, root: URL(filePath: "/models"))
 
         #expect(config.modelPath == "/models/pplx-decider-flash-v1.3-GGUF/pplx-decider-flash-v1.3-Q8_0.gguf")
         #expect(config.mmprojPath == "/models/pplx-decider-flash-v1.3-GGUF/mmproj-pplx-decider-flash-v1.3-BF16.gguf")
         #expect(config.modelAlias == "pplx-decider-flash-v1.3")
-        #expect(config.port == 9300)
+        #expect(config.port == port)
         #expect(config.contextSize == 4096)
     }
 
@@ -76,8 +78,11 @@ struct ModelReleaseDomainTests {
         #expect(ModelRelease.inferredAlias(from: URL(filePath: "/models/custom.gguf")) == "custom")
     }
 
-    @Test func aWellFormedTokenIsTrimmedAndAccepted() {
-        #expect(HuggingFaceTokenPolicy.validated("  hf_AbC123def456\n") == "hf_AbC123def456")
+    @Test func aWellFormedTokenIsTrimmedAcceptedAndRedacted() throws {
+        let token = try #require(HuggingFaceToken("  hf_AbC123def456\n"))
+        #expect(token.rawValue == "hf_AbC123def456")
+        #expect(String(describing: token) == "<redacted>")
+        #expect(String(reflecting: token) == "<redacted>")
     }
 
     @Test(arguments: [
@@ -91,6 +96,6 @@ struct ModelReleaseDomainTests {
         "hf_" + String(repeating: "a", count: 300),
     ])
     func malformedTokensAreRejected(raw: String) {
-        #expect(HuggingFaceTokenPolicy.validated(raw) == nil)
+        #expect(HuggingFaceToken(raw) == nil)
     }
 }

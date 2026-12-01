@@ -20,11 +20,10 @@ struct ReportIssueView: View {
 
     private var report: IssueReport {
         IssueReport(
-            kind: reporter.kind,
+            category: IssueCategory(kind: reporter.kind, crash: crash),
             title: title,
             details: details,
-            diagnostics: includesDetails ? supervisor.diagnosticSummary(appVersion: AppBuild.versionLine) : nil,
-            crash: crash
+            diagnostics: includesDetails ? supervisor.diagnosticSummary(appVersion: AppBuild.versionLine) : nil
         )
     }
 
