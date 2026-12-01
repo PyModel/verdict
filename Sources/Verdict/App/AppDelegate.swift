@@ -33,12 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showSupportPromptIfQuiet() {
         guard !NSApp.isActive, container.supervisor.state.isReady, container.supportPrompt.isDue() else { return }
-        support.show(prompt: container.supportPrompt, desktop: container.desktop) { [weak self] in
-            guard let self else { return }
-            container.reporter.kind = .bug
-            openWindow?(ReportIssueView.windowID)
-            WindowRaiser.raise(windowID: ReportIssueView.windowID)
-        }
+        support.show(prompt: container.supportPrompt)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

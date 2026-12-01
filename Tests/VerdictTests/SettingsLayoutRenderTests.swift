@@ -55,7 +55,7 @@ struct SettingsLayoutRenderTests {
     }
 
     @Test func theSupportNoteFitsItsWindow() throws {
-        let size = try layOut(SupportView(openRepository: {}, reportIssue: {}, close: {}, optOut: {}), named: "support-note", width: 440)
+        let size = try layOut(SupportView(open: { _ in }, repositoryURL: AppBuild.repositoryURL, close: {}, optOut: {}), named: "support-note", width: 440)
         #expect(size.width == 440)
         #expect(size.height < 440, "The support note is \(size.width) × \(size.height)")
     }

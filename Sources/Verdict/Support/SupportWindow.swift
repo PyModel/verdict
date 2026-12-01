@@ -6,16 +6,13 @@ import VerdictApplication
 final class SupportWindow {
     private var window: NSWindow?
 
-    func show(prompt: SupportPrompt, desktop: any DesktopServices, reportIssue: @escaping () -> Void) {
+    func show(prompt: SupportPrompt) {
         let view = SupportView(
-            openRepository: { [weak self] in
-                desktop.openRepository()
+            open: { [weak self] url in
+                NSWorkspace.shared.open(url)
                 self?.close()
             },
-            reportIssue: { [weak self] in
-                self?.close()
-                reportIssue()
-            },
+            repositoryURL: AppBuild.repositoryURL,
             close: { [weak self] in self?.close() },
             optOut: { [weak self] in
                 prompt.optOut()
