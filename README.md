@@ -2,14 +2,16 @@
   <img src="assets/banner.svg" alt="Verdict" width="100%">
 </p>
 
-[![CI](https://github.com/PyModel/verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/PyModel/verdict/actions/workflows/ci.yml)
-[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fverdict.pymodel.com%2Fv1%2Fbadges%2Fdownloads.json)](https://verdict.pymodel.com/download)
-[![README views](https://hits.sh/github.com/PyModel/verdict.svg?label=README%20views&color=555555)](https://hits.sh/github.com/PyModel/verdict/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](#requirements)
-[![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)](Package.swift)
-[![Apple silicon](https://img.shields.io/badge/Apple%20silicon-required-555555)](#requirements)
-[![llama.cpp](https://img.shields.io/badge/runtime-llama.cpp-1f6feb)](https://github.com/ggml-org/llama.cpp)
+<p align="center">
+  <a href="https://github.com/PyModel/verdict/actions/workflows/ci.yml"><img src="https://github.com/PyModel/verdict/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://verdict.pymodel.com/download"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fverdict.pymodel.com%2Fv1%2Fbadges%2Fdownloads.json" alt="Downloads"></a>
+  <a href="https://hits.sh/github.com/PyModel/verdict/"><img src="https://hits.sh/github.com/PyModel/verdict.svg?label=visitors&color=555555" alt="Visitors"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="#requirements"><img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white" alt="macOS 14+"></a>
+  <a href="Package.swift"><img src="https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white" alt="Swift 6.2"></a>
+  <a href="#requirements"><img src="https://img.shields.io/badge/Apple%20silicon-required-555555" alt="Apple silicon"></a>
+  <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/runtime-llama.cpp-1f6feb" alt="llama.cpp"></a>
+</p>
 
 Verdict is a macOS menu bar app that runs the Decider Flash v1.3 decision model on your Mac and serves the Decisions
 API on `http://127.0.0.1:<port>/v1/decisions`. By default nothing leaves the machine: the server binds to the
