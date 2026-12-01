@@ -22,6 +22,8 @@ struct DashboardSidebar: View {
                     .tag(DashboardDestination.model)
             }
             Section("Development") {
+                SidebarItem(title: "Connection", systemImage: "network")
+                    .tag(DashboardDestination.connection)
                 SidebarItem(title: "Server Log", systemImage: "doc.text")
                     .tag(DashboardDestination.serverLog)
                 SidebarItem(title: "Connect an Agent", systemImage: "point.3.connected.trianglepath.dotted")
