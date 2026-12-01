@@ -61,6 +61,7 @@ struct MenuContent: View {
             .keyboardShortcut("q")
         }
         .padding(8)
+        .focusEffectDisabled()
         .frame(width: 300)
         .fixedSize(horizontal: false, vertical: true)
         .task(id: copied) {
