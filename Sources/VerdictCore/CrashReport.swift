@@ -3,6 +3,7 @@ import Foundation
 public struct CrashReport: Identifiable, Equatable, Sendable {
     public static let folder = URL.libraryDirectory.appending(path: "Logs/DiagnosticReports")
     public static let processes = ["Verdict", "llama-server"]
+    static let bundleID = "com.pymodel.verdict"
     static let frameLimit = 12
     static let symbolLimit = 160
 
@@ -15,6 +16,7 @@ public struct CrashReport: Identifiable, Equatable, Sendable {
     public let exception: String
     public let termination: String?
     public let frames: [String]
+    let isVerdict: Bool
 
     public var id: String { fileName }
 
@@ -56,7 +58,9 @@ public struct CrashReport: Identifiable, Equatable, Sendable {
             modified: modified,
             exception: exception.isEmpty ? "unknown" : exception,
             termination: body.termination?.indicator,
-            frames: Array(lines)
+            frames: Array(lines),
+            isVerdict: header.bundleID == bundleID || (body.procName == "llama-server" && (body.parentProc == "Verdict"
+                || (body.procPath?.contains("/Verdict.app/Contents/MacOS/") ?? false)))
         )
     }
 
@@ -69,7 +73,8 @@ public struct CrashReport: Identifiable, Equatable, Sendable {
             guard let modified = try? url.resourceValues(forKeys: keys).contentModificationDate else { return nil }
             if let cutoff, modified <= cutoff { return nil }
             guard let data = try? Data(contentsOf: url) else { return nil }
-            return try? parse(data, fileName: name, modified: modified)
+            guard let report = try? parse(data, fileName: name, modified: modified), report.isVerdict else { return nil }
+            return report
         }
         .sorted { $0.modified > $1.modified }
     }
@@ -81,6 +86,7 @@ public struct CrashReport: Identifiable, Equatable, Sendable {
         let buildVersion: String?
         let osVersion: String?
         let timestamp: String?
+        let bundleID: String?
 
         enum CodingKeys: String, CodingKey {
             case appName = "app_name"
@@ -89,11 +95,14 @@ public struct CrashReport: Identifiable, Equatable, Sendable {
             case buildVersion = "build_version"
             case osVersion = "os_version"
             case timestamp
+            case bundleID
         }
     }
 
     private struct Body: Decodable {
         let procName: String?
+        let procPath: String?
+        let parentProc: String?
         let exception: Exception?
         let termination: Termination?
         let faultingThread: Int?
