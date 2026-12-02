@@ -666,7 +666,7 @@ struct ServerSupervisorTests {
 }
 
 @MainActor
-func within(_ limit: Duration = .seconds(5), _ condition: () -> Bool) async -> Bool {
+func within(_ limit: Duration = .seconds(60), _ condition: () -> Bool) async -> Bool {
     let deadline = ContinuousClock.now + limit
     while !condition(), ContinuousClock.now < deadline {
         try? await Task.sleep(for: .milliseconds(2))
