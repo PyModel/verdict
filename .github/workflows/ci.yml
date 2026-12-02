@@ -42,6 +42,8 @@ jobs:
         run: shellcheck --external-sources Scripts/*.sh
       - name: Workflows with a write token run no pull request code
         run: Scripts/check_workflows.sh
+      - name: Test waits outlast a busy main actor
+        run: Scripts/check_test_waits.sh
       - name: No comments
         run: |
           python3 -I -B Scripts/test_find_comments.py
