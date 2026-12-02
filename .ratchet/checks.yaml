@@ -76,9 +76,9 @@ checks:
     from: { source: "pack:tests-before-done", quote: "Tests must pass before you finish." }
     level: enforce
     when: { changed: ["Sources/**/*.swift", "Tests/**/*.swift", "Package.swift"] }
-    require: { commands: ["swift test"], accept_scoped: false }
-    message: "Swift files changed after the last passing `swift test` ({{stale_files}}). Run `swift test`, fix failures, then finish."
-    fix: "Run the full `swift test` (no --filter, not piped), fix any failures, then finish."
+    require: { commands: ["Scripts/test.sh", "swift test"], accept_scoped: false }
+    message: "Swift files changed after the last passing full test run ({{stale_files}}). Run `Scripts/test.sh`, fix failures, then finish."
+    fix: "Run `Scripts/test.sh`. It runs the whole suite as ci does, keeps the full log in a file and prints only failures, so it needs no pipe. Fix any failures, then finish."
     tests:
       - { trace: [{ edit: Sources/A.swift }, { run: "swift test", exit: 0 }, { stop: {} }], expect: pass }
       - { trace: [{ run: "swift test", exit: 0 }, { edit: Sources/A.swift }, { stop: {} }], expect: fail }
@@ -87,6 +87,11 @@ checks:
       - { trace: [{ edit: Sources/A.swift }, { run: "swift test --filter Foo", exit: 0 }, { stop: {} }], expect: fail }
       - { trace: [{ edit: Sources/A.swift }, { run: "swift test --parallel", exit: 0 }, { stop: {} }], expect: pass }
       - { trace: [{ edit: Sources/A.swift }, { run: "swift test 2>&1 | tail -20", exit: 0 }, { stop: {} }], expect: fail }
+      - { trace: [{ edit: Sources/A.swift }, { run: "Scripts/test.sh", exit: 0 }, { stop: {} }], expect: pass }
+      - { trace: [{ edit: Tests/ATests.swift }, { run: "cd /repo && ./Scripts/test.sh", exit: 0 }, { stop: {} }], expect: pass }
+      - { trace: [{ edit: Sources/A.swift }, { run: "Scripts/test.sh", exit: 1 }, { stop: {} }], expect: fail }
+      - { trace: [{ edit: Sources/A.swift }, { run: "Scripts/test.sh --filter X", exit: 0 }, { stop: {} }], expect: fail }
+      - { trace: [{ run: "Scripts/test.sh", exit: 0 }, { edit: Package.swift }, { stop: {} }], expect: fail }
 
   - id: no-skipped-tests
     kind: artifact

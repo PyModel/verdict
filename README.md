@@ -83,7 +83,7 @@ You need Xcode 26 or its command line tools (Swift 6.2), CMake and Git.
 ```sh
 git clone https://github.com/PyModel/verdict.git && cd verdict
 Scripts/build_server.sh      # fetches and builds llama-server
-swift test
+Scripts/test.sh              # the whole suite, as ci runs it
 Scripts/package_app.sh       # creates build/Verdict.app
 open build/Verdict.app
 ```
