@@ -135,7 +135,9 @@ By default each question is answered in its own sequence of the state and that q
 computation Decider's published scores were measured with, so an answer never depends on the other questions. Add
 `"mode": "isolated"` to read the state once for all the questions of a request, as Decider's own `mode="isolated"`: each
 question attends only to the state and to itself, but the state attends to every question, so an answer can shift
-slightly with the set of questions asked (the model card reports 1.5–2.2% of top answers). It pays off when a request
+slightly with the set of questions asked (the model card reports 1.5–2.2% of top answers). On a 37-question test set,
+Flash's isolated answers here stay as close to Decider's reference implementation of isolated mode as its separate
+answers do to the reference separate mode (largest probability gap 0.013 vs 0.018, all top answers equal). It pays off when a request
 asks many questions about a long state: 16 questions about a 5,800-token page take 1.7 s instead of 21.5 s with Flash
 on an M5 Max. The response's `mode` says which mode answered; requests with images always use separate mode, and
 `usage.input_tokens` counts the tokens the model read.
