@@ -4,8 +4,8 @@ usage: python3 -I Scripts/check_isolated_mode.py [base_url]   (default http://12
 
 Fails when a one-question request answers differently in the two modes, when isolated answers are not
 deterministic, when an invalid mode is accepted, when a request over the per-prompt question limit and the
-per-slot context loses answers, or when isolated answers drift further from separate ones than Decider's own
-isolated mode does.
+per-slot context loses answers, when one long question among short ones stays in a prompt whose padded recurrent pass
+outgrows a ubatch, or when isolated answers drift further from separate ones than Decider's own isolated mode does.
 """
 import json
 import sys
@@ -102,6 +102,18 @@ out, _ = ask("Numbers in this note: " + ", ".join(str(i) for i in range(0, 140, 
 check("a request over the per-prompt question and token limits is answered in full",
       set(out["answers"]) == set(many) and out["usage"]["input_tokens"] > n_ctx,
       f"{len(out['answers'])}/{len(many)} answers, {out['usage']['input_tokens']} tokens read, {n_ctx} per slot")
+
+note = "Numbers in this note: " + ", ".join(str(i) for i in range(0, 16, 3))
+short = {f"n{i}": {"type": "noul", "instructions": f"Does the text mention the number {i}?", "criteria": YES_NO}
+         for i in range(16)}
+skewed = dict(short, n8=dict(short["n8"], instructions=short["n8"]["instructions"] + filler * (n_ctx // 80)))
+read = {name: ask(note, qs, "isolated")[0]["usage"]["input_tokens"]
+        for name, qs in (("short", short), ("lone_short", {"n8": short["n8"]}), ("lone_long", {"n8": skewed["n8"]}))}
+one_prompt = read["short"] - read["lone_short"] + read["lone_long"]
+out, _ = ask(note, skewed, "isolated")
+check("one long question among short ones is split off before the padded pass outgrows a ubatch",
+      set(out["answers"]) == set(skewed) and one_prompt < n_ctx and out["usage"]["input_tokens"] > one_prompt,
+      f"{out['usage']['input_tokens']} tokens read, {one_prompt} in one prompt, {n_ctx} per slot")
 
 print(f"{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

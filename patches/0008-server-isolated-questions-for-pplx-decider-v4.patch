@@ -522,7 +522,7 @@ index 5b05fc6..e9c96e2 100644
      // Qwen3.5 does not use MoE FFN
      GGML_ASSERT(model.layers[il].ffn_gate_inp == nullptr);
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index 6f6c813..89e0472 100644
+index 6f6c813..d263600 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -267,6 +267,10 @@ struct server_batch {
@@ -554,7 +554,7 @@ index 6f6c813..89e0472 100644
                              llama_pos pos_next = slot.prompt.tokens.pos_next(n_past);
  
                              // number of cached tokens shared with the new prompt, before any checkpoint is restored
-@@ -6543,13 +6549,51 @@ void server_routes::init_routes() {
+@@ -6543,13 +6549,56 @@ void server_routes::init_routes() {
              return res;
          }
  
@@ -580,15 +580,20 @@ index 6f6c813..89e0472 100644
 +                std::vector<llama_tokens> blocks;
 +                decision.isolated_parts(state, questions, context, blocks);
 +
-+                // a prompt must fit one ubatch and one slot, and its questions the outputs of a batch; as protocol.py,
-+                // halve the questions until each part fits
-+                const size_t n_max = (size_t) std::min({ params.n_batch, params.n_ubatch, meta->slot_n_ctx });
++                // a prompt must fit one ubatch and one slot, and its questions the outputs of a batch; the recurrent layers
++                // run each question padded to the longest one, after the context's last conv inputs, so that padded pass
++                // must fit one ubatch too; as protocol.py, halve the questions until each part fits
++                const size_t n_ubatch = (size_t) std::min(params.n_batch, params.n_ubatch);
++                const size_t n_max    = std::min(n_ubatch, (size_t) meta->slot_n_ctx);
 +                const std::function<void(size_t, size_t)> add = [&](size_t i0, size_t i1) {
 +                    size_t n_tokens = context.size();
++                    size_t l_max    = 0;
 +                    for (size_t k = i0; k < i1; k++) {
 +                        n_tokens += blocks[k].size();
++                        l_max     = std::max(l_max, blocks[k].size());
 +                    }
-+                    if ((n_tokens > n_max || i1 - i0 > COMMON_DECISION_PPLX_V4_ISOLATED_MAX_QUESTIONS) && i1 - i0 > 1) {
++                    const size_t n_padded = context.size() + (i1 - i0) * (decision.isolated_n_hist + l_max);
++                    if ((n_tokens > n_max || n_padded > n_ubatch || i1 - i0 > COMMON_DECISION_PPLX_V4_ISOLATED_MAX_QUESTIONS) && i1 - i0 > 1) {
 +                        const size_t mid = i0 + (i1 - i0) / 2;
 +                        add(i0, mid);
 +                        add(mid, i1);
@@ -608,7 +613,7 @@ index 6f6c813..89e0472 100644
                  server_task task = server_task(SERVER_TASK_TYPE_DECISION);
                  task.id = rd.get_new_id();
                  decision.fill_task_joint(state, questions, files, ctx_server.mctx, ctx_server.init_opt, task);
-@@ -6616,14 +6660,19 @@ void server_routes::init_routes() {
+@@ -6616,14 +6665,19 @@ void server_routes::init_routes() {
              answers[question.id] = decision.format_answer(question, scores, !files.empty());
          }
  
@@ -631,10 +636,21 @@ index 6f6c813..89e0472 100644
      };
  
 diff --git a/tools/server/server-decision.cpp b/tools/server/server-decision.cpp
-index 77464ae..3e6e387 100644
+index 77464ae..67f5bf5 100644
 --- a/tools/server/server-decision.cpp
 +++ b/tools/server/server-decision.cpp
-@@ -1492,6 +1492,73 @@ size_t server_decision_context::set_size(const std::vector<server_decision_quest
+@@ -205,6 +205,10 @@ void server_decision_context::init(const llama_model * model) {
+     } else {
+         throw std::runtime_error("unsupported decision model type: " + type_name);
+     }
++    if (model_type == COMMON_DECISION_TYPE_PPLX_DECIDER_V4) {
++        const std::string kernel = decision_meta_str(model, decision_meta_str(model, "general.architecture") + ".ssm.conv_kernel");
++        isolated_n_hist = std::max<size_t>(std::strtoul(kernel.c_str(), nullptr, 10), 1) - 1;
++    }
+     type = model_type;
+ 
+     SRV_INF("decision model type: %s\n", type_name.c_str());
+@@ -1492,6 +1496,73 @@ size_t server_decision_context::set_size(const std::vector<server_decision_quest
      return COMMON_DECISION_LFM3_D1_SET_SIZE;
  }
  
@@ -709,10 +725,10 @@ index 77464ae..3e6e387 100644
          const json & state,
          const std::vector<server_decision_question> & questions,
 diff --git a/tools/server/server-decision.h b/tools/server/server-decision.h
-index 03c4da0..22b1922 100644
+index 03c4da0..a84c1a3 100644
 --- a/tools/server/server-decision.h
 +++ b/tools/server/server-decision.h
-@@ -137,6 +137,27 @@ struct server_decision_context {
+@@ -137,6 +137,31 @@ struct server_decision_context {
              const mtmd_helper_init_opt & init_opt,
              server_task & task) const;
  
@@ -721,6 +737,10 @@ index 03c4da0..22b1922 100644
 +    bool can_isolate() const {
 +        return type == COMMON_DECISION_TYPE_PPLX_DECIDER_V4;
 +    }
++
++    // the context inputs that the short conv of each isolated question reads first (conv kernel - 1), see
++    // llama_model_qwen35::graph::build_isolated_delta_net()
++    size_t isolated_n_hist = 0;
 +
 +    // the tokens of the shared context (the state, up to the separator) and of each question block (up to its marker)
 +    void isolated_parts(
