@@ -6,6 +6,11 @@ Fails when a one-question request answers differently in the two modes, when iso
 deterministic, when an invalid mode is accepted, when a request over the per-prompt question limit and the
 per-slot context loses answers, when one long question among short ones stays in a prompt whose padded recurrent pass
 outgrows a ubatch, or when isolated answers drift further from separate ones than Decider's own isolated mode does.
+
+Run it against a server started with Verdict's launch flags, where the ubatch equals the per-slot context. /props does
+not report batch sizes, so the long-question check uses the per-slot context as the ubatch: it builds a prompt whose
+raw tokens fit that limit and whose padded pass does not. On a server with a smaller ubatch the raw prompt can already
+be split for its size, and that check no longer isolates the padded-work split.
 """
 import json
 import sys

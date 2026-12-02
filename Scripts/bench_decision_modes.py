@@ -1,21 +1,33 @@
 """Benchmark separate and isolated decision modes on a running Verdict server.
 
-usage: python3 -I Scripts/bench_decision_modes.py http://127.0.0.1:<port> [repeats]
+usage: python3 -I Scripts/bench_decision_modes.py http://127.0.0.1:<port> [repeats]   (repeats default 3)
 
 Asks 1, 4, 16 and 64 yes/no questions about a long state (this repository's README, about 6,000 tokens) in each
 mode, after one warm-up request per shape. Prints a Markdown table: median latency, tokens read, the speedup of
 isolated mode, the largest probability gap between the two modes and the number of top answers that differ.
 Run it on an otherwise idle server: other requests on the same GPU inflate both modes.
 """
+import argparse
 import json
 import statistics
-import sys
 import time
 import urllib.request
 from pathlib import Path
 
-BASE = sys.argv[1].rstrip("/")
-REPEATS = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+
+def positive_int(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {value}")
+    return value
+
+
+parser = argparse.ArgumentParser(description="Benchmark separate and isolated decision modes on a running server.")
+parser.add_argument("base_url", help="server base URL, for example http://127.0.0.1:8012")
+parser.add_argument("repeats", nargs="?", type=positive_int, default=3, help="timed runs per shape (default 3)")
+args = parser.parse_args()
+BASE = args.base_url.rstrip("/")
+REPEATS = args.repeats
 STATE = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
 TOPICS = ["installing the app", "building from source", "a menu bar icon", "an API key", "images", "Swift",
           "a release process", "notarization", "port 8080", "llama.cpp", "a Python script", "a crash report",
