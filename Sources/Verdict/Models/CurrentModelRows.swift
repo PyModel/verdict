@@ -43,15 +43,20 @@ struct CurrentModelRows: View {
                 }
             }
         }
-        LabeledContent("Status") {
-            StatusDot(title: status.title, color: status.color)
-        }
-        if supervisor.state.isReady {
-            TimelineView(.periodic(from: .now, by: 5)) { _ in
-                if let bytes = supervisor.serverMemoryBytes {
-                    LabeledContent("Memory", value: bytes.formatted(.byteCount(style: .memory)))
-                }
+        TimelineView(.periodic(from: .now, by: 5)) { _ in
+            LabeledContent("Status") {
+                StatusDot(title: Self.statusTitle(status.title, memory: memoryInUse), color: status.color)
             }
         }
+    }
+
+    private var memoryInUse: UInt64? {
+        guard supervisor.state.isReady else { return nil }
+        return supervisor.serverMemoryBytes
+    }
+
+    static func statusTitle(_ title: String, memory: UInt64?) -> String {
+        guard let memory else { return title }
+        return "\(title) · \(memory.formatted(.byteCount(style: .memory)))"
     }
 }

@@ -77,6 +77,13 @@ struct SettingsLayoutRenderTests {
         #expect(sizes[SettingsTab.general.rawValue]?.width ?? 0 >= SettingsView.width)
     }
 
+    @Test func memoryJoinsTheStatusRowInsteadOfAddingOne() {
+        #expect(CurrentModelRows.statusTitle("Loaded", memory: nil) == "Loaded")
+        let title = CurrentModelRows.statusTitle("Loaded", memory: 3_070_000_000)
+        #expect(title.hasPrefix("Loaded · "))
+        #expect(title.hasSuffix("GB"))
+    }
+
     @Test func theSupportNoteFitsItsWindow() throws {
         let size = try layOut(SupportView(open: { _ in }, repositoryURL: AppBuild.repositoryURL, close: {}, optOut: {}), named: "support-note", width: 440)
         #expect(size.width == 440)
