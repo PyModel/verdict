@@ -61,7 +61,15 @@ struct NetworkAccessSection: View {
                     .padding(.vertical, 4)
             }
 
-            PanelRow(title: "Copy Network URL", action: copyNetworkURL) { CopyIcon(isCopied: copied == "network") }
+            if supervisor.networkDecisionsURL == nil {
+                Label("No network URL: this Mac's name is not a valid host name.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+            } else {
+                PanelRow(title: "Copy Network URL", action: copyNetworkURL) { CopyIcon(isCopied: copied == "network") }
+            }
         }
     }
 
