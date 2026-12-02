@@ -96,7 +96,9 @@ open build/Verdict.app
 3. non-causal ubatch sizing fix (`ggml-org/llama.cpp#32713`)
 4. shared image feature caching across multi-question requests (`ggml-org/llama.cpp#31382`, all Apple silicon Macs)
 5. Metal M5 NAX prefill and fast buffer startup optimizations (runtime-gated to M5+, with the M1–M4 path kept)
-6. isolated questions for Decider v1.3: `"mode": "isolated"` reads the state once for all the questions of a request
+6. a request log for the dashboard: with `VERDICT_REQUEST_LOG` set, each decisions request appends one line to that file
+7. the sleep state in `/health` (`"sleeping": true` while the idle model is unloaded)
+8. isolated questions for Decider v1.3: `"mode": "isolated"` reads the state once for all the questions of a request
 
 The script stamps `build/llama.cpp` with the pinned commit and a hash of the patches, and fetches a fresh patched
 checkout whenever either changes. It builds one static arm64 binary targeting macOS 14+ and fails if the binary links
