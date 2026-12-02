@@ -25,6 +25,7 @@ struct AddressRow: View {
                 )
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                     .help("Copy the address")
             }
         }

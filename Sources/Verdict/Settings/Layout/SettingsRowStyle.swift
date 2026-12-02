@@ -6,7 +6,6 @@ struct SettingsRowStyle: LabeledContentStyle {
             configuration.label
         } trailing: {
             configuration.content
-                .foregroundStyle(.secondary)
         }
     }
 }

@@ -11,6 +11,7 @@ struct SettingsToggleRow: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
+                .accessibilityHint(detail.map { Text($0) } ?? Text(verbatim: ""))
         }
     }
 }

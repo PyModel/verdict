@@ -4,7 +4,7 @@ import VerdictApplication
 struct SettingsView: View {
     static let width: CGFloat = 860
     static let compactWidth: CGFloat = 560
-    static let height: CGFloat = 516
+    static let height: CGFloat = 548
 
     let supervisor: ServerSupervisor
     let updater: SoftwareUpdater

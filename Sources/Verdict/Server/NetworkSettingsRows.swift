@@ -37,7 +37,10 @@ struct NetworkSettingsRows: View {
         if let url = supervisor.networkBaseURL {
             AddressRow(title: "Network address", url: url)
         } else {
-            LabeledContent("Network address", value: "Unavailable: this Mac's name is not a valid host name")
+            LabeledContent("Network address") {
+                Text("Unavailable: this Mac's name is not a valid host name")
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 

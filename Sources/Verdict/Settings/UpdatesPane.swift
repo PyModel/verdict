@@ -10,11 +10,16 @@ struct UpdatesPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             SettingsSection {
-                LabeledContent("Version", value: AppBuild.versionLine)
+                LabeledContent("Version") {
+                    Text(AppBuild.versionLine)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
                 if updater.isAvailable {
                     LabeledContent("Last checked") {
                         HStack(spacing: 12) {
                             Text(lastCheck)
+                                .foregroundStyle(.secondary)
                             Button("Check Now", action: updater.checkForUpdates)
                                 .controlSize(.small)
                                 .disabled(!updater.canCheckForUpdates)

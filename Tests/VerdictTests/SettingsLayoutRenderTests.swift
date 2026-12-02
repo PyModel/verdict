@@ -7,6 +7,7 @@ import VerdictInfrastructure
 @testable import Verdict
 
 @MainActor
+@Suite(.serialized)
 struct SettingsLayoutRenderTests {
 
     private func makeSupervisor(in folder: URL) -> ServerSupervisor {
@@ -24,8 +25,9 @@ struct SettingsLayoutRenderTests {
         )
     }
 
-    private func layOut(_ view: some View, named name: String, width: CGFloat = SettingsView.width) throws -> NSSize {
+    private func layOut(_ view: some View, named name: String, width: CGFloat = SettingsView.width, appearance: NSAppearance.Name? = nil) throws -> NSSize {
         let host = NSHostingView(rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true).background(Color(nsColor: .windowBackgroundColor)))
+        if let appearance { host.appearance = NSAppearance(named: appearance) }
         let size = host.fittingSize
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
@@ -49,8 +51,29 @@ struct SettingsLayoutRenderTests {
         #expect(local.height <= SettingsView.height, "General settings are \(local.width) × \(local.height)")
 
         supervisor.shareOnNetwork = true
-        let shared = try layOut(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {}), named: "settings-general-network")
-        #expect(shared.height <= SettingsView.height, "General settings with network access are \(shared.width) × \(shared.height)")
+        for auth in NetworkAuth.allCases {
+            supervisor.networkAuth = auth
+            let shared = try layOut(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {}), named: "settings-general-network-\(auth.rawValue)")
+            #expect(
+                shared.height + Self.messageAllowance <= SettingsView.height,
+                "General settings signing in with \(auth.title) are \(shared.width) × \(shared.height), leaving no room for the login approval row or an error line"
+            )
+        }
+    }
+
+    private static let messageAllowance: CGFloat = 44
+
+    @Test func theUpdatesPaneFitsItsPage() throws {
+        let size = try layOut(UpdatesPane(updater: SoftwareUpdater()), named: "settings-updates", width: SettingsView.compactWidth)
+        #expect(size.height <= SettingsView.height, "Updates settings are \(size.width) × \(size.height)")
+    }
+
+    @Test func theGeneralPaneRendersInLightMode() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "verdict-settings-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let supervisor = makeSupervisor(in: folder)
+        let size = try layOut(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {}), named: "settings-general-light", appearance: .aqua)
+        #expect(size.height <= SettingsView.height)
     }
 
     @Test func everyTabMeasuresTheSamePageSize() throws {
@@ -117,6 +140,12 @@ struct SettingsLayoutRenderTests {
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         #expect(window.titlebarAppearsTransparent)
+        #expect(window.titlebarSeparatorStyle == .none)
+
+        window.titlebarAppearsTransparent = false
+        window.titlebarSeparatorStyle = .automatic
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        #expect(window.titlebarAppearsTransparent, "Reopening the window must keep the titlebar clear")
         #expect(window.titlebarSeparatorStyle == .none)
     }
 

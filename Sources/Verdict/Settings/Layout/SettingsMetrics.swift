@@ -7,5 +7,5 @@ enum SettingsMetrics {
     static let pagePadding: CGFloat = 20
     static let sectionSpacing: CGFloat = 22
     static let groupShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-    static let groupFill = Color(nsColor: .quinarySystemFill)
+    static let groupFill = Color(nsColor: .quaternarySystemFill)
 }
