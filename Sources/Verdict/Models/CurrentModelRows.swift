@@ -46,6 +46,7 @@ struct CurrentModelRows: View {
         TimelineView(.periodic(from: .now, by: 5)) { _ in
             LabeledContent("Status") {
                 StatusDot(title: Self.statusTitle(status.title, memory: memoryInUse), color: status.color)
+                    .foregroundStyle(.secondary)
             }
         }
     }

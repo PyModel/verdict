@@ -4,7 +4,7 @@ import VerdictApplication
 struct SettingsView: View {
     static let width: CGFloat = 860
     static let compactWidth: CGFloat = 560
-    static let height: CGFloat = 516
+    static let height: CGFloat = 548
 
     let supervisor: ServerSupervisor
     let updater: SoftwareUpdater
@@ -17,21 +17,21 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $tab) {
             GeneralSettingsPane(supervisor: supervisor, loginItem: loginItem, showOnboarding: showOnboarding)
-                .frame(width: Self.width, height: Self.height, alignment: .top)
+                .settingsPage()
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
             UpdatesPane(updater: updater)
-                .frame(width: Self.width, height: Self.height, alignment: .top)
+                .settingsPage()
                 .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
                 .tag(SettingsTab.updates)
             AboutPane(reporter: reporter)
-                .frame(width: Self.width, height: Self.height, alignment: .top)
+                .settingsPage()
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }
-        .hidesSettingsScrollEdge()
         .fixedSize()
         .background(InitialFocusClearer(onClose: leaveAbout))
+        .background(SettingsWindowChrome())
     }
 
     private func leaveAbout() {
@@ -40,11 +40,7 @@ struct SettingsView: View {
 }
 
 private extension View {
-    @ViewBuilder func hidesSettingsScrollEdge() -> some View {
-        if #available(macOS 26, *) {
-            scrollEdgeEffectHidden(true, for: .top)
-        } else {
-            self
-        }
+    func settingsPage() -> some View {
+        frame(width: SettingsView.width, height: SettingsView.height, alignment: .top)
     }
 }

@@ -15,6 +15,7 @@ struct AddressRow: View {
                         .font(.callout.monospaced())
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .foregroundStyle(.tint)
                 }
                 .help("Open in your browser")
                 Button(
@@ -24,6 +25,7 @@ struct AddressRow: View {
                 )
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                     .help("Copy the address")
             }
         }

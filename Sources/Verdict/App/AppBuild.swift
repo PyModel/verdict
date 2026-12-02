@@ -11,8 +11,12 @@ enum AppBuild {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     }
 
+    static var versionNumber: String {
+        build.map { "\(version) (\($0))" } ?? version
+    }
+
     static var versionLine: String {
-        build.map { "Version \(version) (\($0))" } ?? "Version \(version)"
+        "Version \(versionNumber)"
     }
 
     static var copyright: String? {

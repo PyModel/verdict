@@ -10,6 +10,7 @@ struct DiagnosticRow: View {
         LabeledContent {
             Button(actionTitle, action: action)
                 .controlSize(.small)
+                .accessibilityLabel(Text("\(Text(actionTitle)) \(Text(title))"))
         } label: {
             Label {
                 Text(title)

@@ -10,10 +10,7 @@ struct LoginItemRows: View {
     }
 
     var body: some View {
-        Toggle(isOn: $loginItem.isEnabled) {
-            Text("Open Verdict at login")
-            Text(detail)
-        }
+        SettingsToggleRow(title: "Open Verdict at login", detail: detail, isOn: $loginItem.isEnabled)
         if loginItem.needsApproval {
             LabeledContent("Login Items") {
                 Button("Open System Settings", action: loginItem.openSystemSettings)
