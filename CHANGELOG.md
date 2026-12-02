@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/PyModel/verdict/compare/v0.7.0...v0.8.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* keep settings panes inside their page and drop the toolbar band ([#43](https://github.com/PyModel/verdict/issues/43)) ([1cf8162](https://github.com/PyModel/verdict/commit/1cf81621e80ecb15bdd453d9cfc94c2d20dc251c))
+
 ## [0.7.0](https://github.com/PyModel/verdict/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
