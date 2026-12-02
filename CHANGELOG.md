@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/PyModel/verdict/compare/v0.8.0...v0.9.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* drop the gray block and hover shading from the settings toolbar ([#45](https://github.com/PyModel/verdict/issues/45)) ([70169b1](https://github.com/PyModel/verdict/commit/70169b17a992dde72c07330cdbf24c6f8dbd0e38))
+
 ## [0.8.0](https://github.com/PyModel/verdict/compare/v0.7.0...v0.8.0) (2026-12-02)
 
 
