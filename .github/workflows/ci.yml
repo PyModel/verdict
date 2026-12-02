@@ -55,9 +55,7 @@ jobs:
 
   test:
     runs-on: macos-26
-    timeout-minutes: 15
-    outputs:
-      server-checked: ${{ steps.server-check.outcome == 'success' }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,46 +90,27 @@ jobs:
           path: build/llama-server
           key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
       - name: Check the cached llama-server runs and links only system libraries
-        id: server-check
         if: steps.server-cache.outputs.cache-hit == 'true'
         run: Scripts/check_server.sh build/llama-server
-
-  server:
-    needs: test
-    if: needs.test.outputs.server-checked != 'true'
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Xcode version
-        id: xcode
-        run: echo "hash=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - name: Restore llama-server
-        id: cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Build llama-server and check it links only system libraries
+        if: steps.server-cache.outputs.cache-hit != 'true'
+        run: Scripts/build_server.sh
+      - name: Save llama-server
+        if: steps.server-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/llama-server
-          key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Scripts/build_server.sh', 'patches/**') }}
-      - name: Build llama-server
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: Scripts/build_server.sh
-      - name: Check the binary runs and links only system libraries
-        run: Scripts/check_server.sh build/llama-server
+          key: ${{ steps.server-cache.outputs.cache-primary-key }}
 
   ci:
     if: always()
-    needs: [lint, test, server]
+    needs: [lint, test]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - env:
           LINT: ${{ needs.lint.result }}
           TEST: ${{ needs.test.result }}
-          SERVER: ${{ needs.server.result }}
-          SERVER_CHECKED: ${{ needs.test.outputs.server-checked }}
         run: |
-          echo "lint: $LINT, test: $TEST, server: $SERVER, cached server checked in test: $SERVER_CHECKED"
+          echo "lint: $LINT, test: $TEST"
           [[ "$LINT" == success && "$TEST" == success ]]
-          [[ "$SERVER" == success || ( "$SERVER" == skipped && "$SERVER_CHECKED" == true ) ]]
