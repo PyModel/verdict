@@ -9,12 +9,12 @@ struct SettingsRow<Label: View, Trailing: View>: View {
             HStack(spacing: 0) {
                 label
                     .layoutPriority(1)
-                Spacer(minLength: 12)
+                Spacer(minLength: SettingsMetrics.rowGap)
                 trailing
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, SettingsMetrics.rowPadding)
-            .frame(minHeight: 36)
+            .frame(minHeight: SettingsMetrics.rowMinHeight)
             Divider()
         }
     }

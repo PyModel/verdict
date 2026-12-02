@@ -12,7 +12,7 @@ struct SettingsSection<Content: View, Footer: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: SettingsMetrics.headerGap) {
             if let title {
                 Text(title)
                     .font(.headline)
@@ -24,7 +24,7 @@ struct SettingsSection<Content: View, Footer: View>: View {
             }
             .labeledContentStyle(SettingsRowStyle())
             .padding(.horizontal, SettingsMetrics.rowInset)
-            .padding(.bottom, -1)
+            .padding(.bottom, -SettingsMetrics.dividerThickness)
             .background(SettingsMetrics.groupFill, in: SettingsMetrics.groupShape)
             .clipShape(SettingsMetrics.groupShape)
             footer

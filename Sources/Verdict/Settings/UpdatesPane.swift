@@ -11,7 +11,7 @@ struct UpdatesPane: View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             SettingsSection {
                 LabeledContent("Version") {
-                    Text(AppBuild.versionLine)
+                    Text(AppBuild.versionNumber)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
