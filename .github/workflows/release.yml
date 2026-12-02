@@ -64,6 +64,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: write
+      actions: read
     env:
       TAG: ${{ needs.release-please.outputs.tag || format('dry-run-{0}', github.run_number) }}
     steps:
@@ -84,6 +85,10 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Ship only a commit ci already passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: Scripts/require_green_ci.sh HEAD 60
       - name: Xcode version
         id: xcode
         run: echo "hash=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
@@ -99,7 +104,6 @@ jobs:
       - run: Scripts/check_server.sh build/llama-server
       - name: Resolve packages
         run: Scripts/resolve_packages.sh
-      - run: swift test
       - name: Import the PyModel Developer ID certificate
         env:
           CERTIFICATE_P12: ${{ secrets.MAC_CSC_LINK }}
