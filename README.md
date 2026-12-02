@@ -140,8 +140,8 @@ question attends only to the state and to itself, but the state attends to every
 slightly with the set of questions asked (the model card reports 1.5–2.2% of top answers). On a 37-question test set,
 Flash's isolated answers here stay as close to Decider's reference implementation of isolated mode as its separate
 answers do to the reference separate mode (largest probability gap 0.013 vs 0.018, all top answers equal). It pays off when a request
-asks many questions about a long state: 16 questions about a 5,800-token page take 1.7 s instead of 21.5 s with Flash
-on an M5 Max. The response's `mode` says which mode answered; requests with images always use separate mode, and
+asks many questions about a long state: 16 questions about a 6,100-token page take 1.8 s instead of 24.0 s with Flash
+on an M5 Max (see [Performance](#performance)). For a single question, separate mode is faster. The response's `mode` says which mode answered; requests with images always use separate mode, and
 `usage.input_tokens` counts the tokens the model read.
 
 Images go in an `images` array of data URLs next to `state`. The vision projector must be present.
@@ -222,6 +222,17 @@ Measured on an Apple M5 Max (128 GB unified memory) with the bundled `llama-serv
 | 27B v1.3 (`Q8_0`) | 3.6 s | 0.74 s (1.19×) | 3.16 s (1.23×) | 11.95 s (2.24×) | — |
 
 All quantized runs matched 9/9 (27B vs BF16 reference) and 10/10 (Flash vs baseline) top answers, including with M5 NAX kernels disabled (`GGML_METAL_TENSOR_DISABLE=1`), the kernel path M1–M4 Macs take. These numbers come from the M5 Max only: the build has not been run on M1–M4 hardware. On those Macs the M5 kernels stay off at runtime, and shared per-request image feature caching and fast startup still apply.
+
+**Decision modes.** Flash v1.3 (`Q8_0`) asked yes/no questions about this README (about 6,100 tokens). Each cell is the
+median of 3 runs after one warm-up, on an otherwise idle server built at commit `a413183` (2026-12-02). Reproduce with
+`python3 -I Scripts/bench_decision_modes.py http://127.0.0.1:<port> 3`.
+
+| Questions | Separate | Isolated | Speedup | Tokens read (separate / isolated) | Largest probability gap | Top answers that differ |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 1.20 s | 1.67 s | 0.7× | 6,133 / 6,133 | 0.000 | 0 of 1 |
+| 4 | 6.62 s | 1.63 s | 4.1× | 24,533 / 6,203 | 0.015 | 0 of 4 |
+| 16 | 23.97 s | 1.81 s | 13.3× | 98,123 / 6,473 | 0.018 | 0 of 16 |
+| 64 | 97.15 s | 2.57 s | 37.7× | 392,732 / 7,802 | 0.022 | 0 of 64 |
 
 ## Limitations
 
