@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/PyModel/verdict/compare/v0.9.0...v0.10.0) (2026-12-02)
+
+
+### Features
+
+* add opt-in isolated mode for Decider v1.3 requests ([#49](https://github.com/PyModel/verdict/issues/49)) ([6515ba2](https://github.com/PyModel/verdict/commit/6515ba2c4c01be7ccaef5a0f1a664999e66f4102))
+
+
+### Bug Fixes
+
+* keep local builds from outranking releases ([#47](https://github.com/PyModel/verdict/issues/47)) ([89412e6](https://github.com/PyModel/verdict/commit/89412e617df00e3a5fb07c5bc42a0ae503a23e87))
+
 ## [0.9.0](https://github.com/PyModel/verdict/compare/v0.8.0...v0.9.0) (2026-12-02)
 
 
