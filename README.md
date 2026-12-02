@@ -96,12 +96,15 @@ open build/Verdict.app
 3. non-causal ubatch sizing fix (`ggml-org/llama.cpp#32713`)
 4. shared image feature caching across multi-question requests (`ggml-org/llama.cpp#31382`, all Apple silicon Macs)
 5. Metal M5 NAX prefill and fast buffer startup optimizations (runtime-gated to M5+, with the M1–M4 path kept)
+6. isolated questions for Decider v1.3: `"mode": "isolated"` reads the state once for all the questions of a request
 
 The script stamps `build/llama.cpp` with the pinned commit and a hash of the patches, and fetches a fresh patched
 checkout whenever either changes. It builds one static arm64 binary targeting macOS 14+ and fails if the binary links
-anything outside macOS system libraries or lacks the patched `/v1/decisions` route and MACaQ support.
+anything outside macOS system libraries or lacks the patched `/v1/decisions` route, MACaQ support and isolated mode.
 To build from a llama.cpp checkout you already have, apply every patch in `patches/` to it and set `LLAMA_DIR`;
 the script checks that the patches are applied, never changes that checkout's sources, and builds into its `build-verdict` folder.
+After changing the patches, run `python3 -I Scripts/check_isolated_mode.py http://127.0.0.1:<port>` against a server
+running Decider v1.3: it fails if isolated mode answers a lone question differently from separate mode or drifts too far.
 
 `package_app.sh` signs the app ad hoc. To sign with a Developer ID, set `APP_IDENTITY="Developer ID Application: …"`,
 which also turns on the hardened runtime. `Scripts/make_dmg.sh build/Verdict.app build/Verdict.dmg` wraps the app in a
@@ -127,6 +130,15 @@ curl http://127.0.0.1:8012/v1/decisions -H 'Content-Type: application/json' -d '
 ```
 
 The response holds one probability distribution per question. `/v1/systemone` answers the same requests.
+
+By default each question is answered in its own sequence of the state and that question (`"mode": "separate"`), the
+computation Decider's published scores were measured with, so an answer never depends on the other questions. Add
+`"mode": "isolated"` to read the state once for all the questions of a request, as Decider's own `mode="isolated"`: each
+question attends only to the state and to itself, but the state attends to every question, so an answer can shift
+slightly with the set of questions asked (the model card reports 1.5–2.2% of top answers). It pays off when a request
+asks many questions about a long state: 16 questions about a 5,800-token page take 1.7 s instead of 21.5 s with Flash
+on an M5 Max. The response's `mode` says which mode answered; requests with images always use separate mode, and
+`usage.input_tokens` counts the tokens the model read.
 
 Images go in an `images` array of data URLs next to `state`. The vision projector must be present.
 

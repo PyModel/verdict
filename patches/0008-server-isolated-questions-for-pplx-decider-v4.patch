@@ -1,0 +1,742 @@
+diff --git a/common/common.cpp b/common/common.cpp
+index 0173e33..5f3d594 100644
+--- a/common/common.cpp
++++ b/common/common.cpp
+@@ -1318,6 +1318,9 @@ common_init_result::common_init_result(common_params & params, bool model_only)
+     if ((decision_type == COMMON_DECISION_TYPE_LFM3_D1 || decision_type == COMMON_DECISION_TYPE_LFM3_D1_OMNI) && cparams.n_outputs_max != 0) {
+         cparams.n_outputs_max = std::max(cparams.n_outputs_max, (uint32_t) COMMON_DECISION_LFM3_D1_SET_SIZE);
+     }
++    if (decision_type == COMMON_DECISION_TYPE_PPLX_DECIDER_V4 && cparams.n_outputs_max != 0) {
++        cparams.n_outputs_max = std::max(cparams.n_outputs_max, (uint32_t) COMMON_DECISION_PPLX_V4_ISOLATED_MAX_QUESTIONS);
++    }
+ 
+     if (llama_model_classifier_free_guidance(model)) {
+         params.kv_unified   = true;
+diff --git a/common/common.h b/common/common.h
+index b3ce3d6..d1ccea6 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -1005,6 +1005,8 @@ enum common_decision_type {
+ 
+ // lfm3-d1: max questions packed in one prompt
+ #define COMMON_DECISION_LFM3_D1_SET_SIZE 16
++// pplx-decider-v4 isolated mode: max questions per prompt, each one is an output of the batch
++#define COMMON_DECISION_PPLX_V4_ISOLATED_MAX_QUESTIONS 128
+ 
+ common_decision_type common_get_decision_type(const struct llama_model * model);
+ 
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index 1683c5c..4f48833 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -266,11 +266,117 @@ bool llm_graph_input_batch_idxs::can_reuse(const llm_graph_params & params) {
+     return idxs->ne[0] == params.ubatch.n_tokens;
+ }
+ 
++llm_isolated_layout llm_isolated_layout::from_ubatch(const llama_ubatch & ubatch) {
++    llm_isolated_layout res;
++    if (!ubatch.decision_group) {
++        return res;
++    }
++
++    const int64_t   n_tokens = ubatch.n_tokens;
++    const int32_t * group    = ubatch.decision_group;
++
++    if (ubatch.n_seqs_unq != 1) {
++        GGML_ABORT("isolated questions need one sequence per ubatch");
++    }
++
++    while (res.n_ctx < n_tokens && group[res.n_ctx] == 0) {
++        res.n_ctx++;
++    }
++    if (res.n_ctx == 0 || res.n_ctx == n_tokens) {
++        GGML_ABORT("isolated questions need a context and at least one question");
++    }
++
++    for (int64_t i = res.n_ctx; i < n_tokens; ++i) {
++        const int32_t g = group[i];
++        if (g == 0) {
++            GGML_ABORT("the context of isolated questions must come first");
++        }
++        if (i == res.n_ctx || g != group[i - 1]) {
++            for (int64_t b = 0; b < (int64_t) res.start.size(); ++b) {
++                if (group[res.start[b]] == g) {
++                    GGML_ABORT("each isolated question must be one block");
++                }
++            }
++            res.start.push_back(i);
++            res.len.push_back(0);
++        }
++        res.len.back()++;
++    }
++
++    for (const int64_t l : res.len) {
++        res.l_max = std::max(res.l_max, l);
++    }
++
++    return res;
++}
++
++void llm_graph_input_isolated::set_input(const llama_ubatch * ubatch) {
++    const int64_t n_tokens = ubatch->n_tokens;
++    const int64_t n_blocks = layout.start.size();
++    const int64_t n_ctx    = layout.n_ctx;
++    const int64_t l_max    = layout.l_max;
++
++    GGML_ASSERT(n_ctx >= n_hist);
++
++    // padding repeats the last token of its block, it only follows the block's own tokens and its outputs are unused
++    std::vector<int32_t> conv(n_blocks*(n_hist + l_max));
++    std::vector<int32_t> tok (n_blocks*l_max);
++    std::vector<int32_t> out (n_tokens);
++
++    for (int64_t t = 0; t < n_ctx; ++t) {
++        out[t] = t;
++    }
++    for (int64_t b = 0; b < n_blocks; ++b) {
++        const int64_t s = layout.start[b];
++        const int64_t l = layout.len[b];
++        int32_t * c = conv.data() + b*(n_hist + l_max);
++        int32_t * k = tok.data()  + b*l_max;
++        for (int64_t h = 0; h < n_hist; ++h) {
++            c[h] = n_ctx - n_hist + h;
++        }
++        for (int64_t o = 0; o < l_max; ++o) {
++            const int32_t row = s + std::min(o, l - 1);
++            c[n_hist + o] = row;
++            k[o]          = row;
++        }
++        for (int64_t o = 0; o < l; ++o) {
++            out[s + o] = n_ctx + b*l_max + o;
++        }
++    }
++
++    ggml_backend_tensor_set(conv_rows, conv.data(), 0, conv.size()*sizeof(int32_t));
++    ggml_backend_tensor_set(tok_rows,  tok.data(),  0, tok.size()*sizeof(int32_t));
++    ggml_backend_tensor_set(out_rows,  out.data(),  0, out.size()*sizeof(int32_t));
++}
++
+ void llm_graph_input_pos::set_input(const llama_ubatch * ubatch) {
+     if (ubatch->pos && pos) {
+         const int64_t n_tokens = ubatch->n_tokens;
+ 
+         const bool has_embd = ubatch->is_mixed() || ubatch->token == nullptr;
++
++        // isolated questions: a block continues after the last position of the context, in every section that holds
++        // the token position (text tokens are [p, p, p, 0])
++        const llm_isolated_layout layout = isolated ? llm_isolated_layout::from_ubatch(*ubatch) : llm_isolated_layout();
++        if (layout.active()) {
++            GGML_ASSERT(!has_embd);
++            std::vector<llama_pos> pos_data(ubatch->pos, ubatch->pos + n_tokens*n_pos_per_embd);
++            const llama_pos p_last = ubatch->pos[layout.n_ctx - 1];
++            for (size_t b = 0; b < layout.start.size(); ++b) {
++                for (int64_t o = 0; o < layout.len[b]; ++o) {
++                    const int64_t   i = layout.start[b] + o;
++                    const llama_pos p = ubatch->pos[i];
++                    for (uint32_t s = 0; s < n_pos_per_embd; ++s) {
++                        if (pos_data[s*n_tokens + i] == p) {
++                            pos_data[s*n_tokens + i] = p_last + 1 + o;
++                        }
++                    }
++                }
++            }
++            ggml_backend_tensor_set(pos, pos_data.data(), 0, pos_data.size()*ggml_element_size(pos));
++            return;
++        }
++
+         if (rope_section_order == LLAMA_ROPE_SECTION_ORDER_TYXZ || !has_embd) {
+             ggml_backend_tensor_set(pos, ubatch->pos, 0, n_tokens*n_pos_per_embd*ggml_element_size(pos));
+             return;
+@@ -2990,8 +3096,9 @@ ggml_tensor * llm_graph_context::build_inp_embd_state(llm_graph_input_embd_h * i
+     return h;
+ }
+ 
+-ggml_tensor * llm_graph_context::build_inp_pos() const {
++ggml_tensor * llm_graph_context::build_inp_pos(bool isolated) const {
+     auto inp = std::make_unique<llm_graph_input_pos>(hparams.n_pos_per_embd(), hparams.rope_section_order);
++    inp->isolated = isolated;
+ 
+     auto & cur = inp->pos;
+ 
+@@ -3004,6 +3111,28 @@ ggml_tensor * llm_graph_context::build_inp_pos() const {
+     return cur;
+ }
+ 
++llm_graph_input_isolated * llm_graph_context::build_inp_isolated(const llm_isolated_layout & layout, int64_t n_hist) const {
++    GGML_ASSERT(layout.active());
++
++    auto inp = std::make_unique<llm_graph_input_isolated>(layout, n_hist);
++
++    const int64_t n_blocks = layout.start.size();
++
++    inp->conv_rows = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_blocks*(n_hist + layout.l_max));
++    ggml_set_input(inp->conv_rows);
++    cb(inp->conv_rows, "inp_isolated_conv_rows", -1);
++
++    inp->tok_rows = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_blocks*layout.l_max);
++    ggml_set_input(inp->tok_rows);
++    cb(inp->tok_rows, "inp_isolated_tok_rows", -1);
++
++    inp->out_rows = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_tokens);
++    ggml_set_input(inp->out_rows);
++    cb(inp->out_rows, "inp_isolated_out_rows", -1);
++
++    return static_cast<llm_graph_input_isolated *>(res->add_input(std::move(inp)));
++}
++
+ ggml_tensor * llm_graph_context::build_inp_attn_scale() const {
+     auto inp = std::make_unique<llm_graph_input_attn_temp>(hparams.n_attn_temp_floor_scale, hparams.f_attn_temp_scale, hparams.f_attn_temp_offset, hparams.attn_temp_pow);
+ 
+diff --git a/src/llama-graph.h b/src/llama-graph.h
+index cabb8ab..a78e5db 100644
+--- a/src/llama-graph.h
++++ b/src/llama-graph.h
+@@ -200,6 +200,45 @@ public:
+ 
+     const uint32_t n_pos_per_embd = 1;
+     const llama_rope_section_order rope_section_order = LLAMA_ROPE_SECTION_ORDER_TYXZ;
++
++    // isolated questions (see llm_isolated_layout): each question block continues the positions of the context
++    bool isolated = false;
++};
++
++// isolated questions of one sequence, see llama_batch_ext_set_decision_group(): the context (group 0) is a prefix of the
++// ubatch, then each question (group k > 0) is a contiguous block. Every block attends the context and itself, continues
++// the positions of the context, and its recurrent layers start from the context's final state, as pplx-decider-v4's
++// mode="isolated" (model.py: IsolatedQuestions)
++struct llm_isolated_layout {
++    int64_t n_ctx = 0;            // tokens of the context
++    std::vector<int64_t> start;   // first token of each block
++    std::vector<int64_t> len;     // tokens of each block
++    int64_t l_max = 0;            // tokens of the longest block
++
++    bool active() const { return !start.empty(); }
++
++    // inactive without decision groups; aborts if the groups are not laid out as above or span several sequences (the
++    // server lays them out, see server_decision_context::fill_task_isolated())
++    static llm_isolated_layout from_ubatch(const llama_ubatch & ubatch);
++};
++
++// row indices of the restarted recurrent passes, see llama_model_qwen35::graph::build_layer_attn_linear()
++class llm_graph_input_isolated : public llm_graph_input_i {
++public:
++    llm_graph_input_isolated(llm_isolated_layout layout, int64_t n_hist) : layout(std::move(layout)), n_hist(n_hist) {}
++    virtual ~llm_graph_input_isolated() = default;
++
++    void set_input(const llama_ubatch * ubatch) override;
++
++    // the graph depends on the layout
++    bool can_reuse(const llm_graph_params & /*params*/) override { return false; }
++
++    ggml_tensor * conv_rows = nullptr; // I32 [n_blocks*(n_hist + l_max)]: context tail, then the block, padded
++    ggml_tensor * tok_rows  = nullptr; // I32 [n_blocks*l_max]: the block, padded
++    ggml_tensor * out_rows  = nullptr; // I32 [n_tokens]: row of each token in [context outputs | block outputs]
++
++    const llm_isolated_layout layout;
++    const int64_t n_hist; // short conv history, kernel size - 1
+ };
+ 
+ // temperature tuning, used by llama4
+@@ -901,6 +940,8 @@ struct llm_graph_params {
+             ubatch.n_seqs       == other.ubatch.n_seqs &&
+             ubatch.n_seqs_unq   == other.ubatch.n_seqs_unq &&
+             ubatch.is_mixed()   == other.ubatch.is_mixed() &&
++            // a graph of isolated questions is laid out for its groups, see llm_isolated_layout
++            (!ubatch.decision_group == !other.ubatch.decision_group) &&
+             (
+                 (!ubatch.token && !other.ubatch.token) ||
+                 (!ubatch.embd  && !other.ubatch.embd)  ||
+@@ -1311,7 +1352,9 @@ struct llm_graph_context {
+     // or uploaded from ubatch.embd_state
+     ggml_tensor * build_inp_embd_state(llm_graph_input_embd_h * inp, int64_t n_embd_state) const;
+ 
+-    ggml_tensor * build_inp_pos() const;
++    // isolated: remap the positions of isolated question blocks, see llm_isolated_layout
++    ggml_tensor * build_inp_pos(bool isolated = false) const;
++    llm_graph_input_isolated * build_inp_isolated(const llm_isolated_layout & layout, int64_t n_hist) const;
+ 
+     // applies the RoPE of layer il, cur is returned as is if the layer has none
+     ggml_tensor * build_rope(ggml_tensor * cur, ggml_tensor * pos, int il) const;
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+index 5dd0e5f..fd6991b 100644
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -1898,6 +1898,63 @@ static void set_input_attn_mask_impl(const args_set_input_attn_mask & args, T *
+     }
+ }
+ 
++// mask other questions, see llama_batch_ext_set_decision_group(): a token of group g > 0 does not attend the cells of
++// another group g' > 0 of its sequence; group 0 attends and is attended by every group. The cells of this ubatch carry
++// the groups of its tokens, older cells are group 0
++template<typename T>
++static void set_input_attn_mask_groups(const args_set_input_attn_mask & args, T * data) {
++    const auto & ubatch = args.ubatch;
++    const int32_t * group = ubatch->decision_group;
++
++    GGML_ASSERT(group != nullptr && !args.block_uniform);
++
++    // the groups of each sequence by position, over the positions of this ubatch
++    std::unordered_map<llama_seq_id, std::pair<llama_pos, std::vector<int32_t>>> seq_groups;
++    for (uint32_t i = 0; i < ubatch->n_tokens; ++i) {
++        auto it = seq_groups.try_emplace(ubatch->seq_id[i][0], ubatch->pos[i], std::vector<int32_t>()).first;
++        it->second.first = std::min(it->second.first, ubatch->pos[i]);
++    }
++    for (uint32_t i = 0; i < ubatch->n_tokens; ++i) {
++        auto & sg = seq_groups[ubatch->seq_id[i][0]];
++        const size_t off = ubatch->pos[i] - sg.first;
++        if (sg.second.size() <= off) {
++            sg.second.resize(off + 1, 0);
++        }
++        sg.second[off] = group[i];
++    }
++
++    const T mask_drop = llama_cast<T>(-INFINITY);
++
++    for (int64_t s = 0; s < args.n_stream; ++s) {
++        const int32_t * rows = args.rows ? args.rows + s*args.n_kv : nullptr;
++
++        for (int64_t ii = 0; ii < args.n_tps; ++ii) {
++            const int64_t i  = s*args.n_tps + ii;
++            const int32_t g1 = group[i];
++            if (g1 == 0) {
++                continue;
++            }
++
++            const llama_seq_id seq_id = ubatch->seq_id[i][0];
++            const auto & cells = args.v_cells.at(args.seq_to_stream[seq_id]);
++            const auto & sg    = seq_groups.at(seq_id);
++
++            T * row = data + args.n_kv*i;
++            for (int64_t c = 0; c < args.n_kv; ++c) {
++                const int32_t j = rows ? rows[c] : (int32_t) c;
++                if (j < 0 || cells.is_empty(j) || !cells.seq_has(j, seq_id)) {
++                    continue;
++                }
++                const llama_pos off = cells.pos_get(j) - sg.first;
++                const int32_t   g0  = off >= 0 && off < (llama_pos) sg.second.size() ? sg.second[off] : 0;
++                if (g0 != 0 && g0 != g1) {
++                    row[c] = mask_drop;
++                }
++            }
++        }
++    }
++}
++
+ template<typename T>
+ static void set_input_attn_mask_impl(const args_set_input_attn_mask & args, T * data, bool causal_attn) {
+     if (causal_attn) {
+@@ -1974,6 +2031,14 @@ void llama_kv_cache::set_input_attn_mask(const llm_attn_mask & attn_mask, const
+             set_input_attn_mask_impl<float>(args, (float *) dst->data, causal_attn);
+         }
+ 
++        if (ubatch->decision_group) {
++            if (dst->type == GGML_TYPE_F16) {
++                set_input_attn_mask_groups<ggml_fp16_t>(args, (ggml_fp16_t *) dst->data);
++            } else {
++                set_input_attn_mask_groups<float>(args, (float *) dst->data);
++            }
++        }
++
+         //const int64_t t_end = ggml_time_us();
+ 
+         //LLAMA_LOG_ERROR("%s: kq mask time: %0.3f ms\n", __func__, (t_end - t_start)/1000.0);
+diff --git a/src/models/models.h b/src/models/models.h
+index 979ceff..755827c 100644
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -2733,6 +2733,9 @@ struct llama_model_qwen35 : public llama_model_base {
+     struct graph : public llm_build_delta_net_base {
+         graph(const llm_graph_params & params);
+     private:
++        // isolated questions (pplx-decider-v4 mode="isolated"), null otherwise, see llm_isolated_layout
++        llm_graph_input_isolated * inp_iso = nullptr;
++
+         ggml_tensor * build_layer_attn(
+         llm_graph_input_attn_kv * inp_attn,
+                     ggml_tensor * cur,
+@@ -2744,6 +2747,19 @@ struct llama_model_qwen35 : public llama_model_base {
+                     ggml_tensor * cur,
+                             int   il);
+ 
++        // the gated delta net of isolated questions: the context from the sequence state, then every question block
++        // from the context's final state, its short conv reading the context's last tokens
++        ggml_tensor * build_isolated_delta_net(
++             llm_graph_input_rs * inp,
++                    ggml_tensor * ssm_states_all,
++                    ggml_tensor * qkv_mixed,
++                    ggml_tensor * conv_qkv_mix,
++                    ggml_tensor * conv_kernel,
++                    ggml_tensor * gate,
++                    ggml_tensor * beta,
++                    ggml_tensor * state,
++                            int   il);
++
+         ggml_tensor * build_layer_ffn(
+                     ggml_tensor * cur,
+                             int   il);
+diff --git a/src/models/qwen35.cpp b/src/models/qwen35.cpp
+index 5b05fc6..e9c96e2 100644
+--- a/src/models/qwen35.cpp
++++ b/src/models/qwen35.cpp
+@@ -156,7 +156,20 @@ llama_model_qwen35::graph::graph(const llm_graph_params & params) :
+ 
+     auto * inp = build_inp_mem_hybrid();
+ 
+-    ggml_tensor * inp_pos     = build_inp_pos();
++    // isolated questions of a non-causal decision prompt, see llm_isolated_layout
++    const llm_isolated_layout iso = cparams.causal_attn ? llm_isolated_layout() : llm_isolated_layout::from_ubatch(ubatch);
++    if (iso.active()) {
++        int64_t n_hist = -1;
++        for (int il = 0; il < n_layer && n_hist < 0; ++il) {
++            if (hparams.is_recr(il)) {
++                n_hist = model.layers[il].ssm_conv1d->ne[0] - 1;
++            }
++        }
++        GGML_ASSERT(n_hist >= 0);
++        inp_iso = build_inp_isolated(iso, n_hist);
++    }
++
++    ggml_tensor * inp_pos     = build_inp_pos(iso.active());
+     ggml_tensor * inp_out_ids = build_inp_out_ids();
+ 
+     // MTP/NextN layers are loaded as extra decoder blocks but not executed in the main pass.
+@@ -430,6 +443,21 @@ ggml_tensor * llama_model_qwen35::graph::build_layer_attn_linear(
+ 
+     ggml_tensor * conv_qkv_mix = conv_output_silu;
+ 
++    if (inp_iso) {
++        ggml_tensor * output = build_isolated_delta_net(inp, ssm_states_all, qkv_mixed, conv_qkv_mix, conv_kernel, gate, beta, state, il);
++
++        ggml_tensor * z_2d = ggml_view_4d(ctx0, z, head_v_dim, num_v_heads, n_seq_tokens, n_seqs,
++                ggml_row_size(z->type, head_v_dim), z->nb[1], z->nb[1] * n_seq_tokens, 0);
++        ggml_tensor * attn_out_norm = build_norm_gated(output, model.layers[il].ssm_norm, z_2d, il);
++        ggml_tensor * final_output  = ggml_reshape_2d(ctx0, attn_out_norm, head_v_dim * num_v_heads, n_seq_tokens * n_seqs);
++        cb(final_output, "final_output", il);
++
++        cur = build_lora_mm(model.layers[il].ssm_out, final_output, model.layers[il].ssm_out_s);
++        cb(cur, "linear_attn_out", il);
++
++        return cur;
++    }
++
+     // Calculate the total conv dimension
+     int64_t qkv_dim = head_k_dim * num_k_heads * 2 + head_v_dim * num_v_heads;
+     int64_t nb1_qkv = ggml_row_size(conv_qkv_mix->type, qkv_dim);
+@@ -491,6 +519,98 @@ ggml_tensor * llama_model_qwen35::graph::build_layer_attn_linear(
+     return cur;
+ }
+ 
++ggml_tensor * llama_model_qwen35::graph::build_isolated_delta_net(
++        llm_graph_input_rs * inp,
++        ggml_tensor *        ssm_states_all,
++        ggml_tensor *        qkv_mixed,
++        ggml_tensor *        conv_qkv_mix,
++        ggml_tensor *        conv_kernel,
++        ggml_tensor *        gate,
++        ggml_tensor *        beta,
++        ggml_tensor *        state,
++        int                  il) {
++    const auto & layout = inp_iso->layout;
++
++    const int64_t n_hist   = inp_iso->n_hist;
++    const int64_t n_ctx    = layout.n_ctx;
++    const int64_t n_blocks = layout.start.size();
++    const int64_t l_max    = layout.l_max;
++    const int64_t n_toks   = ubatch.n_tokens;
++
++    const int64_t head_k_dim  = hparams.ssm_d_state;
++    const int64_t num_k_heads = hparams.ssm_n_group;
++    const int64_t num_v_heads = hparams.ssm_dt_rank;
++    const int64_t head_v_dim  = hparams.ssm_d_inner / num_v_heads;
++    const int64_t qkv_dim     = head_k_dim * num_k_heads * 2 + head_v_dim * num_v_heads;
++    const float   eps_norm    = hparams.f_norm_rms_eps;
++
++    GGML_ASSERT(ubatch.n_seqs == 1 && cparams.n_rs_seq == 0);
++    GGML_ASSERT(conv_kernel->ne[0] == n_hist + 1 && qkv_mixed->ne[0] == qkv_dim && conv_qkv_mix->ne[0] == qkv_dim);
++
++    // q, k, v of conv outputs [qkv_dim, n_t, n_s], as build_layer_attn_linear() splits them
++    const auto split_qkv = [&](ggml_tensor * x, int64_t n_t, int64_t n_s) {
++        const size_t nb1 = ggml_row_size(x->type, qkv_dim);
++        ggml_tensor * q = ggml_view_4d(ctx0, x, head_k_dim, num_k_heads, n_t, n_s,
++                ggml_row_size(x->type, head_k_dim), nb1, nb1 * n_t, 0);
++        ggml_tensor * k = ggml_view_4d(ctx0, x, head_k_dim, num_k_heads, n_t, n_s,
++                ggml_row_size(x->type, head_k_dim), nb1, nb1 * n_t, ggml_row_size(x->type, head_k_dim * num_k_heads));
++        ggml_tensor * v = ggml_view_4d(ctx0, x, head_v_dim, num_v_heads, n_t, n_s,
++                ggml_row_size(x->type, head_v_dim), nb1, nb1 * n_t, ggml_row_size(x->type, 2 * head_k_dim * num_k_heads));
++        q = build_gdn_l2_norm(ctx0, q, eps_norm);
++        k = build_gdn_l2_norm(ctx0, k, eps_norm);
++        return std::make_tuple(q, k, v);
++    };
++
++    // the context: the first n_ctx tokens of the sequence's own pass, from the sequence state
++    auto [q_a, k_a, v_a] = split_qkv(conv_qkv_mix, n_ctx, 1);
++    ggml_tensor * g_a = ggml_view_4d(ctx0, gate, 1, num_v_heads, n_ctx, 1, gate->nb[1], gate->nb[2], gate->nb[2] * n_ctx, 0);
++    ggml_tensor * b_a = ggml_view_4d(ctx0, beta, 1, num_v_heads, n_ctx, 1, beta->nb[1], beta->nb[2], beta->nb[2] * n_ctx, 0);
++    auto [out_a, state_ctx] = build_delta_net(q_a, k_a, v_a, g_a, b_a, state);
++    cb(out_a, "iso_ctx_output", il);
++    cb(state_ctx, "iso_ctx_state", il);
++
++    // the memory keeps the context's final state; copied first, because a gdn followed by a cpy of its state is fused
++    // on Metal into a kernel that writes the state to the memory only, and the blocks below read it from state_ctx
++    ggml_build_forward_expand(gf,
++            ggml_cpy(ctx0, ggml_cont(ctx0, state_ctx),
++                ggml_view_2d(ctx0, ssm_states_all, hparams.n_embd_s(), 1, ssm_states_all->nb[1],
++                    inp->mctx->get_head() * hparams.n_embd_s() * ggml_element_size(ssm_states_all))));
++
++    // the blocks: one sequence each, padded to l_max, from the context's final state; the short conv first reads the
++    // context's last n_hist inputs
++    ggml_tensor * src = ggml_view_2d(ctx0, qkv_mixed, qkv_dim, n_toks, qkv_mixed->nb[1], 0);
++    ggml_tensor * x_b = ggml_get_rows(ctx0, src, inp_iso->conv_rows);
++    x_b = ggml_reshape_3d(ctx0, x_b, qkv_dim, n_hist + l_max, n_blocks);
++    x_b = ggml_cont(ctx0, ggml_transpose(ctx0, x_b));
++    cb(x_b, "iso_conv_input", il);
++
++    ggml_tensor * conv_b = ggml_silu(ctx0, ggml_ssm_conv(ctx0, x_b, conv_kernel));
++    cb(conv_b, "iso_conv_output", il);
++
++    auto [q_b, k_b, v_b] = split_qkv(conv_b, l_max, n_blocks);
++
++    ggml_tensor * g_src = ggml_view_2d(ctx0, gate, num_v_heads, n_toks, gate->nb[2], 0);
++    ggml_tensor * b_src = ggml_view_2d(ctx0, beta, num_v_heads, n_toks, beta->nb[2], 0);
++    ggml_tensor * g_b = ggml_reshape_4d(ctx0, ggml_get_rows(ctx0, g_src, inp_iso->tok_rows), 1, num_v_heads, l_max, n_blocks);
++    ggml_tensor * b_b = ggml_reshape_4d(ctx0, ggml_get_rows(ctx0, b_src, inp_iso->tok_rows), 1, num_v_heads, l_max, n_blocks);
++
++    ggml_tensor * state_b = ggml_repeat_4d(ctx0, state_ctx, state_ctx->ne[0], state_ctx->ne[1], state_ctx->ne[2], n_blocks);
++
++    auto [out_b, state_b_last] = build_delta_net(q_b, k_b, v_b, g_b, b_b, state_b);
++    GGML_UNUSED(state_b_last);
++    cb(out_b, "iso_blocks_output", il);
++
++    // the outputs back in token order
++    const int64_t d = head_v_dim * num_v_heads;
++    ggml_tensor * rows = ggml_concat(ctx0,
++            ggml_reshape_2d(ctx0, out_a, d, n_ctx),
++            ggml_reshape_2d(ctx0, out_b, d, l_max * n_blocks), 1);
++    ggml_tensor * out = ggml_get_rows(ctx0, rows, inp_iso->out_rows);
++    cb(out, "iso_output", il);
++
++    return ggml_reshape_4d(ctx0, out, head_v_dim, num_v_heads, n_toks, 1);
++}
++
+ ggml_tensor * llama_model_qwen35::graph::build_layer_ffn(ggml_tensor * cur, const int il) {
+     // Qwen3.5 does not use MoE FFN
+     GGML_ASSERT(model.layers[il].ffn_gate_inp == nullptr);
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 6f6c813..89e0472 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -267,6 +267,10 @@ struct server_batch {
+ struct server_slot {
+     int id;
+ 
++    // the cached prompt was evaluated with decision groups (isolated questions): its context attended the questions,
++    // so no other prompt may reuse its cells
++    bool prompt_grouped = false;
++
+     llama_context * ctx_tgt = nullptr;
+     llama_context * ctx_dft = nullptr;
+ 
+@@ -4095,7 +4099,7 @@ private:
+                                 return;
+                             }
+ 
+-                            if (slot.task->params.cache_prompt && !slot.task->is_stateless()) {
++                            if (slot.task->params.cache_prompt && !slot.task->is_stateless() && !slot.prompt_grouped) {
+                                 // reuse any previously computed tokens that are common with the new prompt
+                                 n_past = slot.prompt.tokens.get_common_prefix(input_tokens);
+ 
+@@ -4179,6 +4183,8 @@ private:
+                                 n_past = 0;
+                             }
+ 
++                            slot.prompt_grouped = !slot.task->decision.group.empty();
++
+                             llama_pos pos_next = slot.prompt.tokens.pos_next(n_past);
+ 
+                             // number of cached tokens shared with the new prompt, before any checkpoint is restored
+@@ -6543,13 +6549,51 @@ void server_routes::init_routes() {
+             return res;
+         }
+ 
++        // pplx-decider-v4: "separate" (default) asks each question in its own prompt, "isolated" reads the state once for
++        // all of them (protocol.py of the model repo); requests with images stay separate
++        const std::string mode = json_value(body, "mode", std::string("separate"));
++        if (mode != "separate" && mode != "isolated") {
++            res->error(format_error_response("\"mode\" must be \"separate\" or \"isolated\"", ERROR_TYPE_INVALID_REQUEST));
++            return res;
++        }
++        const bool is_isolated = mode == "isolated" && decision.can_isolate() && files.empty();
++
+         // one task per variant of each question, or one task for all the questions, or per packed set
+-        const bool is_packed = decision.is_joint() || set_size > 0;
++        const bool is_packed = decision.is_joint() || set_size > 0 || is_isolated;
+         auto & rd = res->rd;
+         std::vector<std::shared_ptr<std::vector<float>>> image_embeddings;
+         {
+             std::vector<server_task> tasks;
+-            if (decision.is_joint()) {
++            if (is_isolated) {
++                llama_tokens context;
++                std::vector<llama_tokens> blocks;
++                decision.isolated_parts(state, questions, context, blocks);
++
++                // a prompt must fit one ubatch and one slot, and its questions the outputs of a batch; as protocol.py,
++                // halve the questions until each part fits
++                const size_t n_max = (size_t) std::min({ params.n_batch, params.n_ubatch, meta->slot_n_ctx });
++                const std::function<void(size_t, size_t)> add = [&](size_t i0, size_t i1) {
++                    size_t n_tokens = context.size();
++                    for (size_t k = i0; k < i1; k++) {
++                        n_tokens += blocks[k].size();
++                    }
++                    if ((n_tokens > n_max || i1 - i0 > COMMON_DECISION_PPLX_V4_ISOLATED_MAX_QUESTIONS) && i1 - i0 > 1) {
++                        const size_t mid = i0 + (i1 - i0) / 2;
++                        add(i0, mid);
++                        add(mid, i1);
++                        return;
++                    }
++                    server_task task = server_task(SERVER_TASK_TYPE_DECISION);
++                    task.id = rd.get_new_id();
++                    // the context of an isolated prompt depends on its questions, so no cached prefix is reused
++                    task.params.cache_prompt = false;
++                    decision.fill_task_isolated(
++                        std::vector<server_decision_question>(questions.begin() + i0, questions.begin() + i1),
++                        context, std::vector<llama_tokens>(blocks.begin() + i0, blocks.begin() + i1), task);
++                    tasks.push_back(std::move(task));
++                };
++                add(0, questions.size());
++            } else if (decision.is_joint()) {
+                 server_task task = server_task(SERVER_TASK_TYPE_DECISION);
+                 task.id = rd.get_new_id();
+                 decision.fill_task_joint(state, questions, files, ctx_server.mctx, ctx_server.init_opt, task);
+@@ -6616,14 +6660,19 @@ void server_routes::init_routes() {
+             answers[question.id] = decision.format_answer(question, scores, !files.empty());
+         }
+ 
+-        res->ok(json{
++        json out = json{
+             {"model",   meta->model_name},
+             {"answers", answers},
+             {"usage",   {
+                 {"input_tokens",  n_tokens},
+                 {"output_tokens", 0},
+             }},
+-        });
++        };
++        // the mode that answered, isolated requests with images fall back to separate
++        if (decision.can_isolate()) {
++            out["mode"] = is_isolated ? "isolated" : "separate";
++        }
++        res->ok(out);
+         return res;
+     };
+ 
+diff --git a/tools/server/server-decision.cpp b/tools/server/server-decision.cpp
+index 77464ae..3e6e387 100644
+--- a/tools/server/server-decision.cpp
++++ b/tools/server/server-decision.cpp
+@@ -1492,6 +1492,73 @@ size_t server_decision_context::set_size(const std::vector<server_decision_quest
+     return COMMON_DECISION_LFM3_D1_SET_SIZE;
+ }
+ 
++// pplx-decider-v4: the separator ends the context, the marker ends each question, see protocol.py of the model repo
++static const std::string PPLX_V4_SEPARATOR = "<|fim_middle|>";
++static const std::string PPLX_V4_MARKER    = "<|fim_suffix|>";
++
++void server_decision_context::isolated_parts(
++        const json & state,
++        const std::vector<server_decision_question> & questions,
++        llama_tokens & context,
++        std::vector<llama_tokens> & blocks) const {
++    GGML_ASSERT(can_isolate() && !questions.empty());
++
++    const llama_tokens sep  = common_tokenize(vocab, PPLX_V4_SEPARATOR, false, true);
++    const llama_tokens mark = common_tokenize(vocab, PPLX_V4_MARKER,    false, true);
++    const auto invalid = std::runtime_error("unexpected layout of the decision prompt");
++    if (sep.size() != 1 || mark.size() != 1) {
++        throw invalid;
++    }
++
++    // each question's own (separate mode) prompt is the shared context, then its block; the template escapes the
++    // special tokens of the inputs, so the first separator ends the context and the marker is the last token
++    context.clear();
++    blocks.clear();
++    for (const auto & question : questions) {
++        const llama_tokens lone = common_tokenize(vocab, render(state, questions, question, 0, 0), false, true);
++        const auto it = std::find(lone.begin(), lone.end(), sep[0]);
++        if (it == lone.end() || lone.back() != mark[0]) {
++            throw invalid;
++        }
++        const size_t n_context = (it - lone.begin()) + 1;
++        if (blocks.empty()) {
++            context.assign(lone.begin(), lone.begin() + n_context);
++        } else if (n_context != context.size() || !std::equal(context.begin(), context.end(), lone.begin())) {
++            throw invalid;
++        }
++        llama_tokens block(lone.begin() + n_context, lone.end());
++        if (block.empty() || std::count(block.begin(), block.end(), mark[0]) != 1) {
++            throw invalid;
++        }
++        blocks.push_back(std::move(block));
++    }
++}
++
++void server_decision_context::fill_task_isolated(
++        const std::vector<server_decision_question> & questions,
++        const llama_tokens & context,
++        const std::vector<llama_tokens> & blocks,
++        server_task & task) const {
++    GGML_ASSERT(can_isolate() && !questions.empty() && questions.size() == blocks.size());
++
++    llama_tokens tokens = context;
++    task.decision.group.assign(context.size(), 0);
++    for (size_t k = 0; k < questions.size(); k++) {
++        tokens.insert(tokens.end(), blocks[k].begin(), blocks[k].end());
++        task.decision.group.insert(task.decision.group.end(), blocks[k].size(), (int32_t) (k + 1));
++
++        // every option is read at the marker of its question
++        const size_t n_out = n_outputs(questions[k]);
++        task.decision.labels.insert(task.decision.labels.end(), labels.begin(), labels.begin() + n_out);
++        task.decision.label_groups.insert(task.decision.label_groups.end(), n_out, 1);
++        task.decision.label_pos.insert(task.decision.label_pos.end(), n_out, (int32_t) tokens.size() - 1);
++    }
++    task.tokens = server_tokens(tokens, false);
++
++    // the graph lays out the isolated blocks of one sequence per ubatch
++    task.decision.no_batching = true;
++}
++
+ void server_decision_context::fill_task_set(
+         const json & state,
+         const std::vector<server_decision_question> & questions,
+diff --git a/tools/server/server-decision.h b/tools/server/server-decision.h
+index 03c4da0..22b1922 100644
+--- a/tools/server/server-decision.h
++++ b/tools/server/server-decision.h
+@@ -137,6 +137,27 @@ struct server_decision_context {
+             const mtmd_helper_init_opt & init_opt,
+             server_task & task) const;
+ 
++    // pplx-decider-v4 "isolated" mode: one prompt for all the questions, the state once and each question in its own
++    // block, as protocol.py of the model repo lays out mode="isolated"; the default "separate" mode has one prompt per question
++    bool can_isolate() const {
++        return type == COMMON_DECISION_TYPE_PPLX_DECIDER_V4;
++    }
++
++    // the tokens of the shared context (the state, up to the separator) and of each question block (up to its marker)
++    void isolated_parts(
++            const json & state,
++            const std::vector<server_decision_question> & questions,
++            llama_tokens & context,
++            std::vector<llama_tokens> & blocks) const;
++
++    // set the prompt of these questions in isolated mode, the result has the scores of all their options
++    // decision.group is 0 for the context and k + 1 for question k, see llama_batch_ext_set_decision_group()
++    void fill_task_isolated(
++            const std::vector<server_decision_question> & questions,
++            const llama_tokens & context,
++            const std::vector<llama_tokens> & blocks,
++            server_task & task) const;
++
+     // scores: the raw model outputs of each variant
+     json format_answer(const server_decision_question & question, const std::vector<std::vector<float>> & scores, bool has_media = false) const;
+ 

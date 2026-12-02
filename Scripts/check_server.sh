@@ -21,7 +21,7 @@ minos=$(vtool -show-build "$SERVER" | awk '$1 == "minos" { print $2; exit }')
 [[ "$minos" == "$MACOS_MIN_VERSION" ]] || fail "targets macOS ${minos:-unknown}, expected $MACOS_MIN_VERSION"
 
 embedded=$(strings - "$SERVER")
-for marker in /v1/decisions macaq.hadamard_block; do
+for marker in /v1/decisions macaq.hadamard_block 'must be "separate" or "isolated"'; do
   grep -qF "$marker" <<<"$embedded" || fail "lacks the patched '$marker' support"
 done
 
