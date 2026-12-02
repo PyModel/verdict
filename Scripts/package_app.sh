@@ -14,7 +14,14 @@ if [[ -z "${BUILD_NUMBER:-}" && "$(git -C "$ROOT" rev-parse --is-shallow-reposit
   echo "ERROR: a shallow clone cannot count commits for the build number; fetch the full history or set BUILD_NUMBER" >&2
   exit 1
 fi
-BUILD_NUMBER=${BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD)}
+if [[ -z "${BUILD_NUMBER:-}" ]]; then
+  BUILD_BASE=HEAD
+  if git -C "$ROOT" rev-parse --verify --quiet origin/main >/dev/null && ! git -C "$ROOT" merge-base --is-ancestor HEAD origin/main; then
+    BUILD_BASE=$(git -C "$ROOT" merge-base HEAD origin/main)
+    echo "HEAD is not on origin/main, so this build takes the build number of $(git -C "$ROOT" rev-parse --short "$BUILD_BASE") and never outranks a release" >&2
+  fi
+  BUILD_NUMBER=$(git -C "$ROOT" rev-list --count "$BUILD_BASE")
+fi
 
 SERVER="$ROOT/build/llama-server"
 if [[ ! -x "$SERVER" ]]; then

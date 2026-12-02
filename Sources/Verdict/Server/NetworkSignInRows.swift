@@ -36,6 +36,7 @@ struct NetworkSignInRows: View {
         Divider()
         ControlRow("Network address", detail: networkURL) {
             Button(copied == "network" ? "Copied" : "Copy", systemImage: copied == "network" ? "checkmark" : "doc.on.doc", action: copyNetworkURL)
+                .disabled(supervisor.networkDecisionsURL == nil)
         }
     }
 
