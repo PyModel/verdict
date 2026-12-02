@@ -10,24 +10,29 @@ struct NetworkSettingsRows: View {
     @State private var keyError: String?
 
     var body: some View {
-        Picker("Sign-in", selection: $supervisor.networkAuth) {
-            ForEach(NetworkAuth.allCases, id: \.self) { auth in
-                Text(auth.title).tag(auth)
+        SettingsRow("Sign-in") {
+            Picker("Sign-in", selection: $supervisor.networkAuth) {
+                ForEach(NetworkAuth.allCases, id: \.self) { auth in
+                    Text(auth.title).tag(auth)
+                }
             }
+            .labelsHidden()
+            .fixedSize()
         }
         switch supervisor.networkAuth {
         case .apiKey:
-            LabeledContent {
+            SettingsRow("API key", detail: keyError ?? "Clients send it to sign in.") {
                 Button(copyFeedback.isCopied ? "Copied" : "Copy API Key", action: copyAPIKey)
-            } label: {
-                Text("API key")
-                Text(keyError ?? "Clients send it to sign in.")
             }
         case .password:
-            NetworkPasswordField(supervisor: supervisor)
+            SettingsRow {
+                NetworkPasswordField(supervisor: supervisor)
+            }
         case .none:
-            Label("Anyone on your network can use the model.", systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+            SettingsRow {
+                Label("Anyone on your network can use the model.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
         }
         if let url = supervisor.networkBaseURL {
             AddressRow(title: "Network address", url: url)

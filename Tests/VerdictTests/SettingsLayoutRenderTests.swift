@@ -25,7 +25,7 @@ struct SettingsLayoutRenderTests {
     }
 
     private func layOut(_ view: some View, named name: String, width: CGFloat = SettingsView.width) throws -> NSSize {
-        let host = NSHostingView(rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true))
+        let host = NSHostingView(rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true).background(Color(nsColor: .windowBackgroundColor)))
         let size = host.fittingSize
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
@@ -75,6 +75,49 @@ struct SettingsLayoutRenderTests {
         }
         #expect(Set(sizes.values.map { "\($0.width)x\($0.height)" }).count == 1, "Settings tabs measure \(sizes)")
         #expect(sizes[SettingsTab.general.rawValue]?.width ?? 0 >= SettingsView.width)
+    }
+
+    private func scrollViewCount(_ view: some View) -> Int {
+        let host = NSHostingView(rootView: view.frame(height: SettingsView.height))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        var count = 0
+        var queue: [NSView] = [host]
+        while let next = queue.popLast() {
+            if next is NSScrollView { count += 1 }
+            queue.append(contentsOf: next.subviews)
+        }
+        return count
+    }
+
+    @Test func noSettingsPaneHasAScrollViewForTheToolbarToShadeOnHover() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "verdict-settings-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suite = "verdict-settings-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let reporter = IssueReporter(
+            crashStore: DiagnosticReportsStore(folder: folder.appending(path: "reports")),
+            telemetry: URLSessionCrashTelemetry(),
+            preferences: UserDefaultsPreferencesStore(defaults: defaults)
+        )
+        let supervisor = makeSupervisor(in: folder)
+        #expect(scrollViewCount(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {})) == 0)
+        supervisor.shareOnNetwork = true
+        #expect(scrollViewCount(GeneralSettingsPane(supervisor: supervisor, loginItem: LoginItem(), showOnboarding: {})) == 0)
+        #expect(scrollViewCount(UpdatesPane(updater: SoftwareUpdater())) == 0)
+        #expect(scrollViewCount(AboutPane(reporter: reporter)) == 0)
+    }
+
+    @Test func theSettingsWindowDrawsNoTitlebarBarOrLine() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        #expect(!window.titlebarAppearsTransparent)
+        let host = NSHostingView(rootView: SettingsWindowChrome())
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        #expect(window.titlebarAppearsTransparent)
+        #expect(window.titlebarSeparatorStyle == .none)
     }
 
     @Test func memoryJoinsTheStatusRowInsteadOfAddingOne() {
