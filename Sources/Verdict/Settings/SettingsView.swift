@@ -29,11 +29,22 @@ struct SettingsView: View {
                 .tabItem { Label("About", systemImage: "info.circle") }
                 .tag(SettingsTab.about)
         }
+        .hidesSettingsScrollEdge()
         .fixedSize()
         .background(InitialFocusClearer(onClose: leaveAbout))
     }
 
     private func leaveAbout() {
         if tab == .about { tab = .general }
+    }
+}
+
+private extension View {
+    @ViewBuilder func hidesSettingsScrollEdge() -> some View {
+        if #available(macOS 26, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
     }
 }
