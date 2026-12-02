@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/PyModel/verdict/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* release only commits ci passed and keep test waits long ([#40](https://github.com/PyModel/verdict/issues/40)) ([6f07ff5](https://github.com/PyModel/verdict/commit/6f07ff50c77951dc997af4f61c3ce7f8bcda8c03))
+
 ## [0.6.0](https://github.com/PyModel/verdict/compare/v0.5.0...v0.6.0) (2026-12-01)
 
 
