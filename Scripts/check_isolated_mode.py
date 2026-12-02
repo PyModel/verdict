@@ -3,8 +3,9 @@
 usage: python3 -I Scripts/check_isolated_mode.py [base_url]   (default http://127.0.0.1:8012)
 
 Fails when a one-question request answers differently in the two modes, when isolated answers are not
-deterministic, when an invalid mode is accepted, when a request over the per-prompt question limit loses
-answers, or when isolated answers drift further from separate ones than Decider's own isolated mode does.
+deterministic, when an invalid mode is accepted, when a request over the per-prompt question limit and the
+per-slot context loses answers, or when isolated answers drift further from separate ones than Decider's own
+isolated mode does.
 """
 import json
 import sys
@@ -91,11 +92,16 @@ status, out, _ = post({"model": "x", "state": "text", "questions": {"a": {"type"
                        "mode": "joint"})
 check("an unknown mode is rejected", status == 400, str(status))
 
-many = {f"n{i}": {"type": "noul", "instructions": f"Does the text mention the number {i}?", "criteria": YES_NO}
-        for i in range(140)}
+with urllib.request.urlopen(BASE + "/props", timeout=30) as response:
+    n_ctx = json.load(response)["default_generation_settings"]["n_ctx"]
+filler = " Count it even when the number is written out in words, in a list, in a table or inside a longer number."
+repeats = 1 + n_ctx // (140 * 20)
+many = {f"n{i}": {"type": "noul", "instructions": f"Does the text mention the number {i}?" + filler * repeats,
+                  "criteria": YES_NO} for i in range(140)}
 out, _ = ask("Numbers in this note: " + ", ".join(str(i) for i in range(0, 140, 7)), many, "isolated")
-check("a request over the per-prompt question limit is answered in full", set(out["answers"]) == set(many),
-      f"{len(out['answers'])}/{len(many)}")
+check("a request over the per-prompt question and token limits is answered in full",
+      set(out["answers"]) == set(many) and out["usage"]["input_tokens"] > n_ctx,
+      f"{len(out['answers'])}/{len(many)} answers, {out['usage']['input_tokens']} tokens read, {n_ctx} per slot")
 
 print(f"{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
