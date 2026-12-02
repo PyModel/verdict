@@ -79,9 +79,8 @@ struct SettingsLayoutRenderTests {
 
     @Test func memoryJoinsTheStatusRowInsteadOfAddingOne() {
         #expect(CurrentModelRows.statusTitle("Loaded", memory: nil) == "Loaded")
-        let title = CurrentModelRows.statusTitle("Loaded", memory: 3_070_000_000)
-        #expect(title.hasPrefix("Loaded · "))
-        #expect(title.hasSuffix("GB"))
+        let bytes: UInt64 = 3_070_000_000
+        #expect(CurrentModelRows.statusTitle("Loaded", memory: bytes) == "Loaded · \(bytes.formatted(.byteCount(style: .memory)))")
     }
 
     @Test func theSupportNoteFitsItsWindow() throws {
