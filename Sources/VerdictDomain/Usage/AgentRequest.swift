@@ -1,6 +1,6 @@
 import Foundation
 
-public struct AgentRequest: Identifiable, Equatable, Sendable {
+public struct AgentRequest: Identifiable, Equatable, Encodable, Sendable {
     public let id: Int
     public let time: Date
     public let client: String

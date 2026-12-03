@@ -14,6 +14,14 @@ private final class FakeRequestLogReader: RequestLogReader, @unchecked Sendable 
         }
     }
 
+    func clearRequests() throws {
+        try lock.withLock { state in
+            if let error = state.error { throw error }
+            state.lines = []
+            state.size = 0
+        }
+    }
+
     func fail(with error: any Error) {
         lock.withLock { $0.error = error }
     }
@@ -73,6 +81,29 @@ struct UsageModelTests {
         model.selectedAgent = "Gone"
         #expect(model.selectedAgent == nil)
         #expect(model.focus.summary.requests == 3)
+    }
+
+    @Test func exportIncludesHistoryOutsideEveryFilterAndClearResetsTheOverview() async throws {
+        let reader = FakeRequestLogReader()
+        let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 1_000_000) }
+        reader.append(row(1, "codex"))
+        for i in 1...UsageModel.recentLimit { reader.append(row(i + 1, "pi")) }
+        await model.refresh()
+        model.range = .day
+        model.selectedAgent = "Pi"
+        #expect(model.focus.summary.requests == 0)
+        #expect(model.focusedRecent.count == UsageModel.recentLimit)
+        #expect(model.requestsForExport.first?.agent == "Codex")
+        #expect(model.requestsForExport.count == UsageModel.recentLimit + 1)
+
+        try await model.clearUsage()
+        #expect(!model.hasRequests)
+        #expect(model.selectedAgent == nil)
+        #expect(model.recent.isEmpty)
+        #expect(model.requestsForExport.isEmpty)
+        reader.append(row(1_000_000_000, "pi"))
+        await model.refresh()
+        #expect(model.requestsForExport.map(\.agent) == ["Pi"])
     }
 
     @Test func aReadFailureKeepsTheLastNumbers() async {

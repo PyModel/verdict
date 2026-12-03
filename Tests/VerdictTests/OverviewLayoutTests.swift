@@ -17,6 +17,35 @@ struct OverviewLayoutTests {
         bucket(day2, "Claude Code", requests: 10, failures: 0),
     ]
 
+    @MainActor
+    @Test func subtitleNamesTheCallerWithoutRelabelingTestTraffic() throws {
+        #expect(UsagePage.subtitle(for: nil) == "Requests from your coding agents")
+        for (client, name) in [("pi", "Pi"), ("codex-mcp-client", "Codex"), ("verdict-mcp-e2e", "verdict-mcp-e2e")] {
+            let line = #"{"time_ms":1000,"client":"\#(client)","status":200}"#
+            let request = try #require(AgentRequest.parse(lines: [line[...]]).first)
+            let age = request.time.formatted(.relative(presentation: .named))
+            #expect(UsagePage.subtitle(for: request) == "Last request from \(name) · \(age)")
+        }
+    }
+
+    @Test func usageExportWritesRequestMetadataAndAnISODateButNotUnrecognizedFields() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "Usage.json")
+        let line = #"{"time_ms":1000,"client":"pi","status":200,"input_tokens":12,"prompt":"not for export"}"#
+        let export = UsageExport(requests: AgentRequest.parse(lines: [line[...]]))
+        try await export.write(to: url)
+        let data = try Data(contentsOf: url)
+        let rows = try #require(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        #expect(rows.count == 1)
+        #expect(rows.first?["time"] as? String == "1970-01-01T00:00:01Z")
+        #expect(rows.first?["client"] as? String == "pi")
+        #expect(rows.first?["inputTokens"] as? Int == 12)
+        #expect(rows.first?["prompt"] == nil)
+        await #expect(throws: (any Error).self) { try await export.write(to: folder) }
+    }
+
     @Test func stacksAgentsInLegendOrderWithAGapBelowEachUpperSegment() {
         let segments = ActivitySegment.stack(Self.buckets, order: ["Claude Code", "Codex"], metric: .requests)
         let first = segments.filter { $0.start == Self.day1 }

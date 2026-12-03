@@ -39,6 +39,12 @@ struct DashboardView: View {
         }
         .navigationTitle("Verdict")
         .toolbar {
+            if model.destination == .usage {
+                ToolbarItem(placement: .primaryAction) {
+                    UsageHistoryMenu(model: usage)
+                }
+                .standalone()
+            }
             if model.destination != .server {
                 ToolbarItem(placement: .primaryAction) {
                     ServerStatusButton(supervisor: supervisor)

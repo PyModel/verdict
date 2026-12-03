@@ -11,9 +11,9 @@ struct UsagePage: View {
     @State private var metric = UsageMetric.requests
     @State private var hoveredAgent: String?
 
-    private var subtitle: String {
-        guard let last = model.lastRequest else { return "Requests from your coding agents" }
-        return "Last request \(last.formatted(.relative(presentation: .named)))"
+    static func subtitle(for request: AgentRequest?) -> String {
+        guard let request else { return "Requests from your coding agents" }
+        return "Last request from \(request.agent) · \(request.time.formatted(.relative(presentation: .named)))"
     }
 
     private var visibleAgents: [String] {
@@ -75,7 +75,7 @@ struct UsagePage: View {
             }
         }
         .navigationTitle("Overview")
-        .navigationSubtitle(subtitle)
+        .navigationSubtitle(Self.subtitle(for: model.recent.first))
         .task {
             while !Task.isCancelled {
                 await model.refresh()
