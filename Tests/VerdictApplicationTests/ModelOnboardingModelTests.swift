@@ -5,9 +5,11 @@ import VerdictDomain
 
 @MainActor
 struct ModelOnboardingModelTests {
-    private func makeFixture(savedToken: HuggingFaceToken? = nil) -> (ModelOnboardingModel, ServerSupervisor, ModelDownloader, InMemoryTokenStore, InMemoryModelStorage, FakeArtifactTransfer, FakeInferenceRuntime) {
+    private func makeFixture(savedToken: HuggingFaceToken? = nil, configure: (inout ServerConfig) -> Void = { _ in }) -> (ModelOnboardingModel, ServerSupervisor, ModelDownloader, InMemoryTokenStore, InMemoryModelStorage, FakeArtifactTransfer, FakeInferenceRuntime) {
         let storage = InMemoryModelStorage()
-        let configStore = InMemoryConfigStore(initial: ServerConfig.defaultConfig(modelsRoot: storage.root, physicalMemory: 64 * ModelRelease.gibibyte))
+        var config = ServerConfig.defaultConfig(modelsRoot: storage.root, physicalMemory: 64 * ModelRelease.gibibyte)
+        configure(&config)
+        let configStore = InMemoryConfigStore(initial: config)
         let secretStore = InMemorySecretStore()
         let runtime = FakeInferenceRuntime()
         let system = FakeSystemEnvironment(physicalMemoryBytes: 64 * ModelRelease.gibibyte)
@@ -26,6 +28,33 @@ struct ModelOnboardingModelTests {
         let tokenStore = InMemoryTokenStore(initial: savedToken)
         let model = ModelOnboardingModel(supervisor: supervisor, downloader: downloader, tokenStore: tokenStore, system: system)
         return (model, supervisor, downloader, tokenStore, storage, transfer, runtime)
+    }
+
+    @Test func firstRunFetchesMissingFlashFilesAndWaitsForHealthBeforeConnecting() async {
+        let (model, supervisor, downloader, _, _, transfer, runtime) = makeFixture()
+        runtime.healthy = false
+        model.select(.decider27BQ4)
+        model.startFirstRun()
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+        #expect(model.selectedRelease == .deciderFlash)
+        #expect(transfer.requests.count == ModelRelease.deciderFlash.files.count)
+        #expect(supervisor.state == .loading)
+        #expect(!model.canContinue)
+        #expect(!model.shouldAdvance)
+        runtime.healthy = true
+        #expect(await eventually { model.canContinue && model.shouldAdvance })
+    }
+
+    @Test func firstRunReusesInstalledFlashWithoutDownloadingAgain() async {
+        let (model, _, downloader, _, storage, transfer, runtime) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        runtime.healthy = true
+        model.prepare(selecting: nil)
+        model.startFirstRun()
+        await downloader.waitForCurrentDownload()
+        #expect(transfer.requests.isEmpty)
+        #expect(await eventually { model.shouldAdvance })
     }
 
     @Test func rejectsInvalidTokenWithoutSavingOrDownloading() throws {
@@ -55,6 +84,19 @@ struct ModelOnboardingModelTests {
         #expect(transfer.requests.count == 2)
         #expect(storage.hasExpectedSizes(for: .deciderFlash))
         #expect(supervisor.config.modelAlias == ModelRelease.deciderFlash.alias)
+    }
+
+    @Test func savingATokenWithoutStartingAModelLeavesDownloadsAndRuntimeAlone() throws {
+        let (model, supervisor, downloader, store, _, transfer, _) = makeFixture()
+        try model.saveToken("hf_fixture_value")
+        #expect(model.hasSavedToken)
+        #expect(try store.exists())
+        #expect(throws: HuggingFaceTokenError.self) { try model.saveToken("not a token") }
+        #expect(try store.load() == HuggingFaceToken("hf_fixture_value"))
+        #expect(model.tokenField.isEmpty)
+        #expect(transfer.requests.isEmpty)
+        #expect(downloader.phase == .idle)
+        #expect(supervisor.state == .stopped)
     }
 
     @Test func removesSavedTokenCleanly() throws {
@@ -140,6 +182,45 @@ struct ModelOnboardingModelTests {
         storage.markPresent(.decider27BQ4)
         model.loadState()
         #expect(model.rowStatus(for: .decider27BQ4) == .onDisk)
+    }
+
+    @Test(arguments: [nil, "/custom/projector.gguf"] as [String?])
+    func activatingCurrentModelFillsOnlyAMissingProjector(_ existingProjector: String?) async throws {
+        let release = ModelRelease.deciderFlash
+        let (model, supervisor, downloader, _, storage, _, runtime) = makeFixture {
+            $0.mmprojPath = existingProjector
+            $0.modelAlias = "my-model"
+        }
+        storage.markPresent(release)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        let launched = try #require(runtime.launches.last?.config)
+        #expect(launched.mmprojPath == (existingProjector ?? release.location(of: release.projector, in: storage.root).path))
+        #expect(launched.modelAlias == "my-model")
+    }
+
+    @Test func selectingAnotherCopyStartsTheVerifiedCopy() async throws {
+        let release = ModelRelease.deciderFlash
+        let original = URL(filePath: "/previous-installation")
+        let (model, supervisor, downloader, _, storage, _, runtime) = makeFixture {
+            release.apply(to: &$0, folder: original)
+        }
+        for file in release.files {
+            storage.setFile(atPath: original.appending(path: file.name).path, size: file.size)
+        }
+        storage.markPresent(release)
+        let selected = release.location(of: release.model, in: storage.root)
+        #expect(storage.matches(release, config: supervisor.config))
+        #expect(try !model.useLocalFile(at: selected))
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        #expect(Set(storage.verifiedFiles) == Set(release.files.map(\.name)))
+        let launched = try #require(runtime.launches.last?.config)
+        #expect(launched.modelPath == selected.path)
+        #expect(launched.mmprojPath == release.location(of: release.projector, in: storage.root).path)
     }
 
     @Test func choosingAHandPlacedCatalogFileVerifiesItBeforeSwitching() async throws {

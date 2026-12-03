@@ -1,7 +1,9 @@
 import AppKit
 import SwiftUI
+import VerdictDomain
 
 struct OnboardingWelcomeStep: View {
+    let needsDownload: Bool
     let next: () -> Void
 
     var body: some View {
@@ -44,7 +46,11 @@ struct OnboardingWelcomeStep: View {
 
             HStack {
                 Spacer()
-                Button("Get Started", action: next)
+                if needsDownload {
+                    Text(ModelRelease.deciderFlash.downloadSize.formatted(.byteCount(style: .file)))
+                        .foregroundStyle(.secondary)
+                }
+                Button(needsDownload ? "Download Decider Flash" : "Start Decider Flash", action: next)
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
             }

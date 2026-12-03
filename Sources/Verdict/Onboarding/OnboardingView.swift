@@ -1,24 +1,23 @@
 import SwiftUI
 import VerdictApplication
+import VerdictDomain
 
 struct OnboardingView: View {
-    let supervisor: ServerSupervisor
     let onboardingModel: ModelOnboardingModel
-    let openDashboard: () -> Void
+    let openDashboard: (DashboardDestination) -> Void
     let close: () -> Void
 
+    @AppStorage(OverviewSetupView.skippedKey) private var skippedSetup = false
     @State private var step: OnboardingStep
     @State private var movesForward = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
-        supervisor: ServerSupervisor,
         onboardingModel: ModelOnboardingModel,
         start: OnboardingStep,
-        openDashboard: @escaping () -> Void,
+        openDashboard: @escaping (DashboardDestination) -> Void,
         close: @escaping () -> Void
     ) {
-        self.supervisor = supervisor
         self.onboardingModel = onboardingModel
         self.openDashboard = openDashboard
         self.close = close
@@ -36,21 +35,29 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: DashboardMetrics.large) {
             OnboardingStepIndicator(current: step)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .overlay(alignment: .trailing) {
+                    Button("Skip setup") {
+                        skippedSetup = true
+                        finishInDashboard(.usage)
+                    }
+                }
             ZStack {
                 switch step {
                 case .welcome:
-                    OnboardingWelcomeStep(next: { go(to: .model) })
-                        .transition(transition)
+                    OnboardingWelcomeStep(needsDownload: onboardingModel.rowStatus(for: .deciderFlash) == .notDownloaded) {
+                        go(to: .model)
+                        onboardingModel.startFirstRun()
+                    }
+                    .transition(transition)
                 case .model:
-                    OnboardingModelStep(model: onboardingModel, back: { go(to: .welcome) }, next: { go(to: .connect) })
-                        .transition(transition)
-                case .connect:
-                    OnboardingConnectStep(supervisor: supervisor, back: { go(to: .model) }, openDashboard: finishInDashboard, done: close)
+                    OnboardingModelStep(model: onboardingModel, back: { go(to: .welcome) }, next: { finishInDashboard(.agents) })
                         .transition(transition)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .onboardingActions()
         .padding(DashboardMetrics.inset)
         .frame(width: 600, height: 600)
         .clipped()
@@ -63,8 +70,8 @@ struct OnboardingView: View {
         }
     }
 
-    private func finishInDashboard() {
+    private func finishInDashboard(_ destination: DashboardDestination) {
         close()
-        openDashboard()
+        openDashboard(destination)
     }
 }

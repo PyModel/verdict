@@ -6,14 +6,27 @@ struct UsagePage: View {
     static let refreshInterval: Duration = .seconds(5)
 
     @Bindable var model: UsageModel
+    let supervisor: ServerSupervisor
+    let picker: ModelOnboardingModel
     let connectAgent: () -> Void
+
+    @AppStorage("overview.didRecordAgentUsage") private var didRecordAgentUsage = false
+
+    @AppStorage(OnboardingConnectButton.openedKey) private var openedAgentSetup = false
+    @AppStorage(OverviewSetupView.skippedKey) private var skippedSetup = false
+
+    private var needsSetup: Bool {
+        (!supervisor.state.isReady && supervisor.needsModel) || !(openedAgentSetup || didRecordAgentUsage || model.hasSuccessfulAgentRequest)
+    }
+
+    private var showsSetup: Bool { needsSetup && !skippedSetup }
 
     @State private var metric = UsageMetric.requests
     @State private var hoveredAgent: String?
 
-    private var subtitle: String {
-        guard let last = model.lastRequest else { return "Requests from your coding agents" }
-        return "Last request \(last.formatted(.relative(presentation: .named)))"
+    static func subtitle(for request: AgentRequest?) -> String {
+        guard let request else { return "Requests from your coding agents" }
+        return "Last request from \(request.agent) · \(request.time.formatted(.relative(presentation: .named)))"
     }
 
     private var visibleAgents: [String] {
@@ -28,58 +41,97 @@ struct UsagePage: View {
 
     var body: some View {
         Group {
-            if model.hasRequests {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
-                        toolbar
-                        UsageSummaryRow(snapshot: model.focus)
-                        if model.snapshot.isEmpty {
-                            ContentUnavailableView("No Requests in This Range", systemImage: "calendar", description: Text("Pick a longer range to see earlier requests."))
-                                .frame(height: 220)
-                        } else {
-                            UsageCard(title: "Activity", detail: peak) {
-                                Picker("Measure", selection: $metric) {
-                                    ForEach(UsageMetric.allCases) { metric in
-                                        Text(metric.title).tag(metric)
-                                    }
-                                }
-                                .pickerStyle(.segmented)
-                                .labelsHidden()
-                                .controlSize(.small)
-                                .fixedSize()
-                            } content: {
-                                ActivityLegend(agents: visibleAgents, order: model.agentOrder, selected: $model.selectedAgent, hovered: $hoveredAgent)
-                                ActivityChart(snapshot: model.focus, order: model.agentOrder, metric: metric, highlighted: hoveredAgent ?? model.selectedAgent)
-                            }
-                            UsageCard(title: "Agents", detail: "Click an agent to show only its activity") {
-                                AgentUsageTable(agents: model.snapshot.agents, order: model.agentOrder, selected: $model.selectedAgent, hovered: $hoveredAgent)
-                            }
-                        }
-                        UsageCard(title: "Recent Requests") {
-                            RecentRequestsTable(requests: model.focusedRecent)
-                        }
-                    }
-                    .padding(DashboardMetrics.inset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            } else if model.hasLoaded {
-                ContentUnavailableView {
-                    Label("No Agent Requests Yet", systemImage: "chart.bar.xaxis")
-                } description: {
-                    Text(model.readError ?? "When Claude Code, Codex or another agent calls Verdict, each request shows up here: who asked, how long it took and how many tokens it used. Prompts are never saved.")
-                } actions: {
-                    Button("Connect an Agent…", action: connectAgent)
-                }
-            } else {
+            if !model.hasLoaded {
                 ProgressView()
+            } else {
+                GeometryReader { viewport in
+                    let isEmptyOverview = !showsSetup && !model.hasRequests
+                    ScrollView {
+                        overviewContent
+                            .padding(DashboardMetrics.inset)
+                            .frame(maxWidth: .infinity,
+                                   minHeight: isEmptyOverview ? viewport.size.height * 2 / 3 : viewport.size.height,
+                                   alignment: isEmptyOverview ? .center : .topLeading)
+                    }
+                }
             }
         }
         .navigationTitle("Overview")
-        .navigationSubtitle(subtitle)
+        .navigationSubtitle(model.hasLoaded && showsSetup ? "Set up Verdict on this Mac" : Self.subtitle(for: model.recent.first))
+        .onChange(of: model.hasSuccessfulAgentRequest, initial: true) { _, observed in
+            if observed { didRecordAgentUsage = true }
+        }
         .task {
             while !Task.isCancelled {
                 await model.refresh()
                 try? await Task.sleep(for: Self.refreshInterval)
+            }
+        }
+    }
+
+    private var overviewContent: some View {
+        VStack(alignment: .leading, spacing: DashboardMetrics.inset) {
+            if let error = model.readError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+            }
+            if showsSetup {
+                OverviewSetupView(supervisor: supervisor, model: picker, connectAgent: connectAgent) { skippedSetup = true }
+                if model.hasRequests {
+                    DisclosureGroup("Recorded Usage") { history }
+                }
+            } else if model.hasRequests {
+                if needsSetup { resumeSetup }
+                history
+            } else {
+                ContentUnavailableView {
+                    Label("No Agent Requests Yet", systemImage: "chart.bar.xaxis")
+                } description: {
+                    Text("New requests from your agents will appear here.")
+                } actions: {
+                    if needsSetup {
+                        resumeSetup
+                    } else {
+                        Button("Connect an Agent…", action: connectAgent)
+                    }
+                }
+            }
+        }
+    }
+
+    private var resumeSetup: some View {
+        Button("Resume setup") { skippedSetup = false }
+            .onboardingActions()
+    }
+
+    private var history: some View {
+        VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
+            toolbar
+            UsageSummaryRow(snapshot: model.focus)
+            if model.snapshot.isEmpty {
+                ContentUnavailableView("No Requests in This Range", systemImage: "calendar", description: Text("Pick a longer range to see earlier requests."))
+                    .frame(height: 220)
+            } else {
+                UsageCard(title: "Activity", detail: peak) {
+                    Picker("Measure", selection: $metric) {
+                        ForEach(UsageMetric.allCases) { metric in
+                            Text(metric.title).tag(metric)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+                } content: {
+                    ActivityLegend(agents: visibleAgents, order: model.agentOrder, selected: $model.selectedAgent, hovered: $hoveredAgent)
+                    ActivityChart(snapshot: model.focus, order: model.agentOrder, metric: metric, highlighted: hoveredAgent ?? model.selectedAgent)
+                }
+                UsageCard(title: "Agents", detail: "Click an agent to show only its activity") {
+                    AgentUsageTable(agents: model.snapshot.agents, order: model.agentOrder, selected: $model.selectedAgent, hovered: $hoveredAgent)
+                }
+            }
+            UsageCard(title: "Recent Requests") {
+                RecentRequestsTable(requests: model.focusedRecent)
             }
         }
     }

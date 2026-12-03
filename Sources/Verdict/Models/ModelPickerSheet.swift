@@ -33,6 +33,7 @@ struct ModelPickerSheet: View {
                 .padding(DashboardMetrics.inset)
         }
         .frame(width: 600, height: 620)
+        .background(InitialFocusClearer())
         .onChange(of: model.hasSwitchedToSelection) { _, switched in
             guard switched else { return }
             model.acknowledgeStart()
@@ -128,12 +129,7 @@ struct ModelPickerSections: View {
                 }
             }
             if model.selectedNeedsDownload {
-                DisclosureGroup(isExpanded: $model.showsToken) {
-                    OnboardingTokenSection(model: model)
-                        .padding(.top, DashboardMetrics.small)
-                } label: {
-                    Text(model.hasSavedToken ? "Hugging Face token (saved)" : "Hugging Face token (optional)")
-                }
+                OnboardingTokenSection(model: model)
             }
         }
     }
@@ -178,7 +174,7 @@ private struct CustomModelRow: View {
     }
 }
 
-private struct PlaceFilesHint: View {
+struct PlaceFilesHint: View {
     let folder: URL
 
     @Environment(\.desktopServices) private var desktop

@@ -18,9 +18,11 @@ public final class SupportPrompt {
         self.now = now
     }
 
-    public func recordLaunch() {
-        guard preferences.date(forKey: Self.firstSeenKey) == nil else { return }
+    @discardableResult
+    public func recordLaunch() -> Bool {
+        guard preferences.date(forKey: Self.firstSeenKey) == nil else { return false }
         preferences.set(now(), forKey: Self.firstSeenKey)
+        return true
     }
 
     public func isDue() -> Bool {

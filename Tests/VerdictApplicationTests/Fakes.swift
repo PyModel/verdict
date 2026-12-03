@@ -425,7 +425,11 @@ final class InMemoryModelStorage: ModelStorage, @unchecked Sendable {
     }
 
     func matches(_ release: ModelRelease, config: ServerConfig) -> Bool {
-        config.modelPath == release.location(of: release.model, in: root).path(percentEncoded: false)
+        let url = URL(filePath: config.modelPath)
+        if url.path == release.location(of: release.model, in: root).path { return true }
+        return url.lastPathComponent == release.model.name && release.files.allSatisfy {
+            fileSize(atPath: url.deletingLastPathComponent().appending(path: $0.name).path) == $0.size
+        }
     }
 
     func siblingProjector(nextTo modelURL: URL) throws -> URL? {

@@ -46,19 +46,8 @@ struct OnboardingModelStep: View {
                 .padding(.top, DashboardMetrics.small)
             }
 
-            DisclosureGroup(isExpanded: $model.showsToken) {
-                OnboardingTokenSection(model: model)
-                    .padding(.top, DashboardMetrics.small)
-            } label: {
-                HStack {
-                    Text("Hugging Face token (optional)")
-                    if model.hasSavedToken {
-                        Text("Saved")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(.top, DashboardMetrics.medium)
+            OnboardingTokenSection(model: model)
+                .padding(.top, DashboardMetrics.medium)
 
             if let tokenError = model.tokenError ?? model.configError {
                 Label(tokenError, systemImage: "exclamationmark.triangle")
@@ -73,13 +62,12 @@ struct OnboardingModelStep: View {
                     Button("Back", action: back)
                 }
                 Spacer()
-                OnboardingFooterActions(model: model, next: next)
+                if model.canContinue {
+                    OnboardingConnectButton(action: next)
+                } else {
+                    OnboardingFooterActions(model: model)
+                }
             }
-        }
-        .onChange(of: model.shouldAdvance) { _, advance in
-            guard advance else { return }
-            model.acknowledgeStart()
-            next()
         }
     }
 }

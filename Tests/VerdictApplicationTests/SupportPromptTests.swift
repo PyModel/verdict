@@ -20,9 +20,9 @@ struct SupportPromptTests {
     @Test func aLaterLaunchKeepsTheFirstDate() {
         let clock = Clock()
         let prompt = SupportPrompt(preferences: InMemoryPreferencesStore()) { clock.date }
-        prompt.recordLaunch()
+        #expect(prompt.recordLaunch())
         clock.date += 10 * day
-        prompt.recordLaunch()
+        #expect(!prompt.recordLaunch())
         clock.date += 4 * day
         #expect(prompt.isDue())
     }

@@ -1,21 +1,20 @@
 import AppKit
 import SwiftUI
 import VerdictApplication
+import VerdictDomain
 
 @MainActor
 final class OnboardingWindow {
     private var window: NSWindow?
 
     func show(
-        supervisor: ServerSupervisor,
         onboardingModel: ModelOnboardingModel,
         desktop: any DesktopServices,
         from start: OnboardingStep,
-        openDashboard: @escaping () -> Void
+        openDashboard: @escaping (DashboardDestination) -> Void
     ) {
         if window?.isVisible != true {
             let view = OnboardingView(
-                supervisor: supervisor,
                 onboardingModel: onboardingModel,
                 start: start,
                 openDashboard: openDashboard

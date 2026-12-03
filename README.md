@@ -58,7 +58,7 @@ Download `Verdict-<version>.dmg` from the [latest release](https://github.com/Py
 it against the `.sha256` file next to it, open it, and drag `Verdict.app` to `Applications`. Release builds are signed
 with the PyModel LLC Developer ID and notarized by Apple, so they open without a Gatekeeper warning.
 
-On first launch Verdict opens a welcome window that downloads the model files into
+Verdict opens **Overview** on first launch or when the configured model is missing. Choose a model, then select **Download and Start** for Flash or use files already on disk. Once the server is ready, Overview shows a green confirmation. Select **Connect to Agent** to open the **Connect an Agent** sidebar tab. Overview then shows usage, even before the first request. Opening the tab does not record a request. A successful request from a recognized agent also dismisses the guide; clearing history does not reset setup. **Skip setup** hides the guide without clearing usage or cancelling a download. Choose **Resume setup** in Overview to return. Setup checks the configured model’s folder, `~/models/gguf/`, and its immediate subfolders for complete Decider model/projector pairs. Detected files are used in place and checked before activation. New Flash downloads go in
 `~/models/gguf/pplx-decider-flash-v1.3-GGUF/`:
 
 | File | Size | Purpose |
@@ -72,7 +72,7 @@ pinned to commit `044f697`. That repository is an unchanged mirror of
 conversion of [perplexity-ai/pplx-decider-flash-v1.3](https://huggingface.co/perplexity-ai/pplx-decider-flash-v1.3). A file is moved into place only after its size and SHA-256 match. A failed or cancelled
 download leaves no partial file; files already checked are kept, and **Download and Start** fetches the rest.
 
-The Hugging Face token field is optional. A [read token](https://huggingface.co/settings/tokens) raises the rate
+The Hugging Face token is optional. Add or remove it on the **Model** page without starting a download. A [read token](https://huggingface.co/settings/tokens) raises the rate
 limits. Verdict keeps it in your login keychain and sends it only to `huggingface.co`, never to the CDN that serves
 the files. **Model…** in the menu opens the window again.
 
@@ -209,7 +209,9 @@ The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `s
 Overview shows every request your agents send: which agent asked, when, whether it worked, how long it took and how
 many tokens it used. Verdict keeps these records in `~/Library/Logs/Verdict/requests.jsonl` (5 MB, then one older
 file) and never saves prompts or answers. Agents are named by an `X-Verdict-Client` header or, without one, by their
-`User-Agent`.
+`User-Agent`. The Overview toolbar’s **Usage History** menu lets you export all loaded request metadata as JSON
+or clear usage for every agent and date on this Mac. Neither action uses the chart filters. Clearing requires
+confirmation, leaves the server log alone, and does not stop new requests from being recorded.
 
 ## Performance
 
