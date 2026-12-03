@@ -6,6 +6,7 @@ import VerdictDomain
 @Observable
 public final class UsageModel {
     public static let recentLimit = 200
+    private static let recordedAgentUsageKey = "overview.didRecordAgentUsage"
 
     public var range = UsageRange.week {
         didSet { rebuild() }
@@ -20,19 +21,22 @@ public final class UsageModel {
     public private(set) var recent: [AgentRequest] = []
     public private(set) var agentOrder: [String] = []
     public private(set) var hasRequests = false
-    public private(set) var hasSuccessfulAgentRequest = false
+    public private(set) var didRecordAgentUsage: Bool
     public private(set) var readError: String?
     public private(set) var hasLoaded = false
 
     public private(set) var isClearing = false
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private let reader: any RequestLogReader
+    @ObservationIgnored private let preferences: any PreferencesStore
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var stamp: LogStamp?
     @ObservationIgnored private var requests: [AgentRequest] = []
 
-    public init(reader: any RequestLogReader, now: @escaping @Sendable () -> Date = { .now }) {
+    public init(reader: any RequestLogReader, preferences: any PreferencesStore, now: @escaping @Sendable () -> Date = { .now }) {
         self.reader = reader
+        self.preferences = preferences
+        self.didRecordAgentUsage = preferences.bool(forKey: Self.recordedAgentUsageKey)
         self.now = now
     }
 
@@ -96,7 +100,10 @@ public final class UsageModel {
         requests = rows
         agentOrder = AgentOrder.byFirstAppearance(rows)
         hasRequests = !rows.isEmpty
-        hasSuccessfulAgentRequest = rows.reversed().contains { $0.succeeded && CodingAgent.matching(client: $0.client) != nil }
+        if !didRecordAgentUsage, rows.reversed().contains(where: { $0.succeeded && CodingAgent.matching(client: $0.client) != nil }) {
+            preferences.set(true, forKey: Self.recordedAgentUsageKey)
+            didRecordAgentUsage = true
+        }
         recent = Array(rows.suffix(Self.recentLimit).reversed())
         rebuild()
     }

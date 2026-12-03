@@ -38,13 +38,15 @@ private final class FakeRequestLogReader: RequestLogReader, @unchecked Sendable 
 
 @MainActor
 struct UsageModelTests {
+    private let preferences = InMemoryPreferencesStore()
+
     private func row(_ time: Int, _ client: String) -> String {
         #"{"time_ms":\#(time),"client":"\#(client)","status":200,"duration_ms":10,"input_tokens":5,"questions":1}"#
     }
 
     @Test func startsEmptyThenShowsNewRequestsNewestFirst() async {
         let reader = FakeRequestLogReader()
-        let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 10) }
+        let model = UsageModel(reader: reader, preferences: preferences) { Date(timeIntervalSince1970: 10) }
         #expect(!model.hasLoaded)
         await model.refresh()
         #expect(model.hasLoaded)
@@ -65,7 +67,7 @@ struct UsageModelTests {
 
     @Test func selectingAnAgentFocusesTheNumbersButKeepsEveryAgentListed() async {
         let reader = FakeRequestLogReader()
-        let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 10) }
+        let model = UsageModel(reader: reader, preferences: preferences) { Date(timeIntervalSince1970: 10) }
         reader.append(row(1_000, "codex"))
         reader.append(row(2_000, "claude-code"))
         reader.append(row(3_000, "claude-code"))
@@ -85,7 +87,7 @@ struct UsageModelTests {
 
     @Test func exportIncludesHistoryOutsideEveryFilterAndClearResetsTheOverview() async throws {
         let reader = FakeRequestLogReader()
-        let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 1_000_000) }
+        let model = UsageModel(reader: reader, preferences: preferences) { Date(timeIntervalSince1970: 1_000_000) }
         reader.append(row(1, "codex"))
         for i in 1...UsageModel.recentLimit { reader.append(row(i + 1, "pi")) }
         await model.refresh()
@@ -108,13 +110,13 @@ struct UsageModelTests {
 
     @Test func onboardingRequiresSuccessfulAgentTrafficAcrossAllRetainedHistory() async {
         let reader = FakeRequestLogReader()
-        let model = UsageModel(reader: reader)
+        let model = UsageModel(reader: reader, preferences: preferences)
         reader.append(row(1, "fixture-qa"))
         reader.append(row(2, "verdict-mcp-e2e"))
         reader.append(#"{"time_ms":3,"client":"pi","status":401}"#)
         await model.refresh()
         #expect(model.hasRequests)
-        #expect(!model.hasSuccessfulAgentRequest)
+        #expect(!model.didRecordAgentUsage)
 
         reader.append(row(4, "codex"))
         for i in 1...UsageModel.recentLimit { reader.append(row(i + 4, "curl")) }
@@ -122,12 +124,30 @@ struct UsageModelTests {
         model.selectedAgent = "curl"
         #expect(!model.recent.contains { $0.client == "codex" })
         #expect(model.focus.summary.requests == 0)
-        #expect(model.hasSuccessfulAgentRequest)
+        #expect(model.didRecordAgentUsage)
+    }
+
+    @Test func oneSuccessfulAgentRequestIsRememberedAfterClearAndRelaunch() async throws {
+        let reader = FakeRequestLogReader()
+        let model = UsageModel(reader: reader, preferences: preferences)
+        #expect(!model.didRecordAgentUsage)
+        reader.append(row(1_000, "codex"))
+        await model.refresh()
+        #expect(model.didRecordAgentUsage)
+
+        try await model.clearUsage()
+        #expect(!model.hasRequests)
+        #expect(model.didRecordAgentUsage)
+
+        let reopened = UsageModel(reader: reader, preferences: preferences)
+        await reopened.refresh()
+        #expect(!reopened.hasRequests)
+        #expect(reopened.didRecordAgentUsage)
     }
 
     @Test func aReadFailureKeepsTheLastNumbers() async {
         let reader = FakeRequestLogReader()
-        let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 10) }
+        let model = UsageModel(reader: reader, preferences: preferences) { Date(timeIntervalSince1970: 10) }
         reader.append(row(1_000, "codex"))
         await model.refresh()
         reader.fail(with: CocoaError(.fileReadNoPermission))

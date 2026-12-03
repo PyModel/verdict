@@ -76,7 +76,7 @@ final class AppContainer {
         )
         let dashboard = DashboardModel(gateway: decisionsGateway)
         let preferences = UserDefaultsPreferencesStore()
-        let usage = UsageModel(reader: FileRequestLogReader(fileURL: paths.requestLogURL))
+        let usage = UsageModel(reader: FileRequestLogReader(fileURL: paths.requestLogURL), preferences: preferences)
         let serverLog = ServerLogModel(reader: FileLogReader(fileURL: paths.serverLogURL))
         let reporter = IssueReporter(
             crashStore: DiagnosticReportsStore(folder: paths.diagnosticReportsDirectory),

@@ -10,16 +10,26 @@ struct UsagePage: View {
     let picker: ModelOnboardingModel
     let connectAgent: () -> Void
 
-    @AppStorage("overview.didRecordAgentUsage") private var didRecordAgentUsage = false
-
     @AppStorage(OnboardingConnectButton.openedKey) private var openedAgentSetup = false
     @AppStorage(OverviewSetupView.skippedKey) private var skippedSetup = false
 
     private var needsSetup: Bool {
-        (!supervisor.state.isReady && supervisor.needsModel) || !(openedAgentSetup || didRecordAgentUsage || model.hasSuccessfulAgentRequest)
+        (!supervisor.state.isReady && supervisor.needsModel) || !(openedAgentSetup || model.didRecordAgentUsage)
     }
 
-    private var showsSetup: Bool { needsSetup && !skippedSetup }
+    enum Presentation {
+        case setup, setupReminder, history
+
+        init(needsSetup: Bool, skippedSetup: Bool, hasRequests: Bool) {
+            if needsSetup && !skippedSetup { self = .setup }
+            else if needsSetup && !hasRequests { self = .setupReminder }
+            else { self = .history }
+        }
+    }
+
+    private var presentation: Presentation {
+        Presentation(needsSetup: needsSetup, skippedSetup: skippedSetup, hasRequests: model.hasRequests)
+    }
 
     @State private var metric = UsageMetric.requests
     @State private var hoveredAgent: String?
@@ -45,7 +55,7 @@ struct UsagePage: View {
                 ProgressView()
             } else {
                 GeometryReader { viewport in
-                    let isEmptyOverview = !showsSetup && !model.hasRequests
+                    let isEmptyOverview = presentation == .setupReminder
                     ScrollView {
                         overviewContent
                             .padding(DashboardMetrics.inset)
@@ -57,10 +67,7 @@ struct UsagePage: View {
             }
         }
         .navigationTitle("Overview")
-        .navigationSubtitle(model.hasLoaded && showsSetup ? "Set up Verdict on this Mac" : Self.subtitle(for: model.recent.first))
-        .onChange(of: model.hasSuccessfulAgentRequest, initial: true) { _, observed in
-            if observed { didRecordAgentUsage = true }
-        }
+        .navigationSubtitle(model.hasLoaded && presentation == .setup ? "Set up Verdict on this Mac" : Self.subtitle(for: model.recent.first))
         .task {
             while !Task.isCancelled {
                 await model.refresh()
@@ -75,25 +82,22 @@ struct UsagePage: View {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.secondary)
             }
-            if showsSetup {
+            switch presentation {
+            case .setup:
                 OverviewSetupView(supervisor: supervisor, model: picker, connectAgent: connectAgent) { skippedSetup = true }
                 if model.hasRequests {
                     DisclosureGroup("Recorded Usage") { history }
                 }
-            } else if model.hasRequests {
+            case .history:
                 if needsSetup { resumeSetup }
                 history
-            } else {
+            case .setupReminder:
                 ContentUnavailableView {
                     Label("No Agent Requests Yet", systemImage: "chart.bar.xaxis")
                 } description: {
                     Text("New requests from your agents will appear here.")
                 } actions: {
-                    if needsSetup {
-                        resumeSetup
-                    } else {
-                        Button("Connect an Agent…", action: connectAgent)
-                    }
+                    resumeSetup
                 }
             }
         }
@@ -109,8 +113,20 @@ struct UsagePage: View {
             toolbar
             UsageSummaryRow(snapshot: model.focus)
             if model.snapshot.isEmpty {
-                ContentUnavailableView("No Requests in This Range", systemImage: "calendar", description: Text("Pick a longer range to see earlier requests."))
-                    .frame(height: 220)
+                ContentUnavailableView {
+                    if model.hasRequests {
+                        Label("No Requests in This Range", systemImage: "calendar")
+                    } else {
+                        Label("No Recorded Requests", systemImage: "chart.bar.xaxis")
+                    }
+                } description: {
+                    if model.hasRequests {
+                        Text("Pick a longer range to see earlier requests.")
+                    } else {
+                        Text("New requests from your agents will appear here.")
+                    }
+                }
+                .frame(height: 220)
             } else {
                 UsageCard(title: "Activity", detail: peak) {
                     Picker("Measure", selection: $metric) {
