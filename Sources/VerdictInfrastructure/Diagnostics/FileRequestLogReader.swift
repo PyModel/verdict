@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import VerdictDomain
 
@@ -31,6 +32,14 @@ public struct FileRequestLogReader: RequestLogReader {
         let current = try Self.lines(of: fileURL)
         let requests = AgentRequest.parse(lines: older) + AgentRequest.parse(lines: current, firstID: older.count)
         return RequestLogReadResult(stamp: stamp, requests: requests)
+    }
+
+    public func clearRequests() throws {
+        for url in [previousFileURL, fileURL] {
+            if unlink(url.path(percentEncoded: false)) != 0 && errno != ENOENT {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
     }
 
     private static func lines(of url: URL) throws -> [Substring] {

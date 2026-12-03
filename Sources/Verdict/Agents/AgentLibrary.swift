@@ -15,24 +15,36 @@ struct AgentLibrary: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Search agents", text: $search)
-                .textFieldStyle(.roundedBorder)
-                .padding(DashboardMetrics.medium)
+            HStack(spacing: DashboardMetrics.small) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("Search agents", text: $search)
+                    .textFieldStyle(.plain)
+            }
+            .padding(DashboardMetrics.medium)
             Divider()
             List(agents) { agent in
                 Button {
                     choose(agent)
                 } label: {
-                    Label {
-                        Text(agent.name)
-                    } icon: {
+                    HStack(spacing: DashboardMetrics.small) {
                         AgentIcon(name: agent.icon)
+                        Text(agent.name)
+                        Spacer()
+                        if agent.id == selection {
+                            Image(systemName: "checkmark")
+                                .font(.caption.bold())
+                                .foregroundStyle(.tint)
+                                .accessibilityHidden(true)
+                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minHeight: 30)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .listRowBackground(agent.id == selection ? Color.accentColor.opacity(0.16) : Color.clear)
+                .accessibilityAddTraits(agent.id == selection ? .isSelected : [])
+                .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .overlay {
@@ -42,6 +54,7 @@ struct AgentLibrary: View {
             }
         }
         .frame(width: 280, height: 360)
+        .background(InitialFocusClearer())
     }
 
     private func choose(_ agent: CodingAgent) {

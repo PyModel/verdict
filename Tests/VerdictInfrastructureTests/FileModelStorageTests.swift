@@ -52,6 +52,44 @@ struct FileModelStorageTests {
         )
     }
 
+    @Test func discoversOnlyCompletePairsAndVerifiesThemInPlace() async throws {
+        let parent = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let root = parent.appending(path: "gguf")
+        let storage = FileModelStorage(root: root, verificationDirectory: parent.appending(path: "verified"))
+        let weights = Data("weights".utf8)
+        let vision = Data("projector".utf8)
+        let release = Self.tinyRelease(model: weights, projector: vision)
+        let renamed = root.appending(path: "previous-download")
+        let external = parent.appending(path: "configured")
+        for folder in [renamed, external] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try weights.write(to: folder.appending(path: release.model.name))
+        }
+        func locate(_ config: URL? = nil) -> any ModelStorage {
+            storage.resolvingInstallations(for: [release], near: config?.path(percentEncoded: false))
+        }
+        #expect(!locate().hasExpectedSizes(for: release))
+        try vision.write(to: renamed.appending(path: release.projector.name))
+        let resolved = locate()
+        #expect(resolved.folder(for: release).resolvingSymlinksInPath().path == renamed.resolvingSymlinksInPath().path)
+        #expect(resolved.hasExpectedSizes(for: release))
+        let partial = renamed.appending(path: release.model.name + ".part")
+        try weights.write(to: partial)
+        _ = try resolved.prepareFolder(for: release)
+        #expect(FileManager.default.fileExists(atPath: partial.path))
+        try await resolved.verifyInstalledFile(release.model, of: release)
+        #expect(resolved.isVerified(release.model, of: release))
+        #expect(!FileManager.default.fileExists(atPath: release.folder(in: root).path))
+
+        try vision.write(to: external.appending(path: release.projector.name))
+        let configured = external.appending(path: release.model.name)
+        #expect(locate(configured).folder(for: release).path == external.path)
+        try weights.write(to: root.appending(path: release.model.name))
+        try vision.write(to: root.appending(path: release.projector.name))
+        #expect(locate().folder(for: release).path == root.path)
+    }
+
     @Test func installRejectsWrongSizeAndChecksumAndLeavesNoPartialFile() async throws {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }

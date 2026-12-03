@@ -35,7 +35,7 @@ public final class ModelDownloader {
         activeReleaseID != nil
     }
 
-    private let storage: any ModelStorage
+    private var storage: any ModelStorage
     private let transfer: any ArtifactTransfer
     private var job: Task<Void, Never>?
     private var jobID: UUID?
@@ -59,15 +59,16 @@ public final class ModelDownloader {
     }
 
     public func folder(for release: ModelRelease) -> URL {
-        release.folder(in: storage.root)
+        storage.folder(for: release)
     }
 
     public func release(withID id: String) -> ModelRelease? {
         releases.first { $0.id == id }
     }
 
-    public func refreshAll() {
+    public func refreshAll(near configuredModelPath: String? = nil) {
         guard !isBusy else { return }
+        storage = storage.resolvingInstallations(for: releases, near: configuredModelPath)
         downloadedReleaseIDs = Set(releases.filter(storage.hasExpectedSizes).map(\.id))
     }
 

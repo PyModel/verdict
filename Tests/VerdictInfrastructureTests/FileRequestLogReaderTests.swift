@@ -51,6 +51,30 @@ import VerdictDomain
         #expect(FileManager.default.fileExists(atPath: reader.previousFileURL.path(percentEncoded: false)))
     }
 
+    @Test func clearRemovesBothUsageLogsButNotTheServerLog() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reader = FileRequestLogReader(fileURL: folder.appending(path: "requests.jsonl"))
+        let keep = folder.appending(path: "server.log")
+        for url in [reader.fileURL, reader.previousFileURL, keep] {
+            try Data(row(1, "pi").utf8).write(to: url)
+        }
+        try reader.clearRequests()
+        try reader.clearRequests()
+        #expect(try reader.readRequestsIfChanged(since: nil)?.requests == [])
+        #expect(try Data(contentsOf: keep) == Data(row(1, "pi").utf8))
+    }
+
+    @Test func clearRefusesToRemoveADirectoryAtALogPath() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reader = FileRequestLogReader(fileURL: folder.appending(path: "requests.jsonl"))
+        try FileManager.default.createDirectory(at: reader.previousFileURL, withIntermediateDirectories: false)
+        try Data(row(1, "pi").utf8).write(to: reader.fileURL)
+        #expect(throws: POSIXError.self) { try reader.clearRequests() }
+        #expect(try Data(contentsOf: reader.fileURL) == Data(row(1, "pi").utf8))
+    }
+
     @Test func theServerGetsTheRequestLogPathOnlyWhenOneIsSet() {
         let folder = URL(filePath: "/tmp/verdict-runtime")
         let base = ["PATH": "/usr/bin", "VERDICT_REQUEST_LOG": "/elsewhere"]

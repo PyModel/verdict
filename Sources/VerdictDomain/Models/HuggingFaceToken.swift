@@ -14,9 +14,13 @@ public struct HuggingFaceToken: RedactedSecret, Equatable, Hashable {
 }
 
 public enum HuggingFaceTokenError: LocalizedError, Equatable, Sendable {
+    case invalidInput
     case storedTokenInvalid
 
     public var errorDescription: String? {
-        "The Hugging Face token saved in the Keychain is not valid. Paste a new token."
+        switch self {
+        case .invalidInput: "That does not look like a Hugging Face token. Tokens start with hf_."
+        case .storedTokenInvalid: "The Hugging Face token saved in the Keychain is not valid. Paste a new token."
+        }
     }
 }

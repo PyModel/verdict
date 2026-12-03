@@ -55,7 +55,11 @@ public final class ModelOnboardingModel {
     }
 
     public var canContinue: Bool {
-        selectedIsDownloaded && selectedIsActive && supervisor.state.isRunning
+        isSelectedReady && !isBusy && selectedFailure == nil
+    }
+
+    public var waitingForServer: Bool {
+        selectedIsActive && supervisor.state.isRunning && !supervisor.state.isReady
     }
 
     public var shouldAdvance: Bool {
@@ -117,7 +121,7 @@ public final class ModelOnboardingModel {
         guard let release = try supervisor.useLocalModel(at: url) else { return true }
         selectedRelease = release
         pendingStartID = nil
-        downloader.refreshAll()
+        downloader.refreshAll(near: url.path(percentEncoded: false))
         if downloader.isDownloaded(release) {
             startSelected()
         }
@@ -132,17 +136,23 @@ public final class ModelOnboardingModel {
     }
 
     public func prepare(selecting release: ModelRelease?) {
-        pendingStartID = nil
+        if !isBusy { pendingStartID = nil }
         loadState()
         if let activeID = downloader.activeReleaseID, let active = downloader.release(withID: activeID) {
             selectedRelease = active
         } else if let release {
             select(release)
+        } else if supervisor.needsModel && !selectedIsDownloaded, let installed = releases.first(where: downloader.isDownloaded) {
+            select(installed)
         }
     }
 
     func loadState() {
-        downloader.refreshAll()
+        downloader.refreshAll(near: supervisor.config.modelPath)
+        refreshTokenStatus()
+    }
+
+    public func refreshTokenStatus() {
         do {
             hasSavedToken = try tokenStore.exists()
             tokenError = nil
@@ -161,6 +171,12 @@ public final class ModelOnboardingModel {
         downloader.cancel()
     }
 
+    public func startFirstRun() {
+        guard !isBusy else { return }
+        select(.deciderFlash)
+        startSelected()
+    }
+
     public func startSelected() {
         tokenError = nil
         let token: HuggingFaceToken?
@@ -168,14 +184,7 @@ public final class ModelOnboardingModel {
             if tokenField.isEmpty {
                 token = selectedIsDownloaded ? nil : try tokenStore.load()
             } else {
-                guard let valid = HuggingFaceToken(tokenField) else {
-                    tokenError = "That does not look like a Hugging Face token. Tokens start with hf_."
-                    return
-                }
-                try tokenStore.save(valid)
-                tokenField = ""
-                hasSavedToken = true
-                token = valid
+                token = try saveToken(tokenField)
             }
         } catch {
             tokenError = error.localizedDescription
@@ -185,8 +194,19 @@ public final class ModelOnboardingModel {
         let release = selectedRelease
         pendingStartID = release.id
         downloader.download(release, token: token) { [weak self] in
-            self?.activate(release)
+            guard let self else { return }
+            supervisor.useModel(release, in: downloader.folder(for: release))
         }
+    }
+
+    @discardableResult
+    public func saveToken(_ input: String) throws -> HuggingFaceToken {
+        guard let token = HuggingFaceToken(input) else { throw HuggingFaceTokenError.invalidInput }
+        try tokenStore.save(token)
+        hasSavedToken = true
+        tokenError = nil
+        tokenField = ""
+        return token
     }
 
     public func removeToken() {
@@ -196,14 +216,6 @@ public final class ModelOnboardingModel {
             tokenError = nil
         } catch {
             tokenError = error.localizedDescription
-        }
-    }
-
-    private func activate(_ release: ModelRelease) {
-        if isInUse(release) && !supervisor.needsModel {
-            supervisor.start()
-        } else {
-            supervisor.useModel(release)
         }
     }
 

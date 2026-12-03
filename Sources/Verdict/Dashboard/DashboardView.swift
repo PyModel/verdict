@@ -30,7 +30,7 @@ struct DashboardView: View {
                 case .serverLog:
                     ServerLogPage(model: serverLog)
                 case .usage:
-                    UsagePage(model: usage) { model.destination = .agents }
+                    UsagePage(model: usage, supervisor: supervisor, picker: modelPicker) { model.destination = .agents }
                 case .agents:
                     AgentsPage(supervisor: supervisor)
                 }
@@ -39,6 +39,12 @@ struct DashboardView: View {
         }
         .navigationTitle("Verdict")
         .toolbar {
+            if model.destination == .usage {
+                ToolbarItem(placement: .primaryAction) {
+                    UsageHistoryMenu(model: usage)
+                }
+                .standalone()
+            }
             if model.destination != .server {
                 ToolbarItem(placement: .primaryAction) {
                     ServerStatusButton(supervisor: supervisor)

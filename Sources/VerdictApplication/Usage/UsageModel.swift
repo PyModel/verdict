@@ -20,9 +20,12 @@ public final class UsageModel {
     public private(set) var recent: [AgentRequest] = []
     public private(set) var agentOrder: [String] = []
     public private(set) var hasRequests = false
+    public private(set) var hasSuccessfulAgentRequest = false
     public private(set) var readError: String?
     public private(set) var hasLoaded = false
 
+    public private(set) var isClearing = false
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private let reader: any RequestLogReader
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var stamp: LogStamp?
@@ -35,12 +38,46 @@ public final class UsageModel {
 
     public var lastRequest: Date? { requests.last?.time }
 
+    public var requestsForExport: [AgentRequest] { requests }
+
     public var focusedRecent: [AgentRequest] {
         guard let selectedAgent else { return recent }
         return recent.filter { $0.agent == selectedAgent }
     }
 
     public func refresh() async {
+        guard !isClearing else { return }
+        if refreshTask == nil {
+            refreshTask = Task {
+                await reload()
+                refreshTask = nil
+            }
+        }
+        await refreshTask?.value
+    }
+
+    public func clearUsage() async throws {
+        guard !isClearing else { return }
+        isClearing = true
+        defer { isClearing = false }
+        await refreshTask?.value
+        stamp = nil
+        do {
+            try await Self.clear(using: reader)
+        } catch {
+            await reload()
+            throw error
+        }
+        readError = nil
+        replaceRequests([])
+    }
+
+    @concurrent
+    private nonisolated static func clear(using reader: any RequestLogReader) async throws {
+        try reader.clearRequests()
+    }
+
+    private func reload() async {
         defer { hasLoaded = true }
         do {
             guard let result = try await Self.read(using: reader, since: stamp) else {
@@ -49,14 +86,19 @@ public final class UsageModel {
             }
             stamp = result.stamp
             readError = nil
-            requests = result.requests
-            agentOrder = AgentOrder.byFirstAppearance(requests)
-            hasRequests = !requests.isEmpty
-            recent = Array(requests.suffix(Self.recentLimit).reversed())
-            rebuild()
+            replaceRequests(result.requests)
         } catch {
             readError = error.localizedDescription
         }
+    }
+
+    private func replaceRequests(_ rows: [AgentRequest]) {
+        requests = rows
+        agentOrder = AgentOrder.byFirstAppearance(rows)
+        hasRequests = !rows.isEmpty
+        hasSuccessfulAgentRequest = rows.reversed().contains { $0.succeeded && CodingAgent.matching(client: $0.client) != nil }
+        recent = Array(rows.suffix(Self.recentLimit).reversed())
+        rebuild()
     }
 
     private func rebuild() {

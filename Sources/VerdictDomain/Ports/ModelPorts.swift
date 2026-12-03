@@ -2,6 +2,8 @@ import Foundation
 
 public protocol ModelStorage: Sendable {
     var root: URL { get }
+    func resolvingInstallations(for releases: [ModelRelease], near configuredModelPath: String?) -> any ModelStorage
+    func folder(for release: ModelRelease) -> URL
     func fileExists(atPath path: String) -> Bool
     func fileSize(atPath path: String) -> Int64?
     func hasExpectedSize(for file: ModelFile, of release: ModelRelease) -> Bool
@@ -13,6 +15,12 @@ public protocol ModelStorage: Sendable {
     func installVerifiedFile(from temporaryURL: URL, file: ModelFile, of release: ModelRelease) async throws
     func isVerified(_ file: ModelFile, of release: ModelRelease) -> Bool
     func verifyInstalledFile(_ file: ModelFile, of release: ModelRelease) async throws
+}
+
+public extension ModelStorage {
+    func resolvingInstallations(for releases: [ModelRelease], near configuredModelPath: String?) -> any ModelStorage { self }
+
+    func folder(for release: ModelRelease) -> URL { release.folder(in: root) }
 }
 
 public protocol ArtifactTransfer: Sendable {

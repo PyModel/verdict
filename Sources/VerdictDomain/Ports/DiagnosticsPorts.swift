@@ -12,6 +12,7 @@ public struct RequestLogReadResult: Equatable, Sendable {
 
 public protocol RequestLogReader: Sendable {
     func readRequestsIfChanged(since previous: LogStamp?) throws -> RequestLogReadResult?
+    func clearRequests() throws
 }
 
 public struct LogReadResult: Equatable, Sendable {

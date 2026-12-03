@@ -262,8 +262,12 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
     }
 
     public func apply(to config: inout ServerConfig, root: URL) {
-        config.modelPath = location(of: model, in: root).path(percentEncoded: false)
-        config.mmprojPath = location(of: projector, in: root).path(percentEncoded: false)
+        apply(to: &config, folder: folder(in: root))
+    }
+
+    public func apply(to config: inout ServerConfig, folder: URL) {
+        config.modelPath = folder.appending(path: model.name).path(percentEncoded: false)
+        config.mmprojPath = folder.appending(path: projector.name).path(percentEncoded: false)
         config.modelAlias = alias
     }
 
