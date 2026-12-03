@@ -28,6 +28,9 @@ struct ModelPage: View {
                     actionTitle: supervisor.needsModel ? "Download Model…" : "Change Model…",
                     action: openPicker
                 )
+                ControlCard {
+                    ModelTokenRow(model: picker)
+                }
                 ControlCard("Runtime configuration") {
                     HStack(spacing: 0) {
                         RuntimeMetric(title: "Tokens per request", value: config.runtimeSizes.tokensPerRequest)

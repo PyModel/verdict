@@ -145,6 +145,10 @@ public final class ModelOnboardingModel {
 
     func loadState() {
         downloader.refreshAll(near: supervisor.config.modelPath)
+        refreshTokenStatus()
+    }
+
+    public func refreshTokenStatus() {
         do {
             hasSavedToken = try tokenStore.exists()
             tokenError = nil
@@ -170,14 +174,7 @@ public final class ModelOnboardingModel {
             if tokenField.isEmpty {
                 token = selectedIsDownloaded ? nil : try tokenStore.load()
             } else {
-                guard let valid = HuggingFaceToken(tokenField) else {
-                    tokenError = "That does not look like a Hugging Face token. Tokens start with hf_."
-                    return
-                }
-                try tokenStore.save(valid)
-                tokenField = ""
-                hasSavedToken = true
-                token = valid
+                token = try saveToken(tokenField)
             }
         } catch {
             tokenError = error.localizedDescription
@@ -189,6 +186,16 @@ public final class ModelOnboardingModel {
         downloader.download(release, token: token) { [weak self] in
             self?.activate(release)
         }
+    }
+
+    @discardableResult
+    public func saveToken(_ input: String) throws -> HuggingFaceToken {
+        guard let token = HuggingFaceToken(input) else { throw HuggingFaceTokenError.invalidInput }
+        try tokenStore.save(token)
+        hasSavedToken = true
+        tokenError = nil
+        tokenField = ""
+        return token
     }
 
     public func removeToken() {

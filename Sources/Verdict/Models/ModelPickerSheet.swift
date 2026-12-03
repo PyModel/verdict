@@ -128,12 +128,7 @@ struct ModelPickerSections: View {
                 }
             }
             if model.selectedNeedsDownload {
-                DisclosureGroup(isExpanded: $model.showsToken) {
-                    OnboardingTokenSection(model: model)
-                        .padding(.top, DashboardMetrics.small)
-                } label: {
-                    Text(model.hasSavedToken ? "Hugging Face token (saved)" : "Hugging Face token (optional)")
-                }
+                OnboardingTokenSection(model: model)
             }
         }
     }

@@ -46,19 +46,8 @@ struct OnboardingModelStep: View {
                 .padding(.top, DashboardMetrics.small)
             }
 
-            DisclosureGroup(isExpanded: $model.showsToken) {
-                OnboardingTokenSection(model: model)
-                    .padding(.top, DashboardMetrics.small)
-            } label: {
-                HStack {
-                    Text("Hugging Face token (optional)")
-                    if model.hasSavedToken {
-                        Text("Saved")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(.top, DashboardMetrics.medium)
+            OnboardingTokenSection(model: model)
+                .padding(.top, DashboardMetrics.medium)
 
             if let tokenError = model.tokenError ?? model.configError {
                 Label(tokenError, systemImage: "exclamationmark.triangle")

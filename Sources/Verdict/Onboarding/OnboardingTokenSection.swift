@@ -8,6 +8,28 @@ struct OnboardingTokenSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DashboardMetrics.small) {
+            Button {
+                model.showsToken.toggle()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: model.hasSavedToken ? "key.fill" : "key")
+                    Text("Hugging Face token")
+                    Image(systemName: model.showsToken ? "chevron.up" : "chevron.down")
+                        .imageScale(.small)
+                }
+                .font(.callout.weight(.regular))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+            .accessibilityLabel("Hugging Face token")
+            .accessibilityValue(model.showsToken ? "Expanded" : "Collapsed")
+            .help(model.hasSavedToken ? "Manage your saved token" : "Optional: add a token for higher download limits")
+            if model.showsToken { tokenFields }
+        }
+    }
+
+    private var tokenFields: some View {
+        VStack(alignment: .leading, spacing: DashboardMetrics.small) {
             if model.hasSavedToken {
                 HStack {
                     Text("A token is saved in your keychain.")

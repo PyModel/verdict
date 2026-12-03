@@ -57,6 +57,19 @@ struct ModelOnboardingModelTests {
         #expect(supervisor.config.modelAlias == ModelRelease.deciderFlash.alias)
     }
 
+    @Test func savingATokenWithoutStartingAModelLeavesDownloadsAndRuntimeAlone() throws {
+        let (model, supervisor, downloader, store, _, transfer, _) = makeFixture()
+        try model.saveToken("hf_fixture_value")
+        #expect(model.hasSavedToken)
+        #expect(try store.exists())
+        #expect(throws: HuggingFaceTokenError.self) { try model.saveToken("not a token") }
+        #expect(try store.load() == HuggingFaceToken("hf_fixture_value"))
+        #expect(model.tokenField.isEmpty)
+        #expect(transfer.requests.isEmpty)
+        #expect(downloader.phase == .idle)
+        #expect(supervisor.state == .stopped)
+    }
+
     @Test func removesSavedTokenCleanly() throws {
         let saved = try #require(HuggingFaceToken("hf_existing123456"))
         let (model, _, _, tokenStore, _, _, _) = makeFixture(savedToken: saved)
