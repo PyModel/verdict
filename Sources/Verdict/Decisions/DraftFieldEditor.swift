@@ -28,7 +28,7 @@ struct DraftFieldEditor: View {
                 TextEditor(text: $text)
                     .font(.callout.monospaced())
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 72, maxHeight: .infinity)
+                    .frame(minHeight: 90, idealHeight: 112)
                     .overlay(alignment: .topLeading) {
                         if text.isEmpty {
                             Text(field.prompt)

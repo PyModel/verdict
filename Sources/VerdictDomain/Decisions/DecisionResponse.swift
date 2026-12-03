@@ -19,6 +19,7 @@ public struct DecisionResponse: Equatable, Sendable {
     public enum Outcome: Equatable, Sendable {
         case choice(selected: DecisionQuestion.Option, probability: Double, distribution: [Row])
         case noul(probability: Double, tone: DecisionTone)
+        case score(value: Double, distribution: [Row])
     }
 
     public struct Answer: Equatable, Sendable, Identifiable {
@@ -37,7 +38,7 @@ public struct DecisionResponse: Equatable, Sendable {
 
         public var rows: [Row] {
             switch outcome {
-            case .choice(_, _, let distribution):
+            case .choice(_, _, let distribution), .score(_, let distribution):
                 distribution
             case .noul(let probability, let tone):
                 [Row(key: question.key, title: question.title, probability: probability, tone: tone)]
@@ -121,6 +122,7 @@ public struct DecisionResponse: Equatable, Sendable {
         let choice: String?
         let probabilities: [String: Double]?
         let noul: Double?
+        let score: Double?
 
         func validated(for question: DecisionQuestion) throws -> Answer {
             let name = question.title.lowercased()
@@ -133,7 +135,7 @@ public struct DecisionResponse: Equatable, Sendable {
                     throw DecisionsError.invalidResponse("The \(name) probability is missing or outside 0 to 1.")
                 }
                 return Answer(question: question, outcome: .noul(probability: noul, tone: question.tone))
-            case .choice:
+            case .choice, .score:
                 let keys = Set(question.options.map(\.key))
                 guard let probabilities, Set(probabilities.keys) == keys,
                       probabilities.values.allSatisfy(Self.isProbability),
@@ -141,14 +143,20 @@ public struct DecisionResponse: Equatable, Sendable {
                 else {
                     throw DecisionsError.invalidResponse("The \(name) probabilities are missing, out of range or do not sum to 1.")
                 }
+                let rows = question.options.map {
+                    Row(key: $0.key, title: $0.title, probability: probabilities[$0.key] ?? 0, tone: $0.tone)
+                }
+                if question.kind == .score {
+                    guard let score, score.isFinite, score >= 0, score <= Double(rows.count - 1) else {
+                        throw DecisionsError.invalidResponse("The \(name) score is missing or outside its scale.")
+                    }
+                    return Answer(question: question, outcome: .score(value: score, distribution: rows))
+                }
                 guard let choice,
                       let option = question.options.first(where: { $0.key == choice }),
                       let selectedProbability = probabilities[option.key]
                 else {
                     throw DecisionsError.invalidResponse("The \(name) choice is not one of the options asked.")
-                }
-                let rows = question.options.map {
-                    Row(key: $0.key, title: $0.title, probability: probabilities[$0.key] ?? 0, tone: $0.tone)
                 }
                 return Answer(
                     question: question,

@@ -105,7 +105,7 @@ private struct FinishedRunView: View {
                 ResultCard(option: choice, probability: probability)
             }
             ForEach(completed.response.answers) { answer in
-                AnswerSection(answer: answer)
+                AnswerSection(answer: answer, showsChoice: answer.id != primary?.id)
             }
             ExecutionDetails(mode: mode, response: completed.response, completedAt: completed.completedAt)
             Button("Show Raw Response", systemImage: "sidebar.trailing", action: inspect)
@@ -150,13 +150,20 @@ private struct ResultCard: View {
 
 private struct AnswerSection: View {
     let answer: DecisionResponse.Answer
+    let showsChoice: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
-            if answer.question.kind == .choice {
+            if answer.question.kind != .noul {
                 Text(answer.question.title)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+            if case .score(let value, let distribution) = answer.outcome {
+                Text("Score: \(value, format: .number.precision(.fractionLength(0...2))) of \(distribution.count - 1)")
+                    .font(.headline)
+            } else if showsChoice, let selected = answer.choice {
+                Text(selected.title).font(.headline)
             }
             ForEach(answer.rows) { row in
                 ProbabilityBar(title: row.title, probability: row.probability, tint: row.tone.color)

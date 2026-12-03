@@ -10,10 +10,14 @@ struct CodeSection: View {
     var body: some View {
         Section {
             if let code {
-                Text(code)
+                let preview = code.prefix(12_000)
+                Text(verbatim: String(preview))
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if preview.endIndex != code.endIndex {
+                    Text("Preview shortened. Copy for the full text.").font(.caption).foregroundStyle(.secondary)
+                }
             } else {
                 Text(placeholder)
                     .foregroundStyle(.secondary)

@@ -4,6 +4,8 @@ public struct VerificationDraft: Equatable, Sendable {
     public var patch = ""
     public var content = ""
     public var purpose = ""
+    public var images: [DecisionImage] = []
+    public var questionSet = DraftQuestionSet()
 
     public init() {}
 

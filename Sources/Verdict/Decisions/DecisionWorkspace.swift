@@ -6,60 +6,85 @@ struct DecisionWorkspace: View {
     let supervisor: ServerSupervisor
     @Bindable var model: DashboardModel
 
-    @State private var showsInspector = false
+    private static let inputMinimum: CGFloat = 340
+    private static let outputMinimum: CGFloat = 300
+
+    private enum Pane { case input, output }
+    @State private var pane = Pane.input
+    @State private var showsRaw = false
 
     private var mode: VerificationMode { model.mode }
     private var run: RunState { model.run(for: mode) }
 
     var body: some View {
-        HSplitView {
-            RequestColumn(
-                mode: mode,
-                draft: $model[draft: mode],
-                serverReady: supervisor.state.isReady,
-                canRun: model.canRun(mode),
-                isRunning: run.isRunning,
-                start: start,
-                cancel: cancel
-            )
-            .frame(minWidth: 340, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
-            ResultColumn(mode: mode, run: run, isStale: model.isStale(mode), inspect: showInspector)
-                .frame(minWidth: 300, idealWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
+        GeometryReader { space in
+            if space.size.width >= Self.inputMinimum + 1 + Self.outputMinimum {
+                HSplitView {
+                    input.frame(minWidth: Self.inputMinimum, idealWidth: 520, maxWidth: .infinity)
+                    output.frame(minWidth: Self.outputMinimum, idealWidth: 400, maxWidth: .infinity)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    Picker("Workspace pane", selection: $pane) {
+                        Text("Input").tag(Pane.input)
+                        Text("Output").tag(Pane.output)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .padding(DashboardMetrics.medium)
+                    Divider()
+                    switch pane {
+                    case .input: input
+                    case .output: output
+                    }
+                }
+            }
         }
+        .onChange(of: showsRaw) { pane = .output }
         .navigationTitle(mode.title)
         .navigationSubtitle(mode.summary)
-        .inspector(isPresented: $showsInspector) {
-            RequestInspector(
-                mode: mode,
-                draft: model.draft(for: mode),
-                endpoint: supervisor.config.decisionsURL,
-                run: run
-            )
-            .inspectorColumnWidth(min: 260, ideal: 320, max: 480)
-        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Request Details", systemImage: "sidebar.trailing", action: toggleInspector)
-                    .keyboardShortcut("i", modifiers: [.command, .option])
-                    .help("Show the endpoint, request body and raw response (⌥⌘I)")
+                Button("Request Details", systemImage: "curlybraces") {
+                    showsRaw.toggle()
+                    pane = .output
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help("Toggle the raw response and request details (⌥⌘I)")
             }
             .standalone()
         }
     }
 
-    private func start() {
-        model.start(mode)
+    private var input: some View {
+        RequestColumn(mode: mode, draft: $model[draft: mode], serverReady: supervisor.state.isReady,
+                      supportsImages: supervisor.supportsImages, canRun: model.canRun(mode), isRunning: run.isRunning) {
+            guard supervisor.state.isReady, model.draft(for: mode).images.isEmpty || supervisor.supportsImages,
+                  model.start(mode) != nil else { return }
+            showsRaw = false
+            pane = .output
+        } cancel: {
+            model.cancel(mode)
+        }
     }
 
-    private func cancel() {
-        model.cancel(mode)
-    }
-
-    private func showInspector() {
-        showsInspector = true
-    }
-
-    private func toggleInspector() {
-        showsInspector.toggle()
+    private var output: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Picker("Output format", selection: $showsRaw) {
+                Text("Result").tag(false)
+                Text("Raw Response").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(DashboardMetrics.medium)
+            Divider()
+            if showsRaw {
+                RequestInspector(mode: mode, draft: model.draft(for: mode), endpoint: supervisor.config.decisionsURL, run: run)
+            } else {
+                ResultColumn(mode: mode, run: run, isStale: model.isStale(mode)) { showsRaw = true }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.background.secondary)
     }
 }

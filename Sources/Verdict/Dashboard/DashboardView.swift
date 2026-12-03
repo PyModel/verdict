@@ -19,8 +19,9 @@ struct DashboardView: View {
         } detail: {
             VStack(spacing: 0) {
                 switch model.destination {
-                case .decision:
+                case .decision(let mode):
                     DecisionWorkspace(supervisor: supervisor, model: model)
+                        .id(mode)
                 case .server:
                     ServerPage(supervisor: supervisor)
                 case .model:
