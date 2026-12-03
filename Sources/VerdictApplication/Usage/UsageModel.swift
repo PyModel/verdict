@@ -20,6 +20,7 @@ public final class UsageModel {
     public private(set) var recent: [AgentRequest] = []
     public private(set) var agentOrder: [String] = []
     public private(set) var hasRequests = false
+    public private(set) var hasSuccessfulAgentRequest = false
     public private(set) var readError: String?
     public private(set) var hasLoaded = false
 
@@ -95,6 +96,7 @@ public final class UsageModel {
         requests = rows
         agentOrder = AgentOrder.byFirstAppearance(rows)
         hasRequests = !rows.isEmpty
+        hasSuccessfulAgentRequest = rows.reversed().contains { $0.succeeded && CodingAgent.matching(client: $0.client) != nil }
         recent = Array(rows.suffix(Self.recentLimit).reversed())
         rebuild()
     }

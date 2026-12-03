@@ -174,7 +174,7 @@ private struct CustomModelRow: View {
     }
 }
 
-private struct PlaceFilesHint: View {
+struct PlaceFilesHint: View {
     let folder: URL
 
     @Environment(\.desktopServices) private var desktop

@@ -8,20 +8,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let container = AppContainer.live()
     private let onboarding = OnboardingWindow()
     private let support = SupportWindow()
+    private var pendingDashboardDestination: DashboardDestination?
     private var openWindow: ((String) -> Void)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         container.updater.start()
-        if container.supervisor.needsModel {
-            showOnboarding(from: .welcome)
-        } else {
-            container.supervisor.start()
-        }
+        let firstLaunch = container.supportPrompt.recordLaunch()
+        let needsModel = container.supervisor.needsModel
+        if firstLaunch || needsModel { showOverview() }
+        if !needsModel { container.supervisor.start() }
         scheduleSupportPrompt()
     }
 
     private func scheduleSupportPrompt() {
-        container.supportPrompt.recordLaunch()
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(90))
             while !Task.isCancelled {
@@ -42,13 +41,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { openWindow?(DashboardView.windowID) }
+        guard !flag else { return true }
+        if container.supervisor.needsModel {
+            showOverview()
+        } else {
+            openWindow?(DashboardView.windowID)
+        }
         return true
     }
 
     func registerWindowOpener(_ open: @escaping (String) -> Void) {
         guard openWindow == nil else { return }
         openWindow = open
+        if let pendingDashboardDestination { showDashboard(pendingDashboardDestination) }
         Task { await promptForNewCrashes() }
     }
 
@@ -64,20 +69,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WindowRaiser.raise(windowID: ReportIssueView.windowID)
     }
 
+    private func showOverview() {
+        showDashboard(.usage)
+    }
+
+    private func showDashboard(_ destination: DashboardDestination) {
+        container.dashboard.destination = destination
+        guard let openWindow else {
+            pendingDashboardDestination = destination
+            return
+        }
+        pendingDashboardDestination = nil
+        openWindow(DashboardView.windowID)
+        WindowRaiser.raise(windowID: DashboardView.windowID)
+    }
+
     func showOnboarding() {
-        showOnboarding(from: .model)
+        if container.supervisor.needsModel {
+            UserDefaults.standard.removeObject(forKey: OverviewSetupView.skippedKey)
+            showOverview()
+        } else {
+            showOnboarding(from: .model)
+        }
     }
 
     private func showOnboarding(from step: OnboardingStep) {
         container.onboarding.prepare(selecting: nil)
         onboarding.show(
-            supervisor: container.supervisor,
             onboardingModel: container.onboarding,
             desktop: container.desktop,
             from: step
-        ) { [weak self] in
-            self?.openWindow?(DashboardView.windowID)
-            WindowRaiser.raise(windowID: DashboardView.windowID)
+        ) { [weak self] destination in
+            self?.showDashboard(destination)
         }
     }
 }

@@ -18,6 +18,15 @@ struct OverviewLayoutTests {
     ]
 
     @MainActor
+    @Test func readyModelStaysOnSetupUntilTheUserChoosesToConnect() {
+        typealias Step = OverviewSetupView.Step
+        let ready = ServerState.ready(images: true)
+        for requested: Step? in [nil, .choose, .install] {
+            #expect(Step.visible(requested: requested, state: ready, busy: false, needsModel: false) == .install)
+        }
+    }
+
+    @MainActor
     @Test func subtitleNamesTheCallerWithoutRelabelingTestTraffic() throws {
         #expect(UsagePage.subtitle(for: nil) == "Requests from your coding agents")
         for (client, name) in [("pi", "Pi"), ("codex-mcp-client", "Codex"), ("verdict-mcp-e2e", "verdict-mcp-e2e")] {

@@ -14,6 +14,14 @@ struct ModelReleaseSummary: View {
             HStack(spacing: DashboardMetrics.small) {
                 Text(release.name)
                     .font(.headline)
+                if release.id == ModelRelease.deciderFlash.id {
+                    Text("Recommended")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(.tint.opacity(0.10), in: .capsule)
+                }
                 if fit == .insufficient {
                     Text("\(release.minimumMemoryLabel)+ RAM")
                         .font(.caption)

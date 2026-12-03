@@ -55,7 +55,11 @@ public final class ModelOnboardingModel {
     }
 
     public var canContinue: Bool {
-        selectedIsDownloaded && selectedIsActive && supervisor.state.isRunning
+        isSelectedReady && !isBusy && selectedFailure == nil
+    }
+
+    public var waitingForServer: Bool {
+        selectedIsActive && supervisor.state.isRunning && !supervisor.state.isReady
     }
 
     public var shouldAdvance: Bool {
@@ -165,6 +169,12 @@ public final class ModelOnboardingModel {
 
     public func cancelDownload() {
         downloader.cancel()
+    }
+
+    public func startFirstRun() {
+        guard !isBusy else { return }
+        select(.deciderFlash)
+        startSelected()
     }
 
     public func startSelected() {

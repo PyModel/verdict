@@ -28,6 +28,33 @@ struct ModelOnboardingModelTests {
         return (model, supervisor, downloader, tokenStore, storage, transfer, runtime)
     }
 
+    @Test func firstRunFetchesMissingFlashFilesAndWaitsForHealthBeforeConnecting() async {
+        let (model, supervisor, downloader, _, _, transfer, runtime) = makeFixture()
+        runtime.healthy = false
+        model.select(.decider27BQ4)
+        model.startFirstRun()
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+        #expect(model.selectedRelease == .deciderFlash)
+        #expect(transfer.requests.count == ModelRelease.deciderFlash.files.count)
+        #expect(supervisor.state == .loading)
+        #expect(!model.canContinue)
+        #expect(!model.shouldAdvance)
+        runtime.healthy = true
+        #expect(await eventually { model.canContinue && model.shouldAdvance })
+    }
+
+    @Test func firstRunReusesInstalledFlashWithoutDownloadingAgain() async {
+        let (model, _, downloader, _, storage, transfer, runtime) = makeFixture()
+        storage.markPresent(.deciderFlash)
+        runtime.healthy = true
+        model.prepare(selecting: nil)
+        model.startFirstRun()
+        await downloader.waitForCurrentDownload()
+        #expect(transfer.requests.isEmpty)
+        #expect(await eventually { model.shouldAdvance })
+    }
+
     @Test func rejectsInvalidTokenWithoutSavingOrDownloading() throws {
         let (model, _, _, tokenStore, _, transfer, _) = makeFixture()
         model.tokenField = "not-a-valid-token"

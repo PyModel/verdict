@@ -106,6 +106,25 @@ struct UsageModelTests {
         #expect(model.requestsForExport.map(\.agent) == ["Pi"])
     }
 
+    @Test func onboardingRequiresSuccessfulAgentTrafficAcrossAllRetainedHistory() async {
+        let reader = FakeRequestLogReader()
+        let model = UsageModel(reader: reader)
+        reader.append(row(1, "fixture-qa"))
+        reader.append(row(2, "verdict-mcp-e2e"))
+        reader.append(#"{"time_ms":3,"client":"pi","status":401}"#)
+        await model.refresh()
+        #expect(model.hasRequests)
+        #expect(!model.hasSuccessfulAgentRequest)
+
+        reader.append(row(4, "codex"))
+        for i in 1...UsageModel.recentLimit { reader.append(row(i + 4, "curl")) }
+        await model.refresh()
+        model.selectedAgent = "curl"
+        #expect(!model.recent.contains { $0.client == "codex" })
+        #expect(model.focus.summary.requests == 0)
+        #expect(model.hasSuccessfulAgentRequest)
+    }
+
     @Test func aReadFailureKeepsTheLastNumbers() async {
         let reader = FakeRequestLogReader()
         let model = UsageModel(reader: reader) { Date(timeIntervalSince1970: 10) }

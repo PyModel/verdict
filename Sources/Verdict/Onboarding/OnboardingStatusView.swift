@@ -26,8 +26,13 @@ struct OnboardingStatusView: View {
             Label(message, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.red)
         case .finished, .idle:
-            Text(isDownloaded ? serverState.summary : "Not downloaded yet")
-                .foregroundStyle(.secondary)
+            if isDownloaded && serverState.isReady {
+                Label("Model started successfully", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                Text(isDownloaded ? serverState.summary : "Not downloaded yet")
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }
