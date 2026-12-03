@@ -127,6 +127,7 @@ struct UsagePage: View {
                     }
                 }
                 .frame(height: 220)
+                .frame(maxWidth: .infinity)
             } else {
                 UsageCard(title: "Activity", detail: peak) {
                     Picker("Measure", selection: $metric) {
