@@ -5,9 +5,11 @@ import VerdictDomain
 
 @MainActor
 struct ModelOnboardingModelTests {
-    private func makeFixture(savedToken: HuggingFaceToken? = nil) -> (ModelOnboardingModel, ServerSupervisor, ModelDownloader, InMemoryTokenStore, InMemoryModelStorage, FakeArtifactTransfer, FakeInferenceRuntime) {
+    private func makeFixture(savedToken: HuggingFaceToken? = nil, configure: (inout ServerConfig) -> Void = { _ in }) -> (ModelOnboardingModel, ServerSupervisor, ModelDownloader, InMemoryTokenStore, InMemoryModelStorage, FakeArtifactTransfer, FakeInferenceRuntime) {
         let storage = InMemoryModelStorage()
-        let configStore = InMemoryConfigStore(initial: ServerConfig.defaultConfig(modelsRoot: storage.root, physicalMemory: 64 * ModelRelease.gibibyte))
+        var config = ServerConfig.defaultConfig(modelsRoot: storage.root, physicalMemory: 64 * ModelRelease.gibibyte)
+        configure(&config)
+        let configStore = InMemoryConfigStore(initial: config)
         let secretStore = InMemorySecretStore()
         let runtime = FakeInferenceRuntime()
         let system = FakeSystemEnvironment(physicalMemoryBytes: 64 * ModelRelease.gibibyte)
@@ -180,6 +182,45 @@ struct ModelOnboardingModelTests {
         storage.markPresent(.decider27BQ4)
         model.loadState()
         #expect(model.rowStatus(for: .decider27BQ4) == .onDisk)
+    }
+
+    @Test(arguments: [nil, "/custom/projector.gguf"] as [String?])
+    func activatingCurrentModelFillsOnlyAMissingProjector(_ existingProjector: String?) async throws {
+        let release = ModelRelease.deciderFlash
+        let (model, supervisor, downloader, _, storage, _, runtime) = makeFixture {
+            $0.mmprojPath = existingProjector
+            $0.modelAlias = "my-model"
+        }
+        storage.markPresent(release)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        let launched = try #require(runtime.launches.last?.config)
+        #expect(launched.mmprojPath == (existingProjector ?? release.location(of: release.projector, in: storage.root).path))
+        #expect(launched.modelAlias == "my-model")
+    }
+
+    @Test func selectingAnotherCopyStartsTheVerifiedCopy() async throws {
+        let release = ModelRelease.deciderFlash
+        let original = URL(filePath: "/previous-installation")
+        let (model, supervisor, downloader, _, storage, _, runtime) = makeFixture {
+            release.apply(to: &$0, folder: original)
+        }
+        for file in release.files {
+            storage.setFile(atPath: original.appending(path: file.name).path, size: file.size)
+        }
+        storage.markPresent(release)
+        let selected = release.location(of: release.model, in: storage.root)
+        #expect(storage.matches(release, config: supervisor.config))
+        #expect(try !model.useLocalFile(at: selected))
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        #expect(Set(storage.verifiedFiles) == Set(release.files.map(\.name)))
+        let launched = try #require(runtime.launches.last?.config)
+        #expect(launched.modelPath == selected.path)
+        #expect(launched.mmprojPath == release.location(of: release.projector, in: storage.root).path)
     }
 
     @Test func choosingAHandPlacedCatalogFileVerifiesItBeforeSwitching() async throws {

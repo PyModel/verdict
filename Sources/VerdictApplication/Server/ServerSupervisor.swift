@@ -183,8 +183,20 @@ public final class ServerSupervisor {
 
     public func useModel(_ release: ModelRelease, in folder: URL? = nil) {
         let folder = folder ?? modelStorage.folder(for: release)
+        let selected = folder.appending(path: release.model.name).resolvingSymlinksInPath()
+        func usesSelectedFile(_ config: ServerConfig) -> Bool {
+            URL(filePath: config.modelPath).resolvingSymlinksInPath().path == selected.path
+        }
+        if usesSelectedFile(config), config.mmprojPath != nil {
+            start()
+            return
+        }
         let memory = system.physicalMemoryBytes
         updateConfig { config in
+            if usesSelectedFile(config) {
+                config.mmprojPath = config.mmprojPath ?? folder.appending(path: release.projector.name).path(percentEncoded: false)
+                return
+            }
             release.apply(to: &config, folder: folder)
             release.applyRuntimeDefaults(to: &config, physicalMemory: memory)
         }

@@ -194,7 +194,8 @@ public final class ModelOnboardingModel {
         let release = selectedRelease
         pendingStartID = release.id
         downloader.download(release, token: token) { [weak self] in
-            self?.activate(release)
+            guard let self else { return }
+            supervisor.useModel(release, in: downloader.folder(for: release))
         }
     }
 
@@ -215,14 +216,6 @@ public final class ModelOnboardingModel {
             tokenError = nil
         } catch {
             tokenError = error.localizedDescription
-        }
-    }
-
-    private func activate(_ release: ModelRelease) {
-        if isInUse(release) && !supervisor.needsModel {
-            supervisor.start()
-        } else {
-            supervisor.useModel(release, in: downloader.folder(for: release))
         }
     }
 
