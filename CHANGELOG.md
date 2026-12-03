@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/PyModel/verdict/compare/v0.10.0...v0.11.0) (2026-12-03)
+
+
+### Features
+
+* guide first launch from Overview and manage usage history ([#52](https://github.com/PyModel/verdict/issues/52)) ([c1965da](https://github.com/PyModel/verdict/commit/c1965da47d84fbbcafa9e3d5b7c7d77bc29f12f7))
+
 ## [0.10.0](https://github.com/PyModel/verdict/compare/v0.9.0...v0.10.0) (2026-12-02)
 
 
