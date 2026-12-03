@@ -181,11 +181,11 @@ public final class ServerSupervisor {
         storage.fileSize(atPath: path)
     }
 
-    public func useModel(_ release: ModelRelease) {
-        let root = modelStorage.root
+    public func useModel(_ release: ModelRelease, in folder: URL? = nil) {
+        let folder = folder ?? modelStorage.folder(for: release)
         let memory = system.physicalMemoryBytes
         updateConfig { config in
-            release.apply(to: &config, root: root)
+            release.apply(to: &config, folder: folder)
             release.applyRuntimeDefaults(to: &config, physicalMemory: memory)
         }
     }

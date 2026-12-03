@@ -117,7 +117,7 @@ public final class ModelOnboardingModel {
         guard let release = try supervisor.useLocalModel(at: url) else { return true }
         selectedRelease = release
         pendingStartID = nil
-        downloader.refreshAll()
+        downloader.refreshAll(near: url.path(percentEncoded: false))
         if downloader.isDownloaded(release) {
             startSelected()
         }
@@ -132,17 +132,19 @@ public final class ModelOnboardingModel {
     }
 
     public func prepare(selecting release: ModelRelease?) {
-        pendingStartID = nil
+        if !isBusy { pendingStartID = nil }
         loadState()
         if let activeID = downloader.activeReleaseID, let active = downloader.release(withID: activeID) {
             selectedRelease = active
         } else if let release {
             select(release)
+        } else if supervisor.needsModel && !selectedIsDownloaded, let installed = releases.first(where: downloader.isDownloaded) {
+            select(installed)
         }
     }
 
     func loadState() {
-        downloader.refreshAll()
+        downloader.refreshAll(near: supervisor.config.modelPath)
         do {
             hasSavedToken = try tokenStore.exists()
             tokenError = nil
@@ -203,7 +205,7 @@ public final class ModelOnboardingModel {
         if isInUse(release) && !supervisor.needsModel {
             supervisor.start()
         } else {
-            supervisor.useModel(release)
+            supervisor.useModel(release, in: downloader.folder(for: release))
         }
     }
 

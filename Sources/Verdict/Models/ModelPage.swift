@@ -68,7 +68,7 @@ struct ModelPage: View {
             ModelPickerSheet(model: picker)
         }
         .task(id: FilesKey(modelPath: config.modelPath, needsModel: supervisor.needsModel, phase: downloader.phase)) {
-            downloader.refreshAll()
+            downloader.refreshAll(near: config.modelPath)
             modelFileSize = await supervisor.currentModelFileSize()
         }
     }
