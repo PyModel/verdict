@@ -39,37 +39,42 @@ public enum VerificationMode: String, CaseIterable, Identifiable, Sendable {
     }
 
     public func request(from draft: VerificationDraft) -> DecisionRequest? {
-        guard fields.filter(\.isRequired).allSatisfy({ !draft[$0].trimmed.isEmpty }) else { return nil }
+        guard draft.images.count <= DecisionImage.limit else { return nil }
+        for field in fields where field.isRequired && draft[field].trimmed.isEmpty {
+            guard !draft.images.isEmpty && (field == .content || field == .evidence) else { return nil }
+        }
+        guard let questions = draft.questionSet.resolve(defaults: defaultQuestions(for: draft)) else { return nil }
+        return DecisionRequest(state: state(for: draft), questions: questions, images: draft.images)
+    }
+
+    public func defaultQuestions(for draft: VerificationDraft) -> [DecisionQuestion] {
         switch self {
-        case .verify:
-            return DecisionRequest(
-                state: [
-                    "purpose": .text("Verify each claim in claims against the evidence in evidence."),
-                    "claims": .items([["id": "claim_1", "text": draft.claim]]),
-                    "evidence": .items([["id": "evidence", "text": draft.evidence]]),
-                ],
-                questions: [DecisionQuestion.relation]
-            )
-        case .gate:
-            return DecisionRequest(
-                state: [
-                    "purpose": .text("Review the patch and verify each claim in claims against the evidence in evidence."),
-                    "patch": .text(draft.patch),
-                    "claims": .items([["id": "claim_1", "text": draft.claim]]),
-                    "evidence": .items([["id": "test_output", "text": draft.evidence]]),
-                ],
-                questions: [DecisionQuestion.relation, DecisionQuestion.safeToApply]
-            )
+        case .verify: return [.relation]
+        case .gate: return [.relation, .safeToApply]
         case .screen:
             let purpose = draft.purpose.trimmed
-            var questions = [DecisionQuestion.injection, DecisionQuestion.substance]
-            if !purpose.isEmpty {
-                questions.append(DecisionQuestion.relevance(to: purpose))
-            }
-            return DecisionRequest(
-                state: ["content": .text(draft.content), "purpose": purpose.isEmpty ? .null : .text(purpose)],
-                questions: questions
-            )
+            return [.injection, .substance] + (purpose.isEmpty ? [] : [.relevance(to: purpose)])
+        }
+    }
+
+    private func state(for draft: VerificationDraft) -> [String: DecisionRequest.StateValue] {
+        switch self {
+        case .verify:
+            return [
+                "purpose": .text("Verify each claim in claims against the evidence in evidence."),
+                "claims": .items([["id": "claim_1", "text": draft.claim]]),
+                "evidence": .items([["id": "evidence", "text": draft.evidence]]),
+            ]
+        case .gate:
+            return [
+                "purpose": .text("Review the patch and verify each claim in claims against the evidence in evidence."),
+                "patch": .text(draft.patch),
+                "claims": .items([["id": "claim_1", "text": draft.claim]]),
+                "evidence": .items([["id": "test_output", "text": draft.evidence]]),
+            ]
+        case .screen:
+            let purpose = draft.purpose.trimmed
+            return ["content": .text(draft.content), "purpose": purpose.isEmpty ? .null : .text(purpose)]
         }
     }
 }

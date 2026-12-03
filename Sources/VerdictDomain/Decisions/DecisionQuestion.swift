@@ -10,6 +10,7 @@ public struct DecisionQuestion: Equatable, Sendable {
     public enum Kind: String, Sendable {
         case choice
         case noul
+        case score
     }
 
     public struct Option: Equatable, Sendable {
@@ -124,6 +125,10 @@ extension DecisionQuestion: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(kind.rawValue, forKey: .type)
         try container.encode(instructions, forKey: .instructions)
+        if kind == .score {
+            try container.encode(options.map(\.criterion), forKey: .criteria)
+            return
+        }
         var criteria = container.nestedContainer(keyedBy: DynamicKey.self, forKey: .criteria)
         for option in options {
             try criteria.encode(option.criterion, forKey: DynamicKey(option.key))
