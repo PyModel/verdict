@@ -5,6 +5,7 @@ struct RunControls: View {
     let mode: VerificationMode
     let serverReady: Bool
     let canRun: Bool
+    let blockedReason: String?
     let isRunning: Bool
     let start: () -> Void
     let cancel: () -> Void
@@ -12,6 +13,7 @@ struct RunControls: View {
     private var hint: LocalizedStringKey {
         if isRunning { return "Asking the model…" }
         if !serverReady { return "Waiting for the server" }
+        if let blockedReason { return "\(blockedReason)" }
         if !canRun { return "Fill in every required field" }
         return "⌘↩ to run"
     }

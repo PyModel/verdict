@@ -16,6 +16,7 @@ struct RequestInspector: View {
 
     var body: some View {
         Form {
+            CodeSection(title: "Raw Response", code: rawResponse, placeholder: "Run a request to see the server's reply.")
             Section("Endpoint") {
                 LabeledContent("Method", value: "POST")
                 LabeledContent("URL") {
@@ -29,8 +30,8 @@ struct RequestInspector: View {
                         .textSelection(.enabled)
                 }
             }
-            CodeSection(title: "Request Body", code: requestBody, placeholder: "Fill in every required field to see the body Verdict sends.")
-            CodeSection(title: "Raw Response", code: rawResponse, placeholder: "Run a request to see the server's reply.")
+            CodeSection(title: draft.images.isEmpty ? "Current Request Body" : "Current Request Body (image bytes omitted)",
+                        code: requestBody, placeholder: "Complete the input and questions to preview the request.")
         }
         .formStyle(.grouped)
         .task(id: RequestKey(mode: mode, draft: draft)) {
@@ -57,7 +58,8 @@ struct RequestInspector: View {
         guard let request = mode.request(from: draft) else { return nil }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
-        return String(decoding: try encoder.encode(request), as: UTF8.self)
+        let preview = DecisionRequest(state: request.state, questions: request.questions)
+        return String(decoding: try encoder.encode(preview), as: UTF8.self)
     }
 
     private struct RequestKey: Equatable {
