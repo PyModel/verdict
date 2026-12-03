@@ -27,6 +27,16 @@ struct OverviewLayoutTests {
     }
 
     @MainActor
+    @Test func clearingHistoryDoesNotSendAConfiguredUserBackToAgentSetup() {
+        typealias Presentation = UsagePage.Presentation
+        for hasRequests in [true, false] {
+            #expect(Presentation(needsSetup: false, skippedSetup: false, hasRequests: hasRequests) == .history)
+        }
+        #expect(Presentation(needsSetup: true, skippedSetup: false, hasRequests: false) == .setup)
+        #expect(Presentation(needsSetup: true, skippedSetup: true, hasRequests: false) == .setupReminder)
+    }
+
+    @MainActor
     @Test func subtitleNamesTheCallerWithoutRelabelingTestTraffic() throws {
         #expect(UsagePage.subtitle(for: nil) == "Requests from your coding agents")
         for (client, name) in [("pi", "Pi"), ("codex-mcp-client", "Codex"), ("verdict-mcp-e2e", "verdict-mcp-e2e")] {
