@@ -34,10 +34,10 @@ struct InitialFocusClearer: NSViewRepresentable {
             guard let window else { return }
             observers = [
                 NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.windowWillClose() }
+                    DispatchQueue.main.async { [weak self] in self?.windowWillClose() }
                 },
                 NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.windowDidBecomeKey() }
+                    DispatchQueue.main.async { [weak self] in self?.windowDidBecomeKey() }
                 },
             ]
             clearFocus()

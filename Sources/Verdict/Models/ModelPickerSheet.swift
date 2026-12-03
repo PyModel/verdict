@@ -33,6 +33,7 @@ struct ModelPickerSheet: View {
                 .padding(DashboardMetrics.inset)
         }
         .frame(width: 600, height: 620)
+        .background(InitialFocusClearer())
         .onChange(of: model.hasSwitchedToSelection) { _, switched in
             guard switched else { return }
             model.acknowledgeStart()
