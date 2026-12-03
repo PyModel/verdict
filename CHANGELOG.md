@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/PyModel/verdict/compare/v0.11.0...v0.12.0) (2026-12-03)
+
+
+### Bug Fixes
+
+* keep Overview on the dashboard after clearing usage ([#55](https://github.com/PyModel/verdict/issues/55)) ([278b2b9](https://github.com/PyModel/verdict/commit/278b2b9495d5ed4fc3507feb2a41f493b48c7f5a))
+
 ## [0.11.0](https://github.com/PyModel/verdict/compare/v0.10.0...v0.11.0) (2026-12-03)
 
 
