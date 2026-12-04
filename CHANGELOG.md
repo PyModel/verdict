@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/PyModel/verdict/compare/v0.12.0...v0.13.0) (2026-12-03)
+
+
+### Features
+
+* **workspace:** add image and typed questions to decision tabs ([#59](https://github.com/PyModel/verdict/issues/59)) ([c468e42](https://github.com/PyModel/verdict/commit/c468e42e9e08dc63356008577614539994fb57f8))
+
+
+### Bug Fixes
+
+* **overview:** center the empty request history ([#58](https://github.com/PyModel/verdict/issues/58)) ([ee81365](https://github.com/PyModel/verdict/commit/ee81365c0b54cd5cc98c37a5bb5d67e963cadbf9))
+
 ## [0.12.0](https://github.com/PyModel/verdict/compare/v0.11.0...v0.12.0) (2026-12-03)
 
 
