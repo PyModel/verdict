@@ -6,13 +6,9 @@ struct UsageEmptyState: View {
     let message: LocalizedStringKey
     var hint: LocalizedStringKey?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isFloating = false
-
     var body: some View {
         VStack(spacing: 6) {
             UsageEmptyArt()
-                .offset(y: isFloating ? -4 : 2)
                 .padding(.bottom, DashboardMetrics.small)
             Text(title)
                 .font(.system(size: 18, weight: .bold))
@@ -29,12 +25,6 @@ struct UsageEmptyState: View {
         .padding(.vertical, DashboardMetrics.inset * 2)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) {
-                isFloating = true
-            }
-        }
     }
 }
 
