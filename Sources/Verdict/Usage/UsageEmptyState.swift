@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct UsageEmptyState: View {
@@ -5,17 +6,22 @@ struct UsageEmptyState: View {
     let message: LocalizedStringKey
     var hint: LocalizedStringKey?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isFloating = false
+
     var body: some View {
-        VStack(spacing: DashboardMetrics.small) {
+        VStack(spacing: 6) {
             UsageEmptyArt()
-                .padding(.bottom, DashboardMetrics.medium)
+                .offset(y: isFloating ? -4 : 2)
+                .padding(.bottom, DashboardMetrics.small)
             Text(title)
-                .font(.title3.weight(.bold))
+                .font(.system(size: 18, weight: .bold))
             Text(message)
+                .font(.system(size: 13.5))
                 .foregroundStyle(.secondary)
             if let hint {
                 Text(hint)
-                    .font(.callout)
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.tertiary)
             }
         }
@@ -23,7 +29,20 @@ struct UsageEmptyState: View {
         .padding(.vertical, DashboardMetrics.inset * 2)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) {
+                isFloating = true
+            }
+        }
     }
+}
+
+@MainActor
+enum UsageIllustration {
+    static let image: NSImage? = Bundle.main
+        .url(forResource: "agent-requests-3d", withExtension: "svg", subdirectory: "Illustrations")
+        .flatMap(NSImage.init(contentsOf:))
 }
 
 private struct UsageEmptyArt: View {
@@ -34,6 +53,18 @@ private struct UsageEmptyArt: View {
     )
 
     var body: some View {
+        if let image = UsageIllustration.image {
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 280, height: 200)
+                .accessibilityHidden(true)
+        } else {
+            symbolArt
+        }
+    }
+
+    private var symbolArt: some View {
         ZStack {
             tile(symbol: "chevron.left.forwardslash.chevron.right", size: 22)
                 .foregroundStyle(.blue.opacity(0.7))

@@ -79,6 +79,10 @@ cp "$SERVER" "$APP/Contents/MacOS/llama-server"
 cp "$ROOT/THIRD_PARTY_NOTICES" "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/AgentIcons"
 cp "$ROOT"/Resources/AgentIcons/*.svg "$ROOT/Resources/AgentIcons/NOTICE.md" "$APP/Contents/Resources/AgentIcons/"
+if compgen -G "$ROOT/Resources/Illustrations/*.svg" >/dev/null; then
+  mkdir -p "$APP/Contents/Resources/Illustrations"
+  cp "$ROOT"/Resources/Illustrations/*.svg "$APP/Contents/Resources/Illustrations/"
+fi
 cp "$ROOT/assets/verdict/04-macos/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
 ditto "$BIN_DIR/Sparkle.framework" "$SPARKLE"
