@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1464" height="848" viewBox="0 0 366 212" fill="none" role="img" aria-labelledby="illustration-title illustration-description" color-interpolation-filters="sRGB">
+  <title id="illustration-title">Pastel 3D analytics and agent network illustration</title>
+  <desc id="illustration-description">Editable vector recreation: four translucent, beveled lavender, blue, cyan, and mint columns rise from a glass platform. A code card sits behind them and a frosted network card sits in front, on a transparent background. All elements use SVG paths, gradients, and vector filter effects. No embedded bitmap assets.</desc>
+
+  <defs>
+    <linearGradient id="background-fill" x1="0" y1="0" x2="366" y2="212" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F1F3F2"/><stop offset=".52" stop-color="#EEF1EF"/><stop offset="1" stop-color="#F0F1EF"/>
+    </linearGradient>
+    <radialGradient id="lavender-halo">
+      <stop stop-color="#B6BEF4" stop-opacity=".36"/><stop offset=".58" stop-color="#C6D0F7" stop-opacity=".15"/><stop offset="1" stop-color="#CDD5F5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mint-halo">
+      <stop stop-color="#A5EDD0" stop-opacity=".39"/><stop offset=".58" stop-color="#BEEEDC" stop-opacity=".16"/><stop offset="1" stop-color="#C5EEDD" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blue-halo">
+      <stop stop-color="#A5D3F7" stop-opacity=".26"/><stop offset="1" stop-color="#A5D3F7" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="backplate-fill" x1="96" y1="80" x2="228" y2="151" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7FCFF" stop-opacity=".38"/><stop offset=".5" stop-color="#F3FFFB" stop-opacity=".25"/><stop offset="1" stop-color="#E6FCF5" stop-opacity=".46"/>
+    </linearGradient>
+    <linearGradient id="backplate-rim" x1="91" y1="76" x2="222" y2="155" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity=".95"/><stop offset=".55" stop-color="#FFFFFF" stop-opacity=".82"/><stop offset="1" stop-color="#A1CFC8" stop-opacity=".4"/>
+    </linearGradient>
+
+    <linearGradient id="code-glass" x1="67" y1="44" x2="157" y2="110" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FAFDFF" stop-opacity=".95"/><stop offset=".48" stop-color="#F2FAFF" stop-opacity=".9"/><stop offset="1" stop-color="#E9F5FF" stop-opacity=".92"/>
+    </linearGradient>
+    <linearGradient id="code-rim" x1="80" y1="42" x2="145" y2="111" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/><stop offset=".66" stop-color="#FFFFFF" stop-opacity=".8"/><stop offset="1" stop-color="#D3E1F0" stop-opacity=".75"/>
+    </linearGradient>
+    <linearGradient id="syntax-gradient" x1="85" y1="70" x2="148" y2="70" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A5ACDE"/><stop offset=".45" stop-color="#96C7DE"/><stop offset="1" stop-color="#A4E0C8"/>
+    </linearGradient>
+
+    <linearGradient id="base-thickness" x1="83" y1="154" x2="216" y2="147" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B4B8E5" stop-opacity=".79"/><stop offset=".47" stop-color="#A6B9DF" stop-opacity=".83"/><stop offset="1" stop-color="#B0E4D9" stop-opacity=".7"/>
+    </linearGradient>
+    <linearGradient id="base-top" x1="108" y1="141" x2="154" y2="169" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F8FDFF" stop-opacity=".81"/><stop offset=".55" stop-color="#E3F1FE" stop-opacity=".8"/><stop offset="1" stop-color="#F7F9FF" stop-opacity=".9"/>
+    </linearGradient>
+    <linearGradient id="base-edge" x1="76" y1="155" x2="228" y2="136" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D9E0FA"/><stop offset=".5" stop-color="#EDF9FF"/><stop offset="1" stop-color="#D4F6E8"/>
+    </linearGradient>
+
+    <linearGradient id="purple-front" x1="105" y1="129" x2="118" y2="157" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D0D6FA" stop-opacity=".93"/><stop offset=".35" stop-color="#B9BFF1" stop-opacity=".91"/><stop offset="1" stop-color="#9FA6E6" stop-opacity=".94"/>
+    </linearGradient>
+    <linearGradient id="purple-side" x1="94" y1="129" x2="106" y2="156" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B2B6E9"/><stop offset="1" stop-color="#9598D6"/>
+    </linearGradient>
+    <linearGradient id="purple-top" x1="101" y1="123" x2="114" y2="132" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D3DBFA"/><stop offset="1" stop-color="#B4BFEA"/>
+    </linearGradient>
+    <linearGradient id="blue-front" x1="137" y1="101" x2="145" y2="151" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#BCE7F4"/><stop offset=".4" stop-color="#A6D0F1"/><stop offset="1" stop-color="#8CA9E7"/>
+    </linearGradient>
+    <linearGradient id="blue-side" x1="126" y1="100" x2="138" y2="148" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8FC0DA"/><stop offset=".55" stop-color="#84AEDF"/><stop offset="1" stop-color="#7C99D2"/>
+    </linearGradient>
+    <linearGradient id="blue-top" x1="132" y1="95" x2="146" y2="104" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C0E4EC"/><stop offset="1" stop-color="#9EC9DF"/>
+    </linearGradient>
+    <linearGradient id="cyan-front" x1="165" y1="82" x2="178" y2="143" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B8ECEC"/><stop offset=".45" stop-color="#9AD9E8"/><stop offset="1" stop-color="#80BADF"/>
+    </linearGradient>
+    <linearGradient id="cyan-side" x1="157" y1="80" x2="166" y2="142" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#86CBDE"/><stop offset="1" stop-color="#70AED3"/>
+    </linearGradient>
+    <linearGradient id="cyan-top" x1="162" y1="76" x2="178" y2="84" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C0EBEE"/><stop offset="1" stop-color="#9ED7DF"/>
+    </linearGradient>
+    <linearGradient id="mint-front" x1="199" y1="53" x2="208" y2="135" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#BFF4D6"/><stop offset=".42" stop-color="#9DE5CD"/><stop offset="1" stop-color="#8BCFD0"/>
+    </linearGradient>
+    <linearGradient id="mint-side" x1="189" y1="52" x2="197" y2="132" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8FD9C3"/><stop offset=".6" stop-color="#79C7BF"/><stop offset="1" stop-color="#79BBC4"/>
+    </linearGradient>
+    <linearGradient id="mint-top" x1="192" y1="48" x2="208" y2="55" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C0F1D8"/><stop offset="1" stop-color="#A6E6CF"/>
+    </linearGradient>
+    <linearGradient id="face-sheen" x1="0" y1="0" x2="1" y2=".16">
+      <stop stop-color="#FFFFFF" stop-opacity=".34"/><stop offset=".25" stop-color="#FFFFFF" stop-opacity=".08"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="network-glass" x1="199" y1="115" x2="257" y2="179" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F5FFFC" stop-opacity=".9"/><stop offset=".45" stop-color="#F4FCFB" stop-opacity=".94"/><stop offset="1" stop-color="#FBFDFF" stop-opacity=".97"/>
+    </linearGradient>
+    <linearGradient id="network-wash" x1="197" y1="118" x2="259" y2="176" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B9EAE4" stop-opacity=".46"/><stop offset=".6" stop-color="#D2EEE9" stop-opacity=".12"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="network-rim" x1="195" y1="113" x2="259" y2="180" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity=".98"/><stop offset=".45" stop-color="#F6FFFD" stop-opacity=".9"/><stop offset="1" stop-color="#FFFFFF" stop-opacity=".75"/>
+    </linearGradient>
+    <linearGradient id="connector-gradient" x1="212" y1="143" x2="246" y2="149" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7CB5D8"/><stop offset=".48" stop-color="#86C9C4"/><stop offset="1" stop-color="#A6A6DD"/>
+    </linearGradient>
+    <linearGradient id="node-mint" x1="224" y1="125" x2="233" y2="137" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#99E4BD"/><stop offset="1" stop-color="#71C8B7"/>
+    </linearGradient>
+    <linearGradient id="node-blue" x1="208" y1="155" x2="218" y2="168" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#91CDEB"/><stop offset="1" stop-color="#6D9EDB"/>
+    </linearGradient>
+    <linearGradient id="node-purple" x1="240" y1="155" x2="250" y2="168" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B6B4E9"/><stop offset="1" stop-color="#9998DC"/>
+    </linearGradient>
+
+    <filter id="ground-blur" x="-50%" y="-180%" width="200%" height="460%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <filter id="code-shadow" x="-35%" y="-40%" width="180%" height="200%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/>
+      <feOffset in="blur" dx="0" dy="5" result="offset"/>
+      <feFlood flood-color="#7E8DB3" flood-opacity=".16"/>
+      <feComposite in2="offset" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="platform-shadow" x="-25%" y="-75%" width="160%" height="275%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="blur"/>
+      <feOffset in="blur" dx="0" dy="5" result="offset"/>
+      <feFlood flood-color="#7D91BE" flood-opacity=".13"/>
+      <feComposite in2="offset" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="column-shadow" x="-75%" y="-20%" width="260%" height="155%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.7" result="blur"/>
+      <feOffset in="blur" dx="2" dy="3" result="offset"/>
+      <feFlood flood-color="#678EB5" flood-opacity=".14"/>
+      <feComposite in2="offset" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="network-shadow" x="-50%" y="-40%" width="210%" height="210%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/>
+      <feOffset in="blur" dx="2" dy="6" result="offset"/>
+      <feFlood flood-color="#667A87" flood-opacity=".18"/>
+      <feComposite in2="offset" operator="in"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="contact-blur" x="-50%" y="-100%" width="200%" height="300%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.7"/></filter>
+    <mask id="backplate-occlusion" maskUnits="userSpaceOnUse" x="0" y="0" width="366" height="212">
+      <rect width="366" height="212" fill="#FFFFFF"/>
+      <rect x="65.3" y="41.8" width="94.5" height="68.3" rx="10.8" fill="#000000"/>
+    </mask>
+  </defs>
+
+
+
+  <g id="ambient-light" aria-label="Soft pastel ambient light">
+    <ellipse cx="123" cy="127" rx="96" ry="79" fill="url(#lavender-halo)"/>
+    <ellipse cx="203" cy="102" rx="83" ry="82" fill="url(#mint-halo)"/>
+    <ellipse cx="160" cy="164" rx="88" ry="36" fill="url(#blue-halo)"/>
+  </g>
+  <g id="ground-shadow" aria-label="Ground shadow">
+    <ellipse cx="165" cy="173" rx="79" ry="8.5" fill="#758697" opacity=".1" filter="url(#ground-blur)"/>
+  </g>
+
+  <g id="glass-backplate" aria-label="Clear glass backplate" mask="url(#backplate-occlusion)">
+    <path d="M84.9 87.9Q84.9 80.1 93.4 78.9L216.4 62.6Q230.5 60.6 230.5 74.8V132.8Q230.5 141.6 222 143.3L94.8 165.8Q85 167.7 85 158Z" fill="url(#backplate-fill)" stroke="url(#backplate-rim)" stroke-width=".95"/>
+    <path d="M86.3 109.5V147.6" fill="none" stroke="#FFFFFF" stroke-opacity=".65" stroke-width="1" stroke-linecap="round"/>
+    <path d="M218 64Q228.9 63.1 228.9 75.1V113.2" fill="none" stroke="#FFFFFF" stroke-opacity=".45" stroke-width=".7" stroke-linecap="round"/>
+  </g>
+
+  <g id="code-card" aria-label="Frosted code card" filter="url(#code-shadow)">
+    <rect x="65.8" y="42.3" width="93.5" height="67.3" rx="10.3" fill="url(#code-glass)" stroke="url(#code-rim)" stroke-width="1.1"/>
+    <path d="M76.3 43.8H148.5Q157.8 43.8 157.8 53.5" fill="none" stroke="#FFFFFF" stroke-opacity=".62" stroke-width=".7" stroke-linecap="round"/>
+    <g id="code-glyphs" fill="none" stroke="#929CBA" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" opacity=".83">
+      <path d="M79.5 53.1l-3.9 3.4 3.9 3.1M85.2 51.8l-3 9.4M88.5 53.4l3.9 3.1-3.9 3.4"/>
+      <path d="M79.5 91.2l-3.9 3.4 3.9 3.2M85.2 89.9l-3 9.4M88.5 91.5l3.9 3.1-3.9 3.4"/>
+    </g>
+    <g id="code-lines" fill="none" stroke="url(#syntax-gradient)" stroke-width="3.35" stroke-linecap="round" opacity=".87">
+      <path d="M86.8 66.9h18.5M113.1 66.9h5.3M125.1 66.9h22"/>
+      <path d="M86.8 75.4h21.4M114.3 75.4h24.2" opacity=".83"/>
+      <path d="M86.8 83.6h11.8M106 83.6h22.3"/>
+    </g>
+  </g>
+
+  <g id="glass-platform" aria-label="Thin beveled glass platform" filter="url(#platform-shadow)">
+    <path d="M75.1 154.7L201.9 127.4Q205.8 126.6 209 128.5L229 139.2V143.3Q228.6 145.3 225.3 146.1L104.4 172Q99.8 173 96.2 171L77.1 160.5Q75.1 159.3 75.1 157.5Z" fill="url(#base-thickness)" stroke="#A9B8D9" stroke-opacity=".67" stroke-width=".65" stroke-linejoin="round"/>
+    <path d="M77.9 151.6L202.2 125.8Q206.1 125 209.4 126.9L227.4 137.1Q230.8 139.1 226.8 140.4L104.3 167.7Q100.3 168.6 96.5 166.6L77.5 156.2Q73.4 153.9 77.9 151.6Z" fill="url(#base-top)" stroke="url(#base-edge)" stroke-width=".85" stroke-linejoin="round"/>
+    <path d="M78.1 155.7L97.2 166.1Q100.4 167.8 104.5 166.9L226.7 139.8" fill="none" stroke="#FFFFFF" stroke-opacity=".85" stroke-width=".9" stroke-linecap="round"/>
+    <path d="M79 152.3L202.7 126.6Q205.8 125.9 208.7 127.5" fill="none" stroke="#FFFFFF" stroke-opacity=".45" stroke-width=".65"/>
+  </g>
+
+  <g id="column-contact-shadows" opacity=".14" fill="#647FA3" filter="url(#contact-blur)">
+    <ellipse cx="111" cy="156.8" rx="12.5" ry="3.1" transform="rotate(-12 111 156.8)"/>
+    <ellipse cx="141" cy="150.1" rx="12.2" ry="3.1" transform="rotate(-12 141 150.1)"/>
+    <ellipse cx="171" cy="142.6" rx="12" ry="3.1" transform="rotate(-12 171 142.6)"/>
+    <ellipse cx="202" cy="134.2" rx="12" ry="3.1" transform="rotate(-12 202 134.2)"/>
+  </g>
+
+  <g id="column-purple" aria-label="Small lavender column" filter="url(#column-shadow)">
+    <path d="M95.6 130.4Q95.6 127.4 98.4 126.6L110.9 123.4Q114.1 122.6 116.2 124L120.7 127.2Q122 128.2 122 130.5V151.8Q122 154.8 118.9 155.7L106.3 159Q103.7 159.7 101.7 158.3L97.2 155.4Q95.6 154.4 95.6 151.7Z" fill="url(#purple-side)" stroke="#959ACA" stroke-opacity=".42" stroke-width=".75" stroke-linejoin="round"/>
+    <path d="M97.5 127.9L104.2 132.1L120.7 128.1L114.8 124.1Q114 123.5 112.1 124Z" fill="url(#purple-top)"/>
+    <path d="M106 131.2L117.7 128.3Q121 127.5 121 131.2V151.9Q121 154.5 118.6 155.2L106.7 158.3Q103.6 159.1 103.6 155.6V134.5Q103.6 131.8 106 131.2Z" fill="url(#purple-front)" stroke="#A3B2DA" stroke-opacity=".52" stroke-width=".6"/>
+    <path d="M106 131.2L117.7 128.3Q121 127.5 121 131.2V151.9Q121 154.5 118.6 155.2L106.7 158.3Q103.6 159.1 103.6 155.6V134.5Q103.6 131.8 106 131.2Z" fill="url(#face-sheen)"/>
+    <path d="M104.5 155.2V134.5Q104.5 132.6 106.5 132.1L117.8 129.3" fill="none" stroke="#F0F6FF" stroke-opacity=".43" stroke-width=".75" stroke-linecap="round"/>
+    <path d="M98.4 127.4L111.8 124Q113.3 123.6 114.8 124.2" fill="none" stroke="#E8F0FF" stroke-opacity=".47" stroke-width=".65" stroke-linecap="round"/>
+  </g>
+
+  <g id="column-blue" aria-label="Medium blue column" filter="url(#column-shadow)">
+    <path d="M126.9 103.1Q126.9 99.4 130 98.4L139.8 95.3Q142.5 94.5 144.7 95.9L151.1 99.5Q153 100.6 153 103.5V144.9Q153 148.6 149.6 149.6L138 152.9Q135.2 153.7 132.8 152.2L128.7 149.6Q126.9 148.4 126.9 145.9Z" fill="url(#blue-side)" stroke="#78A0C6" stroke-opacity=".46" stroke-width=".8" stroke-linejoin="round"/>
+    <path d="M128.7 100.4L136.2 104.3L151.5 100.7L143.9 96.4Q142.3 95.5 140.6 96.1Z" fill="url(#blue-top)"/>
+    <path d="M138.3 103.4L149 100.7Q152 100 152 103.7V145Q152 147.8 149.2 148.6L138.4 151.7Q135.1 152.7 135.1 148.9V107.1Q135.1 104.3 138.3 103.4Z" fill="url(#blue-front)" stroke="#88B2D4" stroke-opacity=".52" stroke-width=".65"/>
+    <path d="M138.3 103.4L149 100.7Q152 100 152 103.7V145Q152 147.8 149.2 148.6L138.4 151.7Q135.1 152.7 135.1 148.9V107.1Q135.1 104.3 138.3 103.4Z" fill="url(#face-sheen)"/>
+    <path d="M136.1 148.9V107.4Q136.1 105.1 138.8 104.5L148.9 102" fill="none" stroke="#EDFCFF" stroke-opacity=".43" stroke-width=".8" stroke-linecap="round"/>
+    <path d="M129.5 100L140.5 96.7Q142.2 96.2 143.8 97" fill="none" stroke="#E4F8FF" stroke-opacity=".5" stroke-width=".65" stroke-linecap="round"/>
+  </g>
+
+  <g id="column-cyan" aria-label="Tall cyan column" filter="url(#column-shadow)">
+    <path d="M158.1 84.2Q158.1 80.4 161.6 79.5L171.9 76.6Q174.4 75.9 176.5 77.1L181.3 80Q183.2 81.2 183.2 84.4V137.3Q183.2 140.7 180.1 141.6L168.7 144.7Q166.2 145.4 164.2 144.1L160.1 141.5Q158.1 140.3 158.1 137.8Z" fill="url(#cyan-side)" stroke="#75ADB9" stroke-opacity=".44" stroke-width=".8" stroke-linejoin="round"/>
+    <path d="M160 81.3L166.6 85.1L182 81.3L175.6 77.9Q174.3 77.1 172.3 77.6Z" fill="url(#cyan-top)"/>
+    <path d="M168.8 84.1L179.4 81.5Q182.2 80.8 182.2 84.5V137.3Q182.2 139.9 179.5 140.7L168.8 143.7Q165.8 144.5 165.8 141V87.9Q165.8 84.9 168.8 84.1Z" fill="url(#cyan-front)" stroke="#80B9CB" stroke-opacity=".52" stroke-width=".6"/>
+    <path d="M168.8 84.1L179.4 81.5Q182.2 80.8 182.2 84.5V137.3Q182.2 139.9 179.5 140.7L168.8 143.7Q165.8 144.5 165.8 141V87.9Q165.8 84.9 168.8 84.1Z" fill="url(#face-sheen)"/>
+    <path d="M166.8 140.9V88.1Q166.8 85.9 169.4 85.2L179.1 82.9" fill="none" stroke="#EEFFFF" stroke-opacity=".43" stroke-width=".85" stroke-linecap="round"/>
+    <path d="M160.9 80.8L172.4 77.8Q174.1 77.4 175.5 78" fill="none" stroke="#EDFFFF" stroke-opacity=".48" stroke-width=".65" stroke-linecap="round"/>
+  </g>
+
+  <g id="column-mint" aria-label="Tallest mint green column" filter="url(#column-shadow)">
+    <path d="M189.1 55.1Q189.1 51.3 192.4 50.4L202.8 47.5Q205.5 46.7 207.6 48L212.5 51Q214.3 52.1 214.3 55.2V128.8Q214.3 132.2 211.1 133.2L199.9 136.4Q197.4 137.1 195.4 135.8L191.3 133.3Q189.1 132 189.1 129.4Z" fill="url(#mint-side)" stroke="#78B9AB" stroke-opacity=".5" stroke-width=".8" stroke-linejoin="round"/>
+    <path d="M190.8 52.3L197.5 56L213 52.3L206.8 48.7Q205.3 47.9 203.6 48.4Z" fill="url(#mint-top)"/>
+    <path d="M200.1 55.1L210.4 52.5Q213.3 51.8 213.3 55.6V128.8Q213.3 131.5 210.6 132.3L199.9 135.3Q196.9 136.1 196.9 132.5V58.8Q196.9 55.9 200.1 55.1Z" fill="url(#mint-front)" stroke="#8ACBBB" stroke-opacity=".52" stroke-width=".65"/>
+    <path d="M200.1 55.1L210.4 52.5Q213.3 51.8 213.3 55.6V128.8Q213.3 131.5 210.6 132.3L199.9 135.3Q196.9 136.1 196.9 132.5V58.8Q196.9 55.9 200.1 55.1Z" fill="url(#face-sheen)"/>
+    <path d="M198 129.6V59Q198 56.9 200.7 56.2L210.3 53.8" fill="none" stroke="#EEFFF5" stroke-opacity=".43" stroke-width=".85" stroke-linecap="round"/>
+    <path d="M192.2 51.9L203.8 48.7Q205 48.3 206.4 48.9" fill="none" stroke="#ECFFF2" stroke-opacity=".53" stroke-width=".7" stroke-linecap="round"/>
+  </g>
+
+  <g id="network-card" aria-label="Frosted agent network card" filter="url(#network-shadow)">
+    <rect x="194.6" y="112.9" width="69" height="68.1" rx="13.7" fill="url(#network-glass)" stroke="url(#network-rim)" stroke-width=".85"/>
+    <rect x="195.3" y="113.6" width="67.6" height="66.7" rx="13.1" fill="url(#network-wash)"/>
+    <path d="M196 143.6V127.4Q196 114.5 208.9 114.5H248.7" fill="none" stroke="#FFFFFF" stroke-opacity=".5" stroke-width=".6" stroke-linecap="round"/>
+    <path d="M198.7 172.9Q202 179.5 210.1 179.5H247.8Q260.1 179.5 261.9 168.2" fill="none" stroke="#FFFFFF" stroke-opacity=".43" stroke-width=".65" stroke-linecap="round"/>
+
+    <g id="network-connectors" fill="none" stroke="url(#connector-gradient)" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" opacity=".96">
+      <path d="M229 135.3V141.2Q229 147.2 222.7 147.2H220.2Q213.6 147.2 213.6 153.2V157.2"/>
+      <path d="M229 141.2Q229 147.2 235.2 147.2H237.8Q244.4 147.2 244.4 153.2V157.2"/>
+    </g>
+    <g id="network-nodes">
+      <rect x="222.6" y="124.8" width="12.9" height="13" rx="3.8" fill="url(#node-mint)" stroke="#94D8C0" stroke-opacity=".5" stroke-width=".45"/>
+      <path d="M225 126.2Q224.1 126.5 224 127.7" fill="none" stroke="#D8FFEA" stroke-opacity=".65" stroke-width=".8" stroke-linecap="round"/>
+      <rect x="207.1" y="155.2" width="13" height="13.2" rx="4" fill="url(#node-blue)" stroke="#8ABBD9" stroke-opacity=".5" stroke-width=".45"/>
+      <path d="M209.4 156.6Q208.5 157 208.5 158.2" fill="none" stroke="#D6F4FF" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round"/>
+      <rect x="237.9" y="155.2" width="13" height="13.2" rx="4" fill="url(#node-purple)" stroke="#A7A8D9" stroke-opacity=".5" stroke-width=".45"/>
+      <path d="M240.3 156.6Q239.3 157 239.3 158.2" fill="none" stroke="#E9E6FF" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round"/>
+    </g>
+  </g>
+
+</svg>

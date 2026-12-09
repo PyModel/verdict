@@ -41,7 +41,7 @@ struct UsageEmptyState: View {
 @MainActor
 enum UsageIllustration {
     static let image: NSImage? = Bundle.main
-        .url(forResource: "agent-requests-3d", withExtension: "svg", subdirectory: "Illustrations")
+        .url(forResource: "agent-analytics-3d-transparent", withExtension: "svg", subdirectory: "Illustrations")
         .flatMap(NSImage.init(contentsOf:))
 }
 
