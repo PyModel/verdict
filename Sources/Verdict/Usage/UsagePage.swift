@@ -113,21 +113,15 @@ struct UsagePage: View {
             toolbar
             UsageSummaryRow(snapshot: model.focus)
             if model.snapshot.isEmpty {
-                ContentUnavailableView {
-                    if model.hasRequests {
-                        Label("No Requests in This Range", systemImage: "calendar")
-                    } else {
-                        Label("No Recorded Requests", systemImage: "chart.bar.xaxis")
-                    }
-                } description: {
-                    if model.hasRequests {
-                        Text("Pick a longer range to see earlier requests.")
-                    } else {
-                        Text("New requests from your agents will appear here.")
-                    }
+                if model.hasRequests {
+                    UsageEmptyState(title: "No Requests in This Range", message: "Pick a longer range to see earlier requests.")
+                } else {
+                    UsageEmptyState(
+                        title: "No Recorded Requests",
+                        message: "New requests from your coding agents will appear here.",
+                        hint: "Connect an agent to start logging activity."
+                    )
                 }
-                .frame(height: 220)
-                .frame(maxWidth: .infinity)
             } else {
                 UsageCard(title: "Activity", detail: peak) {
                     Picker("Measure", selection: $metric) {

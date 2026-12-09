@@ -16,10 +16,16 @@ struct StatusBar: View {
         VStack(spacing: 0) {
             Divider()
             HStack(spacing: DashboardMetrics.large) {
-                Label(
-                    supervisor.config.shareOnNetwork ? "Network 0.0.0.0" : "Local only",
-                    systemImage: supervisor.config.shareOnNetwork ? "network" : "lock"
-                )
+                Label {
+                    Text(supervisor.config.shareOnNetwork ? "Network 0.0.0.0" : "Local only")
+                } icon: {
+                    if supervisor.config.shareOnNetwork {
+                        Image(systemName: "network")
+                    } else {
+                        Image(systemName: "lock.fill")
+                            .foregroundStyle(.green)
+                    }
+                }
                 .help(supervisor.config.shareOnNetwork ? "The server listens on every interface" : "The server listens on 127.0.0.1 only")
                 Spacer()
                 if let requestTime {

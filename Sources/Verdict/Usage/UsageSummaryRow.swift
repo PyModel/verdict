@@ -27,35 +27,55 @@ struct UsageSummaryRow: View {
 
     var body: some View {
         HStack(spacing: DashboardMetrics.medium) {
-            KPITile(title: "Requests", value: summary.requests.formatted(), detail: rate)
-            KPITile(title: "Tokens", value: summary.inputTokens.formatted(.number.notation(.compactName)), detail: tokensPerRequest)
+            KPITile(title: "Requests", symbol: "waveform.path.ecg", accent: .teal, value: summary.requests.formatted(), detail: rate)
+            KPITile(
+                title: "Tokens",
+                symbol: "chevron.left.forwardslash.chevron.right",
+                accent: .indigo,
+                value: summary.inputTokens.formatted(.number.notation(.compactName)),
+                detail: tokensPerRequest
+            )
             KPITile(
                 title: "Success Rate",
+                symbol: "checkmark.seal",
+                accent: .green,
                 value: summary.successRate.map { $0.formatted(.percent.precision(.fractionLength(0...1))) } ?? "–",
                 detail: summary.failures == 1 ? "1 failed" : "\(summary.failures.formatted()) failed",
-                tint: successTint
+                tint: successTint,
+                meter: summary.successRate
             )
-            KPITile(title: "Median Time", value: summary.medianMilliseconds.map(RequestTiming.format) ?? "–", detail: "p50")
+            KPITile(title: "Median Time", symbol: "timer", accent: .secondary, value: summary.medianMilliseconds.map(RequestTiming.format) ?? "–", detail: "p50")
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
 private struct KPITile: View {
     let title: LocalizedStringKey
+    let symbol: String
+    let accent: Color
     let value: String
     let detail: String
     var tint: Color = .primary
+    var meter: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .textCase(.uppercase)
-                .tracking(0.6)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
+            HStack(spacing: DashboardMetrics.small) {
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Image(systemName: symbol)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(accent)
+                    .accessibilityHidden(true)
+            }
             HStack(alignment: .firstTextBaseline, spacing: DashboardMetrics.small) {
                 Text(value)
-                    .font(.title3.weight(.semibold))
+                    .font(.title2.weight(.semibold))
                     .foregroundStyle(tint)
                     .contentTransition(.numericText())
                 Spacer(minLength: 0)
@@ -65,11 +85,24 @@ private struct KPITile: View {
                     .lineLimit(1)
             }
             .monospacedDigit()
+            if let meter {
+                Capsule()
+                    .fill(.quaternary)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(tint)
+                            .scaleEffect(x: min(max(meter, 0), 1), anchor: .leading)
+                    }
+                    .frame(height: 4)
+                    .padding(.top, DashboardMetrics.small)
+                    .accessibilityHidden(true)
+            }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DashboardMetrics.large)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .usageSurface()
+        .shadow(color: .black.opacity(0.05), radius: 3, y: 1)
         .accessibilityElement(children: .combine)
     }
 }
