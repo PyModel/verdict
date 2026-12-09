@@ -190,7 +190,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           for attempt in $(seq 1 30); do
-            if curl -fsS https://verdict.pymodel.com/appcast.xml | grep -Fq "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>"; then
+            if grep -Fq "<sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>" <<<"$(curl -fsS https://verdict.pymodel.com/appcast.xml)"; then
               echo "The update feed offers $VERSION"
               exit 0
             fi
