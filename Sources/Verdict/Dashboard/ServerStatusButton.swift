@@ -12,12 +12,18 @@ struct ServerStatusButton: View {
         Button(action: toggleDetails) {
             Label {
                 Text(supervisor.state.shortTitle)
+                    .fontWeight(.medium)
             } icon: {
                 Image(systemName: supervisor.state.symbolName)
-                    .symbolVariant(.circle)
-                    .foregroundStyle(supervisor.state.indicatorColor)
+                    .symbolVariant(.circle.fill)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, supervisor.state.indicatorColor)
             }
             .labelStyle(.titleAndIcon)
+            .foregroundStyle(supervisor.state.indicatorColor)
+            .padding(.horizontal, DashboardMetrics.small)
+            .padding(.vertical, 3)
+            .background(supervisor.state.indicatorColor.opacity(0.14), in: .capsule)
         }
         .help(supervisor.state.summary)
         .accessibilityLabel(supervisor.state.shortTitle)
