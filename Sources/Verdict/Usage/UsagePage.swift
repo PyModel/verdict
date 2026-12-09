@@ -147,8 +147,10 @@ struct UsagePage: View {
                     AgentUsageTable(agents: model.snapshot.agents, order: model.agentOrder, selected: $model.selectedAgent, hovered: $hoveredAgent)
                 }
             }
-            UsageCard(title: "Recent Requests") {
-                RecentRequestsTable(requests: model.focusedRecent)
+            if !model.focusedRecent.isEmpty {
+                UsageCard(title: "Recent Requests") {
+                    RecentRequestsTable(requests: model.focusedRecent)
+                }
             }
         }
     }
