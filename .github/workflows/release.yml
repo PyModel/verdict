@@ -24,8 +24,20 @@ jobs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
     steps:
+      - name: Mint release bot token (optional GitHub App)
+        id: bot_token
+        if: vars.RELEASE_BOT_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.bot_token.outputs.token || github.token }}
       - name: Serve the update feed as soon as the release exists
         if: steps.release.outputs.release_created == 'true'
         env:
@@ -44,7 +56,7 @@ jobs:
             echo "$previous has no appcast.xml to carry over"
           fi
       - name: Check the release pull request
-        if: steps.release.outputs.pr != ''
+        if: steps.release.outputs.pr != '' && steps.bot_token.outputs.token == ''
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
