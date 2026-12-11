@@ -19,7 +19,7 @@ index e3c4af5..53dbc90 100644
      "Cohere2VisionForConditionalGeneration": "command_r",
      "PplxDeciderModel": "pplx_decider",
 diff --git a/conversion/clef.py b/conversion/clef.py
-index b793d92..89de530 100644
+index b793d92..5c77aff 100644
 --- a/conversion/clef.py
 +++ b/conversion/clef.py
 @@ -14,6 +14,7 @@ if TYPE_CHECKING:
@@ -55,7 +55,7 @@ index b793d92..89de530 100644
  
      # prompt follows joint_schema_model.py of the model repo
      _SYSTEM_PROMPT = (
-@@ -145,6 +149,91 @@ class ClefModel(Qwen3_5TextModel):
+@@ -145,6 +149,77 @@ class ClefModel(Qwen3_5TextModel):
          yield self.map_tensor_name(name), data_torch
  
  
@@ -72,21 +72,22 @@ index b793d92..89de530 100644
 +
 +    def set_vocab(self):
 +        # the checkpoint ships a tiktoken vocab without merges, so take the merges from the ranks
-+        from transformers import AutoTokenizer
++        from base64 import b64decode
 +
 +        from .qwen import QwenModel
 +
-+        tokenizer = AutoTokenizer.from_pretrained(self.dir_model, trust_remote_code=True)
 +        vocab_size = self.hparams["vocab_size"]
-+
-+        mergeable_ranks = getattr(tokenizer, "mergeable_ranks", None)
-+        if mergeable_ranks is None:
-+            mergeable_ranks = tokenizer.model._mergeable_ranks
++        with (self.dir_model / "tiktoken.model").open("rb") as ranks:
++            mergeable_ranks = {b64decode(token, validate=True): int(rank) for token, rank in (line.split() for line in ranks if line.strip())}
++        with (self.dir_model / "tokenizer_config.json").open(encoding="utf-8") as config:
++            added_decoder = json.load(config)["added_tokens_decoder"]
++        if len(mergeable_ranks) + 276 != vocab_size or set(mergeable_ranks.values()) != set(range(len(mergeable_ranks))):
++            raise ValueError("Expected contiguous Clef 2 ranks followed by 276 reserved tokens")
 +
 +        merges = []
-+        vocab = {}
++        tokens = []
 +        for token, rank in sorted(mergeable_ranks.items(), key=lambda item: item[1]):
-+            vocab[QwenModel.token_bytes_to_string(token)] = rank
++            tokens.append(QwenModel.token_bytes_to_string(token))
 +            if len(token) == 1:
 +                continue
 +            merged = QwenModel.bpe(mergeable_ranks, token, max_rank=rank)
@@ -95,27 +96,11 @@ index b793d92..89de530 100644
 +                continue
 +            merges.append(" ".join(map(QwenModel.token_bytes_to_string, merged)))
 +
-+        # for this kind of tokenizer, added_vocab is not a subset of vocab, so they need to be combined
-+        added_vocab = tokenizer.special_tokens
-+        added_decoder = getattr(tokenizer, "added_tokens_decoder", {})
-+        reverse_vocab = {id_: tok for tok, id_ in {**vocab, **added_vocab}.items()}
-+
-+        tokens = []
-+        toktypes = []
-+        for i in range(vocab_size):
-+            if i not in reverse_vocab:
-+                tokens.append(f"[PAD{i}]")
-+                toktypes.append(gguf.TokenType.UNUSED)
-+            elif reverse_vocab[i] in added_vocab:
-+                tokens.append(reverse_vocab[i])
-+                info = added_decoder.get(i)
-+                if info is not None and not info.special:
-+                    toktypes.append(gguf.TokenType.USER_DEFINED)
-+                else:
-+                    toktypes.append(gguf.TokenType.CONTROL)
-+            else:
-+                tokens.append(reverse_vocab[i])
-+                toktypes.append(gguf.TokenType.NORMAL)
++        toktypes = [gguf.TokenType.NORMAL] * len(tokens)
++        for i in range(len(tokens), vocab_size):
++            info = added_decoder.get(str(i), {})
++            tokens.append(info.get("content", f"<|reserved_token_{i}|>"))
++            toktypes.append(gguf.TokenType.CONTROL if info.get("special", True) else gguf.TokenType.USER_DEFINED)
 +
 +        self.gguf_writer.add_tokenizer_model("gpt2")
 +        self.gguf_writer.add_tokenizer_pre("qwen4")
@@ -123,11 +108,12 @@ index b793d92..89de530 100644
 +        self.gguf_writer.add_token_types(toktypes)
 +
 +        special_vocab = gguf.SpecialVocab(self.dir_model, load_merges=False)
++        end_of_text = tokens.index("<|endoftext|>")
 +        special_vocab.merges = merges
 +        if len(special_vocab.special_token_ids) == 0:
-+            special_vocab._set_special_token("bos", tokenizer.special_tokens["<|endoftext|>"])
-+            special_vocab._set_special_token("eos", tokenizer.special_tokens["<|endoftext|>"])
-+        special_vocab._set_special_token("unk", tokenizer.special_tokens["<|endoftext|>"])
++            special_vocab._set_special_token("bos", end_of_text)
++            special_vocab._set_special_token("eos", end_of_text)
++        special_vocab._set_special_token("unk", end_of_text)
 +        special_vocab.add_to_gguf(self.gguf_writer)
 +
 +        self.gguf_writer.add_chat_template([{"name": "systemone", "template": self._systemone_template()}])
@@ -429,7 +415,7 @@ index 79d9649..e074b87 100644
              }
              if (i_layer < 0 || i_layer >= n_layer) {
 diff --git a/src/llama-vocab.cpp b/src/llama-vocab.cpp
-index f3e1d01..b3c31a9 100644
+index f3e1d01..9d48209 100644
 --- a/src/llama-vocab.cpp
 +++ b/src/llama-vocab.cpp
 @@ -2574,6 +2574,11 @@ void llama_vocab::impl::load(llama_model_loader & ml, const LLM_KV & kv) {
@@ -444,6 +430,22 @@ index f3e1d01..b3c31a9 100644
              } else if (
                  tokenizer_pre == "stablelm2") {
                  pre_type = LLAMA_VOCAB_PRE_TYPE_STABLELM2;
+@@ -3062,9 +3067,15 @@ void llama_vocab::impl::load(llama_model_loader & ml, const LLM_KV & kv) {
+         // TODO: convert scripts should provide these tokens through the KV metadata LLM_KV_TOKENIZER_...
+         //       for now, we apply this workaround to find the tokens based on their text
+ 
++        const bool is_clef2 = ml.get_arch() == LLM_ARCH_CLEF2;
+         for (const auto & t : token_to_id) {
+             auto & attr = id_to_token[t.second].attr;
+ 
++            // Clef 2 uses FIM markers as ordinary added tokens even when special parsing is off.
++            if (is_clef2 && (attr & LLAMA_TOKEN_ATTR_USER_DEFINED)) {
++                continue;
++            }
++
+             // find EOT token: "<|eot_id|>", "<|im_end|>", "<end_of_turn>", etc.
+             if (special_eot_id == LLAMA_TOKEN_NULL) {
+                 if (false
 diff --git a/src/models/clef.cpp b/src/models/clef.cpp
 index 86fed4e..df8c138 100644
 --- a/src/models/clef.cpp
@@ -1568,10 +1570,24 @@ index 755827c..c3e58a4 100644
  struct llama_model_qwen35moe : public llama_model_base {
      llama_model_qwen35moe(const struct llama_model_params & params) : llama_model_base(params) {}
      void load_arch_hparams(llama_model_loader & ml) override;
+diff --git a/tools/server/server-common.cpp b/tools/server/server-common.cpp
+index 3a6f6d9..0e479c1 100644
+--- a/tools/server/server-common.cpp
++++ b/tools/server/server-common.cpp
+@@ -1156,7 +1156,7 @@ server_tokens process_mtmd_prompt(
+     for (auto & file : files) {
+         auto out = mtmd_helper_bitmap_init_from_buf(mctx, file.data(), file.size(), is_placeholder, init_opt);
+         if (!out.bitmap) {
+-            throw std::runtime_error("Failed to load image or audio file");
++            throw std::invalid_argument("Failed to load image or audio file");
+         }
+         bitmaps.entries.emplace_back(out.bitmap);
+         if (out.video_ctx) {
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index d263600..bd8ba31 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
-@@ -4061,7 +4061,7 @@
+@@ -4061,7 +4061,7 @@ private:
                                                 "input (%d tokens) is too large to process. increase the physical batch "
                                                 "size (current batch size: %d)",
                                                 slot.task->n_tokens(), n_ubatch),
@@ -1581,7 +1597,7 @@ diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
                                  return;
                              }
 diff --git a/tools/server/server-decision.cpp b/tools/server/server-decision.cpp
-index 67f5bf5..09a60a1 100644
+index 67f5bf5..672b06f 100644
 --- a/tools/server/server-decision.cpp
 +++ b/tools/server/server-decision.cpp
 @@ -277,7 +277,7 @@ std::vector<server_decision_question> server_decision_context::parse_questions(c
@@ -1604,12 +1620,24 @@ index 67f5bf5..09a60a1 100644
  
          const std::string type_name = json_value(q, "type", std::string(is_h2o ? "choice" : ""));
          const json        criteria  = q.contains("criteria") ? q.at("criteria") : json();
-@@ -397,7 +401,7 @@ std::vector<server_decision_question> server_decision_context::parse_questions(c
+@@ -397,7 +401,8 @@ std::vector<server_decision_question> server_decision_context::parse_questions(c
  // images
  //
  
 -static const size_t DECISION_MAX_IMAGES = 8;
 +static const size_t DECISION_MAX_IMAGES = 32;
++static const size_t DECISION_MAX_AUDIO = 8;
  
  // any media, mtmd tells an audio clip or a video from an image by its content
  static void decision_load_image(const json & url, std::vector<raw_buffer> & files) {
+@@ -415,8 +420,8 @@ static void decision_load_audio(const json & data, std::vector<raw_buffer> & fil
+     if (!data.is_string() || string_starts_with(data.get<std::string>(), "http") || string_starts_with(data.get<std::string>(), "file://")) {
+         throw std::invalid_argument("audio must be base64 data");
+     }
+-    if (files.size() >= DECISION_MAX_IMAGES) {
+-        throw std::invalid_argument(string_format("too many media files, the maximum is %zu", DECISION_MAX_IMAGES));
++    if (files.size() >= DECISION_MAX_AUDIO) {
++        throw std::invalid_argument(string_format("too many media files, the maximum is %zu", DECISION_MAX_AUDIO));
+     }
+     handle_media(files, data.get<std::string>(), "");
+ }

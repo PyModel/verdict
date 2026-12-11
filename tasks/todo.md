@@ -22,3 +22,8 @@ The app ships without weights. Flash remains the default.
 - F3. Oversized decision requests returned HTTP 500. They now return HTTP 400. The next valid request succeeds at both batch sizes.
 - F4. The performance table mixed different batch sizes and question counts. The README now identifies the workload and distinguishes sampled memory from peak usage.
 - F5. ShellCheck reported SC2337 in the notarization preflight. The separate release fix reads entitlements before checking them and stops on read errors.
+- F6. Flash now ignores a hidden partial token after setup detects its files. The regression test failed before the fix and passed after it.
+- F7. The source size check now skips deleted files. A local test with an unstaged deletion still rejected a 1,001-line file.
+- F8. The converter reads ranks and token metadata directly. All 11 tokenizer fields in the new vocabulary export matched BF16 and both quantized files byte for byte.
+- F9. The image limit change also raised the input_audio limit. The loader now checks eight files for input_audio. Invalid media now returns HTTP 400.
+- F10. The loader treated six user-defined Clef 2 markers as control tokens. With special parsing off they split into 31 tokens. The server check now requires IDs 248060 through 248065.

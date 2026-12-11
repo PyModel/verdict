@@ -38,6 +38,14 @@ def decide(base, state, questions, images=None, expected_error=None):
 def check(base):
     with urllib.request.urlopen(base + "/props", timeout=30) as response:
         limit = json.load(response)["default_generation_settings"]["n_ctx"]
+    markers = "<|fim_prefix|><|fim_middle|><|fim_suffix|><|fim_pad|><|repo_name|><|file_sep|>"
+    payload = json.dumps({"content": markers, "parse_special": False}).encode()
+    request = urllib.request.Request(base + "/tokenize", payload, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        tokens = json.load(response)["tokens"]
+    if tokens != list(range(248060, 248066)):
+        raise RuntimeError(f"Unexpected Clef 2 marker IDs: {tokens}")
+    print("PASS  six user-defined markers with special parsing disabled")
     questions = {
         "green": {"type": "noul", "instructions": "Is green mentioned?"},
         "color": {"type": "choice", "instructions": "Which color is repeated?", "criteria": {"green": "Green", "red": "Red"}},
@@ -51,6 +59,9 @@ def check(base):
     images = [green_image()] * 32
     vision = {"green": {"type": "noul", "instructions": "Are the images green?"}}
     decide(base, "Color samples", vision, images + images[:1], expected_error="too many images")
+    audio = {"type": "input_audio", "input_audio": {"data": "UklGRg=="}}
+    decide(base, [{"role": "user", "content": [audio] * 9}], vision, expected_error="too many media files, the maximum is 8")
+    decide(base, [{"role": "user", "content": [audio]}], vision, expected_error="Failed to load image or audio file")
     result = decide(base, "Color samples", vision, images)
     if not 0.5 < result["answers"]["green"]["noul"] <= 1:
         raise RuntimeError("Expected green images")

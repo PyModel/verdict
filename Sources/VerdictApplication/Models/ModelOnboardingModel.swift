@@ -183,10 +183,10 @@ public final class ModelOnboardingModel {
         tokenError = nil
         let token: HuggingFaceToken?
         do {
-            if !selectedRelease.isDownloadable {
+            if !selectedNeedsDownload {
                 token = nil
             } else if tokenField.isEmpty {
-                token = selectedIsDownloaded ? nil : try tokenStore.load()
+                token = try tokenStore.load()
             } else {
                 token = try saveToken(tokenField)
             }

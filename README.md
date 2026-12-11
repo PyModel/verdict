@@ -121,7 +121,8 @@ To build the local Clef 2 files, use the patched checkout from `Scripts/build_se
 [Cloudflare/clef-2 snapshot](https://huggingface.co/Cloudflare/clef-2/tree/0fe0dd34811ce7402715d7f37ea48ae3147394df).
 Allow space for the source weights (about 114 GB), the BF16 export, and the quantized output.
 Use the Hugging Face CLI and a Python environment with the converter dependencies, including PyTorch,
-transformers 5.27, `tiktoken` and `xgrammar`. Start in the Verdict repository root.
+transformers 5.27 and `xgrammar`. The converter reads `tiktoken.model` and `tokenizer_config.json` directly.
+It does not import the checkpoint's tokenizer code. Start in the Verdict repository root.
 
 ```sh
 cd build/llama.cpp
@@ -190,6 +191,7 @@ on an M5 Max (see [Performance](#performance)). For a single question, separate 
 
 The Decisions API accepts up to 32 images as data URLs in the `images` array next to `state`. They must fit the context.
 The app’s image picker accepts up to four. Both require the vision projector.
+The separate `input_audio` loader keeps its eight-file limit. Clef 2 supports text and images.
 
 ### Use with AI agents
 
@@ -269,6 +271,7 @@ Measured on an Apple M5 Max (128 GB unified memory) with the bundled `llama-serv
 | Flash v1.3 (`Q8_0`) | 1.6 s | 0.16 s | 0.46 s (1.23×) | 1.87 s (1.58×) | 6.44 s (1.70×) |
 | 27B v1.3 (`Q4_K_M`) | 3.7 s | 0.80 s | 2.61 s (`q8_0` KV) – 2.99 s | 11.61 s (2.05×) | — |
 | 27B v1.3 (`Q8_0`) | 3.6 s | 0.74 s (1.19×) | 3.16 s (1.23×) | 11.95 s (2.24×) | — |
+
 Decider matched 9/9 top answers for 27B against BF16 and 10/10 for Flash against its baseline.
 
 **Clef 2** ran on the same M5 Max with 40 layers, one slot and a 32,768-token batch. The table shows one run.

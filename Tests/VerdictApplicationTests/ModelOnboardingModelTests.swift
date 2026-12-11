@@ -61,6 +61,27 @@ struct ModelOnboardingModelTests {
         #expect(supervisor.config.kvCacheType == .f16)
     }
 
+    @Test func rediscoveredFlashStartsWithoutProcessingTheHiddenToken() async throws {
+        let (model, supervisor, downloader, store, storage, transfer, runtime) = makeFixture()
+        runtime.healthy = true
+        model.tokenField = "unfinished"
+        model.startSelected()
+        #expect(model.tokenError != nil)
+        model.select(.clef2Q4)
+        storage.markPresent(.deciderFlash)
+        model.prepare(selecting: .clef2Q4)
+        model.select(.deciderFlash)
+        #expect(!model.selectedNeedsDownload)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+        #expect(model.tokenError == nil)
+        #expect(try !store.exists())
+        #expect(transfer.requests.isEmpty)
+        #expect(downloader.phase == .finished(releaseID: ModelRelease.deciderFlash.id))
+        #expect(await eventually { model.shouldAdvance })
+    }
+
     @Test func firstRunFetchesMissingFlashFilesAndWaitsForHealthBeforeConnecting() async {
         let (model, supervisor, downloader, _, _, transfer, runtime) = makeFixture()
         runtime.healthy = false
@@ -144,6 +165,12 @@ struct ModelOnboardingModelTests {
 
     @Test func openingOnboardingWithAReadyModelDoesNotSkipAheadUntilTheUserStarts() async {
         let (model, supervisor, _, _, storage, _, runtime) = makeFixture()
+        model.tokenField = "nope"
+        model.startSelected()
+        #expect(model.tokenError != nil)
+        #expect(!model.shouldAdvance)
+
+        model.tokenField = ""
         storage.markPresent(.deciderFlash)
         runtime.healthy = true
         supervisor.start()
@@ -152,12 +179,6 @@ struct ModelOnboardingModelTests {
 
         #expect(model.isSelectedReady)
         #expect(!model.shouldAdvance)
-        model.tokenField = "nope"
-        model.startSelected()
-        #expect(model.tokenError != nil)
-        #expect(!model.shouldAdvance)
-
-        model.tokenField = ""
         model.startSelected()
         #expect(await eventually { model.shouldAdvance })
     }

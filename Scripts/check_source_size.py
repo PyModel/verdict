@@ -12,8 +12,11 @@ def check():
         path = Path(name)
         if path.suffix not in {".swift", ".sh", ".py", ".js", ".ts"}:
             continue
-        with path.open(encoding="utf-8") as source:
-            lines = sum(1 for _ in source)
+        try:
+            with path.open(encoding="utf-8") as source:
+                lines = sum(1 for _ in source)
+        except FileNotFoundError:
+            continue
         if lines > 1000:
             print(f"{name} has {lines} lines (maximum 1000)", file=sys.stderr)
             failed = True
