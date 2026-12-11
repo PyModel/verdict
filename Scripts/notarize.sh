@@ -80,7 +80,8 @@ done < <(find "$app" -type f -print0)
 ((native > 0)) || fail "the app holds no native code"
 echo "Verified $native Developer ID signed Mach-O files."
 
-if codesign -d --entitlements :- "$app" 2>/dev/null | grep -q com.apple.security.get-task-allow; then
+entitlements=$(codesign -d --entitlements - "$app") || fail "cannot read the app entitlements"
+if [[ "$entitlements" == *"com.apple.security.get-task-allow"* ]]; then
   fail "the app has the development-only get-task-allow entitlement"
 fi
 
