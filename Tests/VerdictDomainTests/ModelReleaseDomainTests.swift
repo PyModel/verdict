@@ -26,15 +26,19 @@ struct ModelReleaseDomainTests {
         #expect(config.contextSize == 4096)
     }
 
-    @Test func catalogIncludesFlashAndBoth27BTiers() {
+    @Test func catalogIncludesDeciderAndClef2Tiers() {
         #expect(ModelRelease.catalog.map(\.id) == [
             ModelRelease.deciderFlash.id,
             ModelRelease.decider27BQ4.id,
             ModelRelease.decider27BQ8.id,
+            ModelRelease.clef2Q4.id,
+            ModelRelease.clef2Q8.id,
         ])
         #expect(ModelRelease.deciderFlash.isDownloadable)
         #expect(!ModelRelease.decider27BQ4.isDownloadable)
         #expect(!ModelRelease.decider27BQ8.isDownloadable)
+        #expect(!ModelRelease.clef2Q4.isDownloadable)
+        #expect(!ModelRelease.clef2Q8.isDownloadable)
     }
 
     @Test func memoryFitClassifiesMacMemoryTiers() {
@@ -47,6 +51,11 @@ struct ModelReleaseDomainTests {
         #expect(ModelRelease.decider27BQ8.memoryFit(forPhysicalMemory: 36 * giB) == .insufficient)
         #expect(ModelRelease.decider27BQ8.memoryFit(forPhysicalMemory: 48 * giB) == .supported)
         #expect(ModelRelease.decider27BQ8.memoryFit(forPhysicalMemory: 64 * giB) == .recommended)
+        #expect(ModelRelease.clef2Q4.memoryFit(forPhysicalMemory: 32 * giB) == .insufficient)
+        #expect(ModelRelease.clef2Q4.memoryFit(forPhysicalMemory: 36 * giB) == .supported)
+        #expect(ModelRelease.clef2Q4.memoryFit(forPhysicalMemory: 48 * giB) == .recommended)
+        #expect(ModelRelease.clef2Q8.memoryFit(forPhysicalMemory: 48 * giB) == .insufficient)
+        #expect(ModelRelease.clef2Q8.memoryFit(forPhysicalMemory: 64 * giB) == .recommended)
     }
 
     @Test func runtimeDefaultsAdaptToMemoryAndModelSize() {
@@ -63,6 +72,14 @@ struct ModelReleaseDomainTests {
             == ModelRuntimeDefaults(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536, kvCacheType: .f16))
         #expect(ModelRelease.decider27BQ8.runtimeDefaults(forPhysicalMemory: 128 * giB)
             == ModelRuntimeDefaults(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536, kvCacheType: .f16))
+        #expect(ModelRelease.clef2Q4.runtimeDefaults(forPhysicalMemory: 48 * giB)
+            == ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .f16))
+        #expect(ModelRelease.clef2Q4.runtimeDefaults(forPhysicalMemory: 64 * giB)
+            == ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 1, batchSize: 32_768, kvCacheType: .f16))
+        #expect(ModelRelease.clef2Q8.runtimeDefaults(forPhysicalMemory: 64 * giB)
+            == ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .f16))
+        #expect(ModelRelease.clef2Q8.runtimeDefaults(forPhysicalMemory: 96 * giB)
+            == ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 1, batchSize: 32_768, kvCacheType: .f16))
     }
 
     @Test(arguments: [
@@ -71,6 +88,8 @@ struct ModelReleaseDomainTests {
         (ModelRelease.decider27BQ4, UInt64(96), 32_768, 131_072),
         (ModelRelease.decider27BQ8, UInt64(64), 16_384, 32_768),
         (ModelRelease.decider27BQ8, UInt64(96), 32_768, 131_072),
+        (ModelRelease.clef2Q4, UInt64(64), 16_384, 32_768),
+        (ModelRelease.clef2Q8, UInt64(96), 16_384, 32_768),
     ])
     func eachTierStartsAtItsExactMemorySize(release: ModelRelease, gigabytes: UInt64, below: Int, from: Int) {
         let edge = gigabytes * ModelRelease.gibibyte
@@ -101,6 +120,9 @@ struct ModelReleaseDomainTests {
     @Test(arguments: [
         ("/m/pplx-decider-flash-v1.3-Q8_0.gguf", "Q8_0", "pplx-decider-flash-v1.3", false),
         ("/m/pplx-decider-v1.3-Q4_K_M.gguf", "Q4_K_M", "pplx-decider-v1.3", false),
+        ("/m/clef-2-Q4_K_M.gguf", "Q4_K_M", "clef-2", false),
+        ("/m/clef-2-Q8_0.gguf", "Q8_0", "clef-2", false),
+        ("/m/mmproj-clef-2-BF16.gguf", "BF16", "clef-2", true),
         ("/m/model.IQ3_XXS.gguf", "IQ3_XXS", "model", false),
         ("/m/Qwen3-8B.gguf", nil, "Qwen3-8B", false),
         ("/m/my-model.gguf", nil, "my-model", false),

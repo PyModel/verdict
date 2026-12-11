@@ -30,6 +30,37 @@ struct ModelOnboardingModelTests {
         return (model, supervisor, downloader, tokenStore, storage, transfer, runtime)
     }
 
+    @Test(arguments: [ModelRelease.clef2Q4, .clef2Q8])
+    func localClefStartsWithoutUsingTheHiddenDownloadToken(_ release: ModelRelease) async throws {
+        let (model, supervisor, downloader, store, storage, transfer, runtime) = makeFixture()
+        runtime.healthy = true
+        model.tokenField = "unfinished"
+        model.startSelected()
+        #expect(model.tokenError != nil)
+        model.select(release)
+        #expect(model.tokenError == nil)
+        #expect(!model.canStartSelected)
+        storage.markPresent(release)
+        model.prepare(selecting: release)
+        #expect(model.canStartSelected)
+        #expect(!model.selectedNeedsDownload)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        #expect(model.tokenError == nil)
+        #expect(try !store.exists())
+        #expect(transfer.requests.isEmpty)
+        #expect(downloader.phase == .finished(releaseID: release.id))
+        #expect(Set(storage.verifiedFiles) == Set(release.files.map(\.name)))
+        #expect(supervisor.config.modelAlias == "clef-2")
+        #expect(supervisor.config.modelPath.hasSuffix("/clef-2-GGUF/\(release.model.name)"))
+        #expect(supervisor.config.mmprojPath?.hasSuffix("/clef-2-GGUF/mmproj-clef-2-BF16.gguf") == true)
+        let size = release == .clef2Q4 ? 32_768 : 16_384
+        #expect(supervisor.config.runtimeSizes == RuntimeSizes(contextSize: size, parallelSlots: 1, batchSize: size))
+        #expect(supervisor.config.kvCacheType == .f16)
+    }
+
     @Test func firstRunFetchesMissingFlashFilesAndWaitsForHealthBeforeConnecting() async {
         let (model, supervisor, downloader, _, _, transfer, runtime) = makeFixture()
         runtime.healthy = false

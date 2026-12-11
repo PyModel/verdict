@@ -120,6 +120,7 @@ public final class ModelOnboardingModel {
         guard !downloader.isBusy else { return false }
         guard let release = try supervisor.useLocalModel(at: url) else { return true }
         selectedRelease = release
+        tokenError = nil
         pendingStartID = nil
         downloader.refreshAll(near: url.path(percentEncoded: false))
         if downloader.isDownloaded(release) {
@@ -164,6 +165,7 @@ public final class ModelOnboardingModel {
     public func select(_ release: ModelRelease) {
         guard !downloader.isBusy, release.id != selectedRelease.id else { return }
         selectedRelease = release
+        tokenError = nil
         pendingStartID = nil
     }
 
@@ -181,7 +183,9 @@ public final class ModelOnboardingModel {
         tokenError = nil
         let token: HuggingFaceToken?
         do {
-            if tokenField.isEmpty {
+            if !selectedRelease.isDownloadable {
+                token = nil
+            } else if tokenField.isEmpty {
                 token = selectedIsDownloaded ? nil : try tokenStore.load()
             } else {
                 token = try saveToken(tokenField)
