@@ -14,13 +14,16 @@ patches in patches/:
 - Metal M5 NAX prefill and fast buffer startup optimizations from
   https://github.com/LXD-8/llama.cpp (branch metal-m5, commit c64ae212, MIT),
   whose attention kernel layout follows MLX (see below)
+- Clef 2 (Qwen4Exp backbone with the joint decision head) support, PyModel LLC
+  (MIT), following the Clef decision head in llama.cpp (MIT)
 Each patch is copyright its respective authors and licensed under the MIT
 License terms reproduced below for llama.cpp.
 llama-server includes the components below, each under its own license.
 
 The Decider Flash v1.3 and Decider v1.3 (27B) model weights are not bundled.
 They are downloaded separately and are licensed by Perplexity AI under the
-Apache License 2.0.
+Apache License 2.0. The Clef 2 model weights are not bundled either. They are
+licensed by Cloudflare under the Apache License 2.0.
 
 ------------------------------------------------------------------------------
 llama.cpp and ggml

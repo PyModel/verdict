@@ -73,7 +73,7 @@ struct MacDesktopServices: DesktopServices {
     func chooseLocalModelURL() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Choose GGUF Model"
-        panel.message = "Select a Decider GGUF model file. A vision projector (mmproj) in the same folder is attached automatically."
+        panel.message = "Select a GGUF decision model file. A vision projector (mmproj) in the same folder is attached automatically."
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.directoryURL = paths.modelsRoot

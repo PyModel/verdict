@@ -42,7 +42,7 @@ struct OverviewSetupView: View {
 
     private var instructions: String {
         if step == .choose {
-            return "Verdict runs on your Mac. Start with Flash, or choose a 27B model if you already have its files."
+            return "Verdict runs on your Mac. Start with Flash, or choose Decider 27B or Clef 2 if you already have their files."
         }
         if canConnect { return "Choose your coding agent on the next screen for connection instructions." }
         if model.isBusy || model.waitingForServer || (usesConfiguredFile && supervisor.state.isRunning) {

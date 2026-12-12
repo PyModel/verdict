@@ -135,6 +135,12 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         sha256: "216f5a1232e0ec97cb277e08ede1d5088d024a8fa1700b0c94c70e4bc062d7bf"
     )
 
+    public static let clef2Projector = ModelFile(
+        name: "mmproj-clef-2-BF16.gguf",
+        size: 902_822_400,
+        sha256: "269aec04f9be9de662c1048dd8aca73eec2daccdc6f867391b82f49b95f06271"
+    )
+
     public static let deciderFlash = ModelRelease(
         id: "pplx-decider-flash-v1.3-q8_0",
         name: "Decider Flash v1.3",
@@ -195,10 +201,46 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         recommendedMemoryBytes: 64 * gibibyte
     )
 
+    public static let clef2Q4 = ModelRelease(
+        id: "clef-2-q4_k_m",
+        name: "Clef 2 (Q4_K_M)",
+        shortName: "Clef 2 Q4_K_M",
+        summary: "Cloudflare’s local model with 4-bit experts for 36 GB+ Macs",
+        distribution: .localOnly(folderName: "clef-2-GGUF"),
+        model: ModelFile(
+            name: "clef-2-Q4_K_M.gguf",
+            size: 33_077_116_128,
+            sha256: "2c5e24153b23bf31a084a54da0fb287312004aee63288298d8ee616d59266d30"
+        ),
+        projector: clef2Projector,
+        alias: "clef-2",
+        minimumMemoryBytes: 36 * gibibyte,
+        recommendedMemoryBytes: 48 * gibibyte
+    )
+
+    public static let clef2Q8 = ModelRelease(
+        id: "clef-2-q8_0",
+        name: "Clef 2 (Q8_0)",
+        shortName: "Clef 2 Q8_0",
+        summary: "Cloudflare’s local model with 8-bit experts for 64 GB+ Macs",
+        distribution: .localOnly(folderName: "clef-2-GGUF"),
+        model: ModelFile(
+            name: "clef-2-Q8_0.gguf",
+            size: 49_183_243_488,
+            sha256: "231a16875fe6f1c49f299dd26fdf258a539eaeac492b90396b4f1fdc7eda3168"
+        ),
+        projector: clef2Projector,
+        alias: "clef-2",
+        minimumMemoryBytes: 64 * gibibyte,
+        recommendedMemoryBytes: 64 * gibibyte
+    )
+
     public static let catalog: [ModelRelease] = [
         .deciderFlash,
         .decider27BQ4,
         .decider27BQ8,
+        .clef2Q4,
+        .clef2Q8,
     ]
 
     public var isDownloadable: Bool {
@@ -233,6 +275,13 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
     }
 
     var runtimeTiers: RuntimeTiers {
+        if id == Self.clef2Q4.id || id == Self.clef2Q8.id {
+            let wideFrom: UInt64 = id == Self.clef2Q4.id ? 64 : 96
+            return RuntimeTiers(
+                below: [(wideFrom, ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384))],
+                otherwise: ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 1, batchSize: 32_768)
+            )
+        }
         let small = ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0)
         let wide = ModelRuntimeDefaults(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536, kvCacheType: .f16)
         if minimumMemoryBytes >= 48 * Self.gibibyte {

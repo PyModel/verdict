@@ -8,6 +8,7 @@ if (($#)); then
   exit 2
 fi
 
+python3 -I Scripts/check_source_size.py
 tmp=${TMPDIR:-/tmp}
 log=$(mktemp "${tmp%/}/verdict-swift-test.XXXXXX")
 status=0

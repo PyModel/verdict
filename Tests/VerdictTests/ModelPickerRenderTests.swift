@@ -69,6 +69,35 @@ struct ModelPickerRenderTests {
         _ = try render(ModelPickerSections(model: onDisk, chooseFile: {}).padding(), width: 600, named: "picker-flash-in-use")
         onDisk.select(.decider27BQ4)
         _ = try render(ModelPickerSections(model: onDisk, chooseFile: {}).padding(), width: 600, named: "picker-27b-selected")
+        onDisk.select(.clef2Q4)
+        _ = try render(ModelPickerSections(model: onDisk, chooseFile: {}).padding(), width: 600, named: "picker-clef2-selected")
+        let step = OnboardingModelStep(model: onDisk, back: {}, next: {})
+            .frame(width: 568, height: 360)
+            .padding()
+            .background(Color(nsColor: .windowBackgroundColor))
+        let host = NSHostingView(rootView: step)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        window.layoutIfNeeded()
+        window.displayIfNeeded()
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let scroll = try #require(scrollView(in: host))
+        let document = try #require(scroll.documentView)
+        #expect(document.frame.height > scroll.contentSize.height)
+        if let directory = ProcessInfo.processInfo.environment["VERDICT_RENDER_DIR"] {
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(filePath: directory).appending(path: "onboarding-model-step.png"))
+        }
+    }
+
+    private func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for child in view.subviews {
+            if let scroll = scrollView(in: child) { return scroll }
+        }
+        return nil
     }
 
     @Test func theFilesCardAlignsBothRows() throws {

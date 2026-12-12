@@ -13,14 +13,14 @@
   <a href="https://github.com/ggml-org/llama.cpp"><img src="https://img.shields.io/badge/runtime-llama.cpp-1f6feb" alt="llama.cpp"></a>
 </p>
 
-Verdict is a macOS menu bar app that runs Perplexity's Decider v1.3 models (Flash 4B and flagship 27B) on your Mac and serves the Decisions
+Verdict is a macOS menu bar app that runs Perplexity's Decider v1.3 models (Flash 4B and flagship 27B) and Cloudflare's Clef 2 on your Mac and serves the Decisions
 API on `http://127.0.0.1:<port>/v1/decisions`. By default nothing leaves the machine: the server binds to the
 loopback address only. Turn on **Allow Network Access** to serve other Macs on your network; any client can call it unless you add an API key
 or a password.
 
 > [!NOTE]
-> Verdict is an independent project. It is not made by, endorsed by or affiliated with Perplexity AI. "Decider" refers
-> to Perplexity's openly licensed model of that name, which Verdict runs but does not include.
+> Verdict is an independent project. It is not made by, endorsed by or affiliated with Perplexity AI or Cloudflare.
+> "Decider" and "Clef" refer to those companies' openly licensed models of those names, which Verdict runs but does not include.
 
 ## Features
 
@@ -28,6 +28,9 @@ or a password.
   SHA-256, and starts the server. An optional Hugging Face token raises the download rate limits.
 - **Decider v1.3 support.** Bundles a llama.cpp server with the protocol v4 changes that v1.3 needs: non-causal
   attention in the full-attention layers and chunked readouts. Stock llama.cpp and Decider.app 0.1.0 do not support v1.3.
+- **Clef 2 support.** Cloudflare's Clef 2 (a Qwen4 MoE backbone with a joint decision head) answers the same
+  `/v1/decisions` API. Verdict does not download it yet: convert the openly licensed weights as
+  [Build from source](#build-from-source) describes and put the GGUF files in `~/models/gguf/clef-2-GGUF/`.
 - **Text and images.** `choice`, `score` and `noul` questions over text, images, or both.
 - **Menu bar control.** Server status, port, network access, restart, and quick access to the config file, the model
   files and the log. No Dock icon.
@@ -51,6 +54,8 @@ or a password.
 - **Decider Flash v1.3 (Q8_0):** ~6 GB disk, ≥16 GB unified memory recommended (≥8 GB with `q8_0` KV cache)
 - **Decider 27B v1.3 (Q4_K_M):** ~17.7 GB disk, ≥32 GB unified memory recommended (≥24 GB with `q8_0` KV cache)
 - **Decider 27B v1.3 (Q8_0):** ~29.5 GB disk, ≥64 GB unified memory recommended (≥48 GB with `q8_0` KV cache)
+- **Clef 2 (Q4_K_M):** ~34 GB disk (including 11 GB lazy-loaded PLE table), ≥48 GB unified memory recommended (≥36 GB minimum)
+- **Clef 2 (Q8_0):** ~50 GB disk (including 11 GB lazy-loaded PLE table), ≥64 GB unified memory
 
 ## Install
 
@@ -58,7 +63,7 @@ Download `Verdict-<version>.dmg` from the [latest release](https://github.com/Py
 it against the `.sha256` file next to it, open it, and drag `Verdict.app` to `Applications`. Release builds are signed
 with the PyModel LLC Developer ID and notarized by Apple, so they open without a Gatekeeper warning.
 
-Verdict opens **Overview** on first launch or when the configured model is missing. Choose a model, then select **Download and Start** for Flash or use files already on disk. Once the server is ready, Overview shows a green confirmation. Select **Connect to Agent** to open the **Connect an Agent** sidebar tab. Overview then shows usage, even before the first request. Opening the tab does not record a request. A successful request from a recognized agent also dismisses the guide; clearing history does not reset setup. **Skip setup** hides the guide without clearing usage or cancelling a download. Choose **Resume setup** in Overview to return. Setup checks the configured model’s folder, `~/models/gguf/`, and its immediate subfolders for complete Decider model/projector pairs. Detected files are used in place and checked before activation. New Flash downloads go in
+Verdict opens **Overview** on first launch or when the configured model is missing. Choose a model, then select **Download and Start** for Flash or use files already on disk. Once the server is ready, Overview shows a green confirmation. Select **Connect to Agent** to open the **Connect an Agent** sidebar tab. Overview then shows usage, even before the first request. Opening the tab does not record a request. A successful request from a recognized agent also dismisses the guide; clearing history does not reset setup. **Skip setup** hides the guide without clearing usage or cancelling a download. Choose **Resume setup** in Overview to return. Setup checks the configured model’s folder, `~/models/gguf/`, and its immediate subfolders for complete Decider or Clef 2 model/projector pairs. Detected files are used in place and checked before activation. New Flash downloads go in
 `~/models/gguf/pplx-decider-flash-v1.3-GGUF/`:
 
 | File | Size | Purpose |
@@ -99,14 +104,52 @@ open build/Verdict.app
 6. a request log for the dashboard: with `VERDICT_REQUEST_LOG` set, each decisions request appends one line to that file
 7. the sleep state in `/health` (`"sleeping": true` while the idle model is unloaded)
 8. isolated questions for Decider v1.3: `"mode": "isolated"` reads the state once for all the questions of a request
+9. Clef 2 support: the joint decision head on the Qwen4Exp (Qwen4 MoE) backbone with stateless QSA sparse attention beyond 2,048 tokens, stateless PLE n-gram lookup, native Qwen4 tiktoken conversion, vision pixel limits and up to 32 images per request
 
 The script stamps `build/llama.cpp` with the pinned commit and a hash of the patches, and fetches a fresh patched
 checkout whenever either changes. It builds one static arm64 binary targeting macOS 14+ and fails if the binary links
-anything outside macOS system libraries or lacks the patched `/v1/decisions` route, MACaQ support and isolated mode.
+anything outside macOS system libraries or lacks the patched `/v1/decisions` route, MACaQ support, isolated mode and
+Clef 2 support.
 To build from a llama.cpp checkout you already have, apply every patch in `patches/` to it and set `LLAMA_DIR`;
 the script checks that the patches are applied, never changes that checkout's sources, and builds into its `build-verdict` folder.
 After changing the patches, run `python3 -I Scripts/check_isolated_mode.py http://127.0.0.1:<port>` against a server
-running Decider v1.3: it fails if isolated mode answers a lone question differently from separate mode or drifts too far.
+running Decider v1.3. It checks single-question agreement and multi-question drift.
+For Clef 2, run `python3 -I Scripts/check_clef2.py http://127.0.0.1:8012` with the projector and default slot and batch settings.
+Use the server’s actual port. This checks joint scoring, sparse attention, the image limit, and recovery after oversized requests.
+
+To build the local Clef 2 files, use the patched checkout from `Scripts/build_server.sh` and the pinned
+[Cloudflare/clef-2 snapshot](https://huggingface.co/Cloudflare/clef-2/tree/0fe0dd34811ce7402715d7f37ea48ae3147394df).
+Allow space for the source weights (about 114 GB), the BF16 export, and the quantized output.
+Use the Hugging Face CLI and a Python environment with the converter dependencies, including PyTorch,
+transformers 5.27 and `xgrammar`. The converter reads `tiktoken.model` and `tokenizer_config.json` directly.
+It does not import the checkpoint's tokenizer code. Start in the Verdict repository root.
+
+```sh
+cd build/llama.cpp
+cmake --build build-verdict --target llama-quantize
+hf download Cloudflare/clef-2 --revision 0fe0dd34811ce7402715d7f37ea48ae3147394df --local-dir "$HOME/models/hf/Cloudflare/clef-2"
+python3 convert_hf_to_gguf.py "$HOME/models/hf/Cloudflare/clef-2" --outfile clef-2-BF16.gguf --outtype bf16 --model-name "Clef-2"
+python3 convert_hf_to_gguf.py "$HOME/models/hf/Cloudflare/clef-2" --mmproj --outfile mmproj-clef-2-BF16.gguf --outtype bf16 --model-name "Clef-2"
+build-verdict/bin/llama-quantize --pure \
+  --tensor-type per_layer_token_embd.weight=iq4_nl \
+  --tensor-type token_embd.weight=q8_0 \
+  --tensor-type '^output.weight=q8_0' \
+  --tensor-type attn_=q8_0 \
+  --tensor-type shexp=q8_0 \
+  --tensor-type hc_=bf16 \
+  --tensor-type ssm_beta_alpha=bf16 \
+  --tensor-type ssm_=q8_0 \
+  --tensor-type ple_conv1d=bf16 \
+  --tensor-type ple_=q8_0 \
+  --tensor-type '^dec\.blk\.=bf16' \
+  --tensor-type '^decision\.=bf16' \
+  clef-2-BF16.gguf clef-2-Q4_K_M.gguf Q4_K_M
+```
+
+Replace `Q4_K_M` with `Q8_0` for `clef-2-Q8_0.gguf`. Put `clef-2-Q4_K_M.gguf` (or `clef-2-Q8_0.gguf`) and
+`mmproj-clef-2-BF16.gguf` in `~/models/gguf/clef-2-GGUF/`, then choose Clef 2 on the Model page. Setup checks the
+files against the sizes and SHA-256 values pinned in the app, so use this checkout's conversion: other builds of the
+same weights can produce different bytes.
 
 `package_app.sh` signs the app ad hoc. To sign with a Developer ID, set `APP_IDENTITY="Developer ID Application: …"`,
 which also turns on the hardened runtime. `Scripts/make_dmg.sh build/Verdict.app build/Verdict.dmg` wraps the app in a
@@ -133,7 +176,9 @@ curl http://127.0.0.1:8012/v1/decisions -H 'Content-Type: application/json' -d '
 
 The response holds one probability distribution per question. `/v1/systemone` answers the same requests.
 
-By default each question is answered in its own sequence of the state and that question (`"mode": "separate"`), the
+Clef 2 scores all questions together in one pass. Omit `mode` for Clef 2. Its response omits the `mode` field.
+
+By default Decider answers each question in its own sequence of the state and that question (`"mode": "separate"`), the
 computation Decider's published scores were measured with, so an answer never depends on the other questions. Add
 `"mode": "isolated"` to read the state once for all the questions of a request, as Decider's own `mode="isolated"`: each
 question attends only to the state and to itself, but the state attends to every question, so an answer can shift
@@ -144,7 +189,9 @@ asks many questions about a long state: 16 questions about a 6,100-token page ta
 on an M5 Max (see [Performance](#performance)). For a single question, separate mode is faster. The response's `mode` says which mode answered; requests with images always use separate mode, and
 `usage.input_tokens` counts the tokens the model read.
 
-Images go in an `images` array of data URLs next to `state`. The vision projector must be present.
+The Decisions API accepts up to 32 images as data URLs in the `images` array next to `state`. They must fit the context.
+The app’s image picker accepts up to four. Both require the vision projector.
+The separate `input_audio` loader keeps its eight-file limit. Clef 2 supports text and images.
 
 ### Use with AI agents
 
@@ -196,7 +243,9 @@ set from the model and this Mac's memory when Verdict creates the config and whe
 Flash uses `16384`, `1`, `16384` and `q8_0`. 27B Q4_K_M uses `16384`, `1`, `16384` and `q8_0` under 48 GB, and
 `32768`, `2`, `16384` and `f16` under 96 GB. 27B Q8_0 uses `16384`, `1`, `16384` and `q8_0` under 64 GB, and `32768`,
 `1`, `32768` and `f16` under 96 GB. With 96 GB or more, both 27B models use `131072`, `2`, `65536` and `f16`, so each
-request can hold 65,536 tokens; the model was trained for 262,144.
+request can hold 65,536 tokens; the model was trained for 262,144. Clef 2 has no KV cache and reads each request in one
+slot: Q4_K_M uses `16384`, `1`, `16384` and `f16` under 64 GB, and `32768`, `1`, `32768` and `f16` from 64 GB; Q8_0
+uses `16384`, `1`, `16384` and `f16` under 96 GB, and `32768`, `1`, `32768` and `f16` from 96 GB.
 
 Each time Verdict loads `config.json`, it moves `contextSize`, `parallelSlots` and `batchSize` to the values for the
 configured model and this Mac, as long as the three still match a combination Verdict itself chose, now or in an
@@ -223,7 +272,25 @@ Measured on an Apple M5 Max (128 GB unified memory) with the bundled `llama-serv
 | 27B v1.3 (`Q4_K_M`) | 3.7 s | 0.80 s | 2.61 s (`q8_0` KV) – 2.99 s | 11.61 s (2.05×) | — |
 | 27B v1.3 (`Q8_0`) | 3.6 s | 0.74 s (1.19×) | 3.16 s (1.23×) | 11.95 s (2.24×) | — |
 
-All quantized runs matched 9/9 (27B vs BF16 reference) and 10/10 (Flash vs baseline) top answers, including with M5 NAX kernels disabled (`GGML_METAL_TENSOR_DISABLE=1`), the kernel path M1–M4 Macs take. These numbers come from the M5 Max only: the build has not been run on M1–M4 hardware. On those Macs the M5 kernels stay off at runtime, and shared per-request image feature caching and fast startup still apply.
+Decider matched 9/9 top answers for 27B against BF16 and 10/10 for Flash against its baseline.
+
+**Clef 2** ran on the same M5 Max with 40 layers, one slot and a 32,768-token batch. The table shows one run.
+Startup measures time to server readiness. File caching and concurrent disk activity affect startup.
+
+| Model | Startup | 3 questions (300 tokens) | 512 px image, 2 questions | 8,828 tokens | 11,559 tokens |
+|---|---|---|---|---|---|
+| Q4_K_M | 7.84 s | 0.17 s | 0.34 s | 3.62 s | 5.80 s |
+| Q8_0 | 16.74 s | 0.19 s | 0.34 s | 4.33 s | 5.81 s |
+
+Both variants matched all 21 BF16 top answers across 10 text, JSON, long-context and image cases at both batch sizes.
+The largest absolute probability differences were 0.0681 for Q4_K_M and 0.0547 for Q8_0. This measures agreement on
+these cases. It does not establish general accuracy. Q4_K_M also matched 21/21 with M5 tensor kernels disabled
+(`GGML_METAL_TENSOR_DISABLE=1`) at 16,384 tokens. We have not tested M1–M4 hardware.
+
+The server reserved about 5.0 GiB for CPU and Metal compute buffers at 16,384 tokens and 10.8 GiB at 32,768.
+The largest post-request resident memory samples in the table run were 21.73 GiB for Q4_K_M and 31.64 GiB for Q8_0.
+These samples exclude transient peaks. The memory recommendations allow for lazy weight loading, vision and macOS.
+They are estimates based on the 128 GB Mac.
 
 **Decision modes.** Flash v1.3 (`Q8_0`) asked yes/no questions about this README (about 6,100 tokens). Each cell is the
 median of 3 runs after one warm-up, on an otherwise idle server built at commit `a413183` (2026-12-02). Reproduce with
@@ -238,6 +305,9 @@ median of 3 runs after one warm-up, on an otherwise idle server built at commit 
 
 ## Limitations
 
+- Clef 2 reads a prompt in one batch of at most `batchSize` tokens (16,384 or 32,768 at the defaults Verdict chooses)
+  and rejects longer prompts with an input-too-long error. Raise `contextSize` and `batchSize` in `config.json` for
+  longer inputs.
 - `locate` questions are not supported yet; the server answers them with HTTP 400.
 - Verdict does not start at login.
 - After a fourth crash in a row, Verdict reports it and waits for **Restart Server**.
@@ -286,6 +356,7 @@ Run `VERDICT_NETWORK_TESTS=1 swift test` to include a test that downloads two sm
 
 Verdict is released under the [MIT License](LICENSE). The bundled llama-server and its components keep their own
 licenses, listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The Decider model weights are licensed by Perplexity
-AI under the Apache License 2.0 and are not part of this repository.
+AI under the Apache License 2.0 and the Clef 2 model weights by Cloudflare under the Apache License 2.0; neither is
+part of this repository.
 
 © 2026 PyModel LLC
