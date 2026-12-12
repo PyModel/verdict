@@ -39,7 +39,7 @@ struct ModelOnboardingModelTests {
         #expect(model.tokenError != nil)
         model.select(release)
         #expect(model.tokenError == nil)
-        #expect(!model.canStartSelected)
+        #expect(model.canStartSelected == (release == .clef2Q4))
         storage.markPresent(release)
         model.prepare(selecting: release)
         #expect(model.canStartSelected)
@@ -59,6 +59,88 @@ struct ModelOnboardingModelTests {
         let size = release == .clef2Q4 ? 32_768 : 16_384
         #expect(supervisor.config.runtimeSizes == RuntimeSizes(contextSize: size, parallelSlots: 1, batchSize: size))
         #expect(supervisor.config.kvCacheType == .f16)
+    }
+
+    @Test func clefDownloadReusesTheProjectorAndWaitsForAnExplicitStart() async throws {
+        let (model, supervisor, downloader, _, storage, transfer, _) = makeFixture()
+        let release = ModelRelease.clef2Q4
+        storage.setFile(atPath: release.location(of: release.projector, in: storage.root).path, size: release.projector.size)
+        model.prepare(selecting: release)
+        #expect(model.selectedNeedsDownload)
+        #expect(transfer.requests.isEmpty)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        await supervisor.waitForPendingRestart()
+
+        let source = try #require(release.distribution.hostedSource)
+        #expect(try transfer.requests.map(\.url) == [source.downloadURL(for: release.model)])
+        #expect(transfer.requests.first?.token == nil)
+        #expect(storage.installedFiles == [release.model.name])
+        #expect(storage.verifiedFiles == [release.projector.name])
+        #expect(supervisor.config.modelAlias == release.alias)
+    }
+
+    @Test(arguments: [ModelRelease.deciderFlash, .clef2Q4])
+    func localStartNeverDownloadsAFileThatChangedAfterSelection(_ release: ModelRelease) async {
+        let (model, supervisor, downloader, _, storage, transfer, runtime) = makeFixture()
+        storage.markPresent(release)
+        model.prepare(selecting: release)
+        #expect(model.selectedIsDownloaded)
+        let before = supervisor.config
+        storage.setFile(atPath: release.location(of: release.model, in: storage.root).path, size: 1)
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        #expect(transfer.requests.isEmpty)
+        #expect(runtime.launches.isEmpty)
+        #expect(supervisor.config == before)
+        #expect(model.selectedNeedsDownload)
+        #expect(model.selectedPhase.failure(for: release.id) != nil)
+
+        storage.markPresent(release)
+        #expect(model.checkForFiles().isEmpty)
+        #expect(model.selectedPhase == .idle)
+        #expect(!model.hasSwitchedToSelection)
+        #expect(transfer.requests.isEmpty)
+    }
+
+    @Test func cancellingVerificationDoesNotCompleteTheSwitch() async throws {
+        let (model, _, downloader, _, storage, _, _) = makeFixture()
+        let release = ModelRelease.deciderFlash
+        storage.markPresent(release)
+        let gate = AsyncGate()
+        storage.setVerifyGate(gate)
+        model.prepare(selecting: release)
+        model.startSelected()
+        #expect(await eventually { downloader.phase == .verifying(releaseID: release.id, file: release.model.name) })
+        model.cancelDownload()
+        await gate.open()
+        await downloader.waitForCurrentDownload()
+        #expect(!model.hasSwitchedToSelection)
+        #expect(!model.shouldAdvance)
+        #expect(downloader.phase == .idle)
+    }
+
+    @Test(arguments: [ModelRelease.clef2Q4, .clef2Q8, .decider27BQ4])
+    func checkingForFilesReportsOnlyIncompleteFilesWithoutStarting(_ release: ModelRelease) throws {
+        let (model, supervisor, downloader, store, storage, transfer, runtime) = makeFixture()
+        let before = supervisor.config
+        model.tokenField = "unfinished"
+        model.prepare(selecting: release)
+        #expect(model.checkForFiles() == [release.model, release.projector])
+        storage.setFile(atPath: release.location(of: release.model, in: storage.root).path, size: release.model.size)
+        storage.setFile(atPath: release.location(of: release.projector, in: storage.root).path, size: 1)
+        #expect(model.checkForFiles() == [release.projector])
+        storage.markPresent(release)
+        #expect(model.checkForFiles().isEmpty)
+        #expect(model.rowStatus(for: release) == .onDisk)
+        #expect(model.selectedRelease == release)
+        #expect(!model.selectedNeedsDownload)
+        #expect(model.tokenError == nil)
+        #expect(try !store.exists())
+        #expect(transfer.requests.isEmpty)
+        #expect(runtime.launches.isEmpty)
+        #expect(downloader.phase == .idle)
+        #expect(supervisor.config == before)
     }
 
     @Test func rediscoveredFlashStartsWithoutProcessingTheHiddenToken() async throws {
@@ -116,6 +198,7 @@ struct ModelOnboardingModelTests {
         model.startSelected()
 
         #expect(model.tokenError != nil)
+        #expect(model.showsToken)
         #expect(try !tokenStore.exists())
         #expect(transfer.requests.isEmpty)
     }
@@ -222,6 +305,21 @@ struct ModelOnboardingModelTests {
 
         model.prepare(selecting: .decider27BQ8)
         #expect(model.selectedRelease == .decider27BQ8)
+    }
+
+    @Test func aConfiguredModelCanStartAfterARescan() async {
+        let (model, _, downloader, _, storage, transfer, runtime) = makeFixture()
+        model.prepare(selecting: .deciderFlash)
+        storage.markPresent(.deciderFlash)
+        #expect(model.checkForFiles().isEmpty)
+        #expect(!model.isServerRunning)
+        #expect(model.primaryActionTitle == "Start Verdict")
+        runtime.healthy = true
+        model.startSelected()
+        await downloader.waitForCurrentDownload()
+        #expect(await eventually { model.selectedServerState.isReady })
+        #expect(model.isServerRunning)
+        #expect(transfer.requests.isEmpty)
     }
 
     @Test func rowStatusDistinguishesInUseOnDiskAndLocalOnly() {

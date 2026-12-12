@@ -41,6 +41,7 @@ struct OnboardingView: View {
                         skippedSetup = true
                         finishInDashboard(.usage)
                     }
+                    .buttonStyle(.bordered)
                 }
             ZStack {
                 switch step {

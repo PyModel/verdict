@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" role="img">
+  <title>03. Choose a model</title>
+  <desc>Decider Flash needs about 6 GB of storage. separate scores one question at a time. mode stays unset. Clef scores questions together. choice returns a probability for each option.</desc>
+  <rect width="1080" height="1350" fill="#F9F6F0"/>
+  <text x="72" y="81" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="26" fill="#7A7770" xml:space="preserve">verdict</text>
+  <text x="1008" y="81" text-anchor="end" font-family="Menlo, Consolas, monospace" font-size="26" fill="#7A7770" xml:space="preserve">03/05</text>
+  <rect x="72" y="172" width="642" height="15" fill="#FAD25A"/>
+  <text x="72" y="174" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="68" font-weight="700" fill="#181818" xml:space="preserve">03. Choose a model</text>
+  <rect x="72" y="336" width="194" height="86" rx="8" fill="#E6E3DC" stroke="#181818" stroke-width="1.5"/>
+  <text x="169" y="388" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="29" font-weight="700" fill="#181818" xml:space="preserve">Model</text>
+  <polyline points="266,379 332,379 332,302 383,302" fill="none" stroke="#181818" stroke-width="2.5"/>
+  <polygon points="396,302 381,309 381,295" fill="#181818"/>
+  <rect x="396" y="259" width="232" height="86" rx="8" fill="#E6E3DC" stroke="#181818" stroke-width="1.5"/>
+  <text x="512" y="311" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="29" font-weight="700" fill="#181818" xml:space="preserve">Decider</text>
+  <polyline points="266,379 332,379 332,478 383,478" fill="none" stroke="#181818" stroke-width="2.5"/>
+  <polygon points="396,478 381,485 381,471" fill="#181818"/>
+  <rect x="396" y="435" width="232" height="86" rx="8" fill="#E6E3DC" stroke="#181818" stroke-width="1.5"/>
+  <text x="512" y="487" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="29" font-weight="700" fill="#181818" xml:space="preserve">Clef 2</text>
+  <polyline points="628,302 700,302 700,252 763,252" fill="none" stroke="#181818" stroke-width="2.5"/>
+  <polygon points="776,252 761,259 761,245" fill="#181818"/>
+  <rect x="776" y="215" width="232" height="74" rx="8" fill="#E6E3DC" stroke="#181818" stroke-width="1.5"/>
+  <text x="892" y="261" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="29" font-weight="700" fill="#181818" xml:space="preserve">separate</text>
+  <polyline points="628,302 700,302 700,352 763,352" fill="none" stroke="#181818" stroke-width="2.5"/>
+  <polygon points="776,352 761,359 761,345" fill="#181818"/>
+  <rect x="776" y="315" width="232" height="74" rx="8" fill="#E6E3DC" stroke="#181818" stroke-width="1.5"/>
+  <text x="892" y="361" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="29" font-weight="700" fill="#181818" xml:space="preserve">isolated</text>
+  <polyline points="628,478 763,478" fill="none" stroke="#181818" stroke-width="2.5"/>
+  <polygon points="776,478 761,485 761,471" fill="#181818"/>
+  <rect x="776" y="441" width="232" height="74" rx="8" fill="#FAD25A" stroke="#181818" stroke-width="1.5"/>
+  <text x="892" y="487" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="29" font-weight="700" fill="#181818" xml:space="preserve">Omit mode</text>
+  <text x="72" y="625" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="39" font-weight="700" fill="#0F6A53" xml:space="preserve">First run</text>
+  <text x="72" y="679" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#7A7770" xml:space="preserve">–</text>
+  <rect x="111" y="646" width="245" height="45" rx="8" fill="#EAE7DF"/>
+  <text x="123" y="679" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="28" fill="#181818" xml:space="preserve">Decider Flash</text>
+  <text x="356" y="679" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="31" fill="#181818" xml:space="preserve"> needs about 6 GB of storage.</text>
+  <text x="72" y="780" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="39" font-weight="700" fill="#0F6A53" xml:space="preserve">Decider</text>
+  <text x="72" y="834" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#7A7770" xml:space="preserve">–</text>
+  <rect x="111" y="801" width="160" height="45" rx="8" fill="#EAE7DF"/>
+  <text x="123" y="834" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="28" fill="#181818" xml:space="preserve">separate</text>
+  <text x="271" y="834" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="31" fill="#181818" xml:space="preserve"> scores one question at a time.</text>
+  <text x="72" y="935" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="39" font-weight="700" fill="#0F6A53" xml:space="preserve">Clef 2</text>
+  <text x="72" y="989" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#7A7770" xml:space="preserve">–</text>
+  <rect x="111" y="956" width="92" height="45" rx="8" fill="#EAE7DF"/>
+  <text x="123" y="989" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="28" fill="#181818" xml:space="preserve">mode</text>
+  <text x="203" y="989" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="31" fill="#181818" xml:space="preserve"> stays unset. Clef scores questions together.</text>
+  <text x="72" y="1090" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="39" font-weight="700" fill="#0F6A53" xml:space="preserve">Answers</text>
+  <text x="72" y="1144" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#7A7770" xml:space="preserve">–</text>
+  <rect x="111" y="1111" width="126" height="45" rx="8" fill="#EAE7DF"/>
+  <text x="123" y="1144" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="28" fill="#181818" xml:space="preserve">choice</text>
+  <text x="237" y="1144" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="31" fill="#181818" xml:space="preserve"> returns a probability for each option.</text>
+  <path d="M72 1207 H1008" stroke="#E6E3DC" stroke-width="2"/>
+  <text x="72" y="1276" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="26" fill="#7A7770" xml:space="preserve">@PyModel</text>
+  <text x="1008" y="1276" text-anchor="end" font-family="Menlo, Consolas, monospace" font-size="26" fill="#7A7770" xml:space="preserve">next →</text>
+</svg>

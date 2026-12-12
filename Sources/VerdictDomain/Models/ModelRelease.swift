@@ -206,7 +206,12 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         name: "Clef 2 (Q4_K_M)",
         shortName: "Clef 2 Q4_K_M",
         summary: "Cloudflare’s local model with 4-bit experts for 36 GB+ Macs",
-        distribution: .localOnly(folderName: "clef-2-GGUF"),
+        distribution: .huggingFace(
+            HuggingFaceSource(
+                uncheckedRepo: "py-model/clef-2-GGUF",
+                revision: "e48b373cdbf26e2e6fb7cfa4b3345d88b3fb6238"
+            )
+        ),
         model: ModelFile(
             name: "clef-2-Q4_K_M.gguf",
             size: 33_077_116_128,

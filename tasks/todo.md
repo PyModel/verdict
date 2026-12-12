@@ -27,3 +27,17 @@ The app ships without weights. Flash remains the default.
 - F8. The converter reads ranks and token metadata directly. All 11 tokenizer fields in the new vocabulary export matched BF16 and both quantized files byte for byte.
 - F9. The image limit change also raised the input_audio limit. The loader now checks eight files for input_audio. Invalid media now returns HTTP 400.
 - F10. The loader treated six user-defined Clef 2 markers as control tokens. With special parsing off they split into 31 tokens. The server check now requires IDs 248060 through 248065.
+
+## Follow-up · Model setup
+
+- [x] Verify the public Q4 pair and pin the catalog to its immutable revision. Keep Q8 local and Flash as the default.
+- [x] Check native setup in Overview, onboarding and Change Model. Test missing, incomplete, cancelled and replaced files.
+- [x] Render the actual scroll views at compact and full sizes. Verify the dev app with Clef 2 through MCP.
+- [x] Verify the patched server check, run the full test gate and open a follow-up PR.
+- [x] Preserve both banner and badge blocks and all original examples. Check five linked slides per README, diagrams, file links and the public PyModel profile.
+
+- Q4 now uses the public revision `e48b373cdbf26e2e6fb7cfa4b3345d88b3fb6238`. Both file sizes, SHA-256 values and GGUF headers matched.
+- Regression checks passed for cancellation, missing files and stale errors after a rescan. Verified the model picker in the Mac app and ran a local Clef 2 request through Verdict MCP.
+- The server check reverses overlapping patches in a temporary copy. It accepted the complete source tree and rejected a missing patch and a changed file.
+- `VERDICT_NETWORK_TESTS=1 Scripts/test.sh` passed all four suites. The interactive Keychain test stayed off.
+- Checked both README headers, examples, diagrams, local links and ten slides. The public PyModel profile renders all five Verdict slides at desktop and phone widths.

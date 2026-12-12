@@ -22,15 +22,13 @@ struct OnboardingModelRow: View {
                 Spacer()
                 switch model.rowStatus(for: release) {
                 case .inUse:
-                    Label("In use", systemImage: "checkmark.circle.fill")
-                        .font(.callout)
-                        .foregroundStyle(.green)
+                    ConfiguredModelLabel(running: model.isServerRunning)
                 case .onDisk:
                     Text("On disk")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 case .localOnly:
-                    Text("Local only")
+                    Text("Add files")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 case .notDownloaded:
@@ -44,5 +42,21 @@ struct OnboardingModelRow: View {
         .buttonStyle(.plain)
         .disabled(model.isBusy)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+struct ConfiguredModelLabel: View {
+    let running: Bool
+
+    var body: some View {
+        if running {
+            Label("In use", systemImage: "checkmark.circle.fill")
+                .font(.callout)
+                .foregroundStyle(.green)
+        } else {
+            Text("Configured")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
     }
 }
