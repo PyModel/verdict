@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/PyModel/verdict/compare/v0.15.0...v0.16.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **server:** fit Decider Flash on 16 GB Macs and recover from GPU out of memory ([#80](https://github.com/PyModel/verdict/issues/80)) ([b0d2370](https://github.com/PyModel/verdict/commit/b0d2370b958c389baf92300e50a60b2e84ae76c9))
+
 ## [0.15.0](https://github.com/PyModel/verdict/compare/v0.14.0...v0.15.0) (2026-12-12)
 
 
