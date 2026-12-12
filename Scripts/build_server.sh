@@ -59,7 +59,8 @@ else
 fi
 
 cmake -S "$LLAMA_DIR" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_MIN_VERSION" -DBUILD_SHARED_LIBS=OFF -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_NATIVE=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_HTML=OFF
-cmake --build "$BUILD_DIR" --target llama-server -j "$(sysctl -n hw.ncpu)"
+CCACHE_BASEDIR=${CCACHE_BASEDIR-$(realpath "$LLAMA_DIR")} \
+  cmake --build "$BUILD_DIR" --target llama-server -j "$(sysctl -n hw.ncpu)"
 
 mkdir -p "$ROOT/build"
 cp "$BUILD_DIR/bin/llama-server" "$OUT"
