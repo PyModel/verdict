@@ -113,6 +113,7 @@ def decide(
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = json.dumps(request, allow_nan=False).encode("utf-8")
+    questions = json.loads(body)["questions"]
     transport = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
     connection = transport(url.hostname, url.port, timeout=timeout)
     try:
@@ -123,7 +124,7 @@ def decide(
                 raise VerdictError("Verdict response exceeded 1 MB", reply.status)
             if reply.length:
                 raise VerdictError("Incomplete Verdict response", reply.status)
-            return _decode(data, reply.status, request["questions"])
+            return _decode(data, reply.status, questions)
     except TimeoutError as error:
         raise VerdictError("Verdict request timed out") from error
     except (OSError, http.client.HTTPException) as error:

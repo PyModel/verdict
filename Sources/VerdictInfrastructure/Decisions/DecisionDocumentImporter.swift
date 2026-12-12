@@ -7,13 +7,14 @@ import Vision
 
 public enum DecisionDocumentImporter {
     public enum Failure: LocalizedError {
-        case unsupported, unreadable, locked, tooManyPages, tooLarge, noText, imageLimit, noProjector
+        case unsupported, unreadable, tooManyFiles, locked, tooManyPages, tooLarge, noText, imageLimit, noProjector
 
         public var errorDescription: String? {
             switch self {
             case .unsupported: "Choose a text file, PDF, PNG or JPEG."
             case .unreadable: "The file could not be read. Check its format and permissions."
             case .locked: "Unlock the PDF before importing it."
+            case .tooManyFiles: "Select up to 32 files at once."
             case .tooManyPages: "Import up to 50 pages per PDF."
             case .tooLarge: "Use files under 25 MB and up to 1 MB of extracted text in total."
             case .noText: "No text was found. Try a clearer scan or attach the image directly."
@@ -30,7 +31,8 @@ public enum DecisionDocumentImporter {
 
     @concurrent
     public static func load(_ urls: [URL], readImages: Bool, supportsImages: Bool, existing: [DecisionImage]) async throws -> Imported {
-        guard !urls.isEmpty, urls.count <= 32 else { throw Failure.imageLimit }
+        guard !urls.isEmpty else { throw Failure.noText }
+        guard urls.count <= 32 else { throw Failure.tooManyFiles }
         var result = Imported()
         for url in urls {
             try Task.checkCancellation()

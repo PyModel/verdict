@@ -43,7 +43,12 @@ struct DecisionDocumentImporterTests {
         await #expect(throws: Failure.unreadable) { try await load([url]) }
         try Data(repeating: 65, count: 524_289).write(to: url)
         await #expect(throws: Failure.tooLarge) { try await load([url, url]) }
-        await #expect(throws: Failure.imageLimit) { try await load(Array(repeating: url, count: 33)) }
+        do {
+            _ = try await load(Array(repeating: url, count: 33))
+            Issue.record("An oversized selection must fail")
+        } catch {
+            #expect(error.localizedDescription == "Select up to 32 files at once.")
+        }
         await #expect(throws: Failure.noProjector) { try await load([temporaryFile("png")]) }
         await #expect(throws: Failure.unsupported) { try await load([temporaryFile("mp3")]) }
     }

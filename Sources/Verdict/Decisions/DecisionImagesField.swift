@@ -76,13 +76,16 @@ struct DecisionImagesField: View {
                 error = failure.localizedDescription
             }
         }
+        .onDisappear { selection = [] }
         .task(id: selection) {
-            guard !selection.isEmpty else { return }
+            let files = selection
+            guard !files.isEmpty else { return }
             error = nil
             do {
-                let loaded = try await DecisionDocumentImporter.load(selection, readImages: readImages,
+                let loaded = try await DecisionDocumentImporter.load(files, readImages: readImages,
                                                                      supportsImages: supportsImages, existing: images)
                 try Task.checkCancellation()
+                guard selection == files else { return }
                 guard DecisionImage.fits(images + loaded.images) else { throw DecisionDocumentImporter.Failure.imageLimit }
                 if !loaded.text.isEmpty {
                     let combined = VerificationDraft.appending(loaded.text, to: text)
@@ -91,7 +94,7 @@ struct DecisionImagesField: View {
                 }
                 images += loaded.images
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, selection == files else { return }
                 self.error = error.localizedDescription
             }
             selection = []

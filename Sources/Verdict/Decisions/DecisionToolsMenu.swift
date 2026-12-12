@@ -6,6 +6,7 @@ import VerdictDomain
 struct DecisionToolsMenu: View {
     let supervisor: ServerSupervisor
     let model: DashboardModel
+    let isImporting: Bool
 
     @Environment(\.desktopServices) private var desktop
     @State private var batch = false
@@ -52,14 +53,18 @@ struct DecisionToolsMenu: View {
             }
             .disabled(model.savedRuns.isEmpty)
         }
-        .disabled(busy)
+        .disabled(busy || isImporting)
         .sheet(isPresented: $batch) {
             if let questions {
                 DecisionBatchSheet(supervisor: supervisor, gateway: model.gateway, questions: questions)
             }
         }
         .alert("Restore this result?", isPresented: presented($restoring), presenting: restoring) { item in
-            Button("Restore", role: .destructive) { model.restore(item) }
+            Button("Restore", role: .destructive) {
+                guard !isImporting else { return }
+                model.restore(item)
+            }
+            .disabled(isImporting)
             Button("Cancel", role: .cancel) {}
         } message: { item in
             Text("This replaces the \(item.mode.title) draft and result. Run it again to get a new answer.")

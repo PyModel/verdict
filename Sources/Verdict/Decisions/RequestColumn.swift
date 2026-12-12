@@ -4,6 +4,7 @@ import VerdictDomain
 struct RequestColumn: View {
     let mode: VerificationMode
     @Binding var draft: VerificationDraft
+    @Binding var selectedFiles: [URL]
     let serverReady: Bool
     let supportsImages: Bool
     let tokensPerRequest: Int
@@ -11,8 +12,6 @@ struct RequestColumn: View {
     let isRunning: Bool
     let start: () -> Void
     let cancel: () -> Void
-
-    @State private var selectedFiles: [URL] = []
 
     private var blockedReason: String? {
         if !selectedFiles.isEmpty { return "Preparing files…" }

@@ -12,6 +12,7 @@ struct DecisionWorkspace: View {
 
     private enum Pane { case input, output }
     @State private var pane = Pane.input
+    @State private var selectedFiles: [URL] = []
     @State private var showsRaw = false
 
     private var mode: VerificationMode { model.mode }
@@ -59,7 +60,7 @@ struct DecisionWorkspace: View {
         .navigationSubtitle(mode.summary)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                DecisionToolsMenu(supervisor: supervisor, model: model)
+                DecisionToolsMenu(supervisor: supervisor, model: model, isImporting: !selectedFiles.isEmpty || quick?.isImporting == true)
             }
             .standalone()
             ToolbarItem(placement: .primaryAction) {
@@ -75,7 +76,8 @@ struct DecisionWorkspace: View {
     }
 
     private var input: some View {
-        RequestColumn(mode: mode, draft: $model[draft: mode], serverReady: supervisor.state.isReady,
+        RequestColumn(mode: mode, draft: $model[draft: mode], selectedFiles: $selectedFiles,
+                      serverReady: supervisor.state.isReady,
                       supportsImages: supervisor.supportsImages, tokensPerRequest: supervisor.config.runtimeSizes.tokensPerRequest,
                       canRun: model.canRun(mode), isRunning: run.isRunning) {
             guard supervisor.state.isReady, model.draft(for: mode).images.isEmpty || supervisor.supportsImages,

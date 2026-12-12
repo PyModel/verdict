@@ -10,7 +10,7 @@ SCRIPT_PATTERNS = ("*.js", "*.mjs", "*.ts", "*.jsonc")
 PYTHON_PATTERNS = ("*.py",)
 XML_PATTERNS = ("*.svg", "*.xml")
 HTML_PATTERNS = ("*.html",)
-REGEX_PREFIX = set("(,=:[!&|?{};+-*%<>~^") | {""}
+REGEX_PREFIX = set("(,=:[!&|?{};+-*/%<>~^") | {""}
 REGEX_KEYWORDS = {"return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "yield", "await"}
 
 
@@ -129,6 +129,9 @@ def script_comments(text):
             continue
         if c in "+-" and text.startswith(c * 2, i) and last == "a":
             i += 2
+            continue
+        if c == "!" and last == "a" and previous_word(text, i) not in REGEX_KEYWORDS:
+            i += 1
             continue
         if c == "/":
             word = previous_word(text, i) if last == "a" else ""

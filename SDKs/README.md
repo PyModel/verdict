@@ -4,7 +4,7 @@ Send text, JSON or images to a running Verdict model. Each client uses only the 
 
 ## Try a decision
 
-Start a model in Verdict. Run either example from the repository root with Python 3.10+ or Node.js 22.18+ (24 recommended).
+Start a model in Verdict. Run either example from the repository root with Python 3.10+ or Node.js `^22.18.0 || >=24` (24 recommended).
 
 ```sh
 python3 -B SDKs/python/example.py
@@ -34,7 +34,9 @@ Set `state` to text, an object or an array. Give each entry in `questions` a nam
 
 Both `choice` and `score` include `probabilities`. For images, add up to 32 base64 image data URLs in `images`. Model limits may be lower.
 
-Omit `mode` for Clef 2. Decider accepts `separate` or `isolated`. Check the returned `mode` because image requests can fall back to `separate`.
+Omit `mode` for Clef 2. Its replies also omit this field.
+
+Decider accepts `separate` or `isolated`. Check `mode` in Decider replies because image requests can fall back to `separate`.
 
 Catch `VerdictError` for transport failures, HTTP errors and invalid replies. Check `status` for the HTTP code when available. Both clients reject replies over 1 MB and never follow redirects or retry.
 

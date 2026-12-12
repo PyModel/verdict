@@ -70,3 +70,5 @@ Local verification on the 0.14.0 base
 - D3. Flash Q8 and Clef 2 Q4 each matched six labels across five languages. This checks batch comparison and routing only.
 - D7. Only Flash and Clef 2 had compatible local weights. The LFM and audio paths need matching decision weights. The paired image and text scorer cannot take arbitrary questions. No equivalent MLX weights were available. Require reference agreement, measured memory and latency, and failure tests before adding smaller, audio, custom or MLX models.
 - D8. Rebuilt the patched server before validating Clef 2. Checked 32 images, rejection of 33, the eight-audio limit, long context and marker handling. Track remote checks on the pull request.
+- R1–R6. Confirmed six review findings. Regression cases failed before the scanner, Python reply and file-count fixes. All passed after the fixes. Shared the pending file selection with the toolbar to block replay until import ends. Clarified the Node engine range and Clef 2 mode handling.
+- Packaging. The original Swift protocol list option failed under Xcode 26.6. The protocol file option passed CI there and local Xcode 27 packaging.

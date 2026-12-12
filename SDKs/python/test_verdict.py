@@ -19,11 +19,14 @@ class ClientTests(unittest.TestCase):
         self.code = 200
         self.body = json.dumps(response).encode()
         self.wait = threading.Event()
+        self.on_receive = None
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(handler):
                 payload = json.loads(handler.rfile.read(int(handler.headers["Content-Length"])))
                 self.received.append((handler.path, handler.headers.get("Authorization"), payload))
+                if self.on_receive:
+                    self.on_receive()
                 handler.send_response(self.code)
                 if self.code == 307:
                     handler.send_header("Location", "/elsewhere")
@@ -55,6 +58,14 @@ class ClientTests(unittest.TestCase):
             ("/v1/decisions", None, request),
             ("/v1/decisions", "Bearer test", payload),
         ])
+
+    def test_validates_against_sent_choices(self):
+        payload = copy.deepcopy(request)
+        criteria = payload["questions"]["color"]["criteria"]
+        self.on_receive = lambda: criteria.clear()
+        self.assertEqual(decide(payload, endpoint=self.endpoint), response)
+        self.assertEqual(self.received[0][2], request)
+        self.assertEqual(criteria, {})
 
     def test_invalid_inputs_stay_local(self):
         for override in ({"questions": {}}, {"images": ["file:///sample"]},
