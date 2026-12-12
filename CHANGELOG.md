@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/PyModel/verdict/compare/v0.14.0...v0.15.0) (2026-12-12)
+
+
+### Features
+
+* add local decision tools and Mac automation ([#72](https://github.com/PyModel/verdict/issues/72)) ([4211db7](https://github.com/PyModel/verdict/commit/4211db732c0f572ef35a584dbad084ed90593221))
+* compare local decision models on a fixed set of labeled cases ([#74](https://github.com/PyModel/verdict/issues/74)) ([77e0cea](https://github.com/PyModel/verdict/commit/77e0cea2cbee0ba86f7424c1574e333e371d8f87))
+* compare local decision models on labeled JSONL batches ([#75](https://github.com/PyModel/verdict/issues/75)) ([d17c706](https://github.com/PyModel/verdict/commit/d17c7066788c43bfa7fe83ffa8dea58074699be9))
+
+
+### Performance Improvements
+
+* overlap evaluation startup with model hashing ([#76](https://github.com/PyModel/verdict/issues/76)) ([f6451ce](https://github.com/PyModel/verdict/commit/f6451ceed4ceffba8af28a1f4410d5a517926a1c))
+* reuse server compilations across worktrees ([#77](https://github.com/PyModel/verdict/issues/77)) ([b345a85](https://github.com/PyModel/verdict/commit/b345a856e4b2e764c7fb3c110c28fd1425a23f44))
+
 ## [0.14.0](https://github.com/PyModel/verdict/compare/v0.13.0...v0.14.0) (2026-12-12)
 
 
