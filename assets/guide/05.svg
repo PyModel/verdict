@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" role="img">
+  <title>05. Send a request</title>
+  <desc>Ready appears in the menu bar. 8012 is an example. Check the menu. curl sends both questions to your Mac. severity gives a probability for each level.</desc>
+  <rect width="1080" height="1350" fill="#F9F6F0"/>
+  <text x="72" y="81" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="26" fill="#7A7770" xml:space="preserve">verdict</text>
+  <text x="1008" y="81" text-anchor="end" font-family="Menlo, Consolas, monospace" font-size="26" fill="#7A7770" xml:space="preserve">05/05</text>
+  <rect x="72" y="172" width="604" height="15" fill="#FAD25A"/>
+  <text x="72" y="174" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="68" font-weight="700" fill="#181818" xml:space="preserve">05. Send a request</text>
+  <rect x="72" y="223" width="936" height="316" rx="8" fill="#18191B"/>
+  <text x="95" y="267" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="13" fill="#F9F6F0" xml:space="preserve">curl http://127.0.0.1:8012/v1/decisions -H 'Content-Type: application/json' -d '{</text>
+  <text x="95" y="301" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="13" fill="#F9F6F0" xml:space="preserve">  "state": "The battery stopped charging after two weeks.",</text>
+  <text x="95" y="335" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="13" fill="#F9F6F0" xml:space="preserve">  "questions": {</text>
+  <text x="95" y="368" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="13" fill="#F9F6F0" xml:space="preserve">    "defect":   {"type": "noul", "instructions": "Does the review report a product defect?"},</text>
+  <text x="95" y="402" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="13" fill="#F9F6F0" xml:space="preserve">    "severity": {"type": "choice", "instructions": "How severe is the issue?",</text>
+  <text x="95" y="436" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="13" fill="#F9F6F0" xml:space="preserve">                 "criteria": {"low": "Minor", "medium": "Noticeable", "high": "The product is unusable"}}</text>
+  <text x="95" y="470" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="13" fill="#F9F6F0" xml:space="preserve">  }</text>
+  <text x="95" y="503" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="13" fill="#F9F6F0" xml:space="preserve">}'</text>
+  <text x="72" y="625" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="39" font-weight="700" fill="#0F6A53" xml:space="preserve">Start</text>
+  <text x="72" y="679" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#7A7770" xml:space="preserve">–</text>
+  <rect x="111" y="646" width="109" height="45" rx="8" fill="#EAE7DF"/>
+  <text x="123" y="679" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="28" fill="#181818" xml:space="preserve">Ready</text>
+  <text x="220" y="679" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="31" fill="#181818" xml:space="preserve"> appears in the menu bar.</text>
+  <text x="72" y="780" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="39" font-weight="700" fill="#0F6A53" xml:space="preserve">Port</text>
+  <text x="72" y="834" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#7A7770" xml:space="preserve">–</text>
+  <rect x="111" y="801" width="92" height="45" rx="8" fill="#EAE7DF"/>
+  <text x="123" y="834" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="28" fill="#181818" xml:space="preserve">8012</text>
+  <text x="203" y="834" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="31" fill="#181818" xml:space="preserve"> is an example. Check the menu.</text>
+  <text x="72" y="935" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="39" font-weight="700" fill="#0F6A53" xml:space="preserve">Request</text>
+  <text x="72" y="989" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#7A7770" xml:space="preserve">–</text>
+  <rect x="111" y="956" width="92" height="45" rx="8" fill="#EAE7DF"/>
+  <text x="123" y="989" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="28" fill="#181818" xml:space="preserve">curl</text>
+  <text x="203" y="989" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="31" fill="#181818" xml:space="preserve"> sends both questions to your Mac.</text>
+  <text x="72" y="1090" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="39" font-weight="700" fill="#0F6A53" xml:space="preserve">Read the result</text>
+  <text x="72" y="1144" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="32" fill="#7A7770" xml:space="preserve">–</text>
+  <rect x="111" y="1111" width="160" height="45" rx="8" fill="#EAE7DF"/>
+  <text x="123" y="1144" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="28" fill="#181818" xml:space="preserve">severity</text>
+  <text x="271" y="1144" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="31" fill="#181818" xml:space="preserve"> gives a probability for each level.</text>
+  <path d="M72 1207 H1008" stroke="#E6E3DC" stroke-width="2"/>
+  <text x="72" y="1276" text-anchor="start" font-family="Menlo, Consolas, monospace" font-size="26" fill="#7A7770" xml:space="preserve">@PyModel</text>
+  <text x="1008" y="1276" text-anchor="end" font-family="Menlo, Consolas, monospace" font-size="26" fill="#7A7770" xml:space="preserve">save this</text>
+</svg>

@@ -14,7 +14,7 @@ struct ModelPickerSheet: View {
             VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
                 Text("Change Model")
                     .font(.title2.bold())
-                Text("Use a model already on this Mac, download one from Hugging Face, or choose a GGUF file.")
+                Text("Download a model from Hugging Face or choose files on this Mac.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -22,7 +22,7 @@ struct ModelPickerSheet: View {
 
             Divider()
 
-            ScrollView {
+            ModelSetupScrollView(model: model) {
                 ModelPickerSections(model: model, chooseFile: chooseFile)
                     .padding(DashboardMetrics.inset)
             }
@@ -34,6 +34,7 @@ struct ModelPickerSheet: View {
         }
         .frame(width: 600, height: 620)
         .background(InitialFocusClearer())
+        .onChange(of: model.selectedRelease.id) { fileError = nil }
         .onChange(of: model.hasSwitchedToSelection) { _, switched in
             guard switched else { return }
             model.acknowledgeStart()
@@ -44,7 +45,7 @@ struct ModelPickerSheet: View {
     @ViewBuilder
     private var footer: some View {
         VStack(alignment: .leading, spacing: DashboardMetrics.small) {
-            if let message = fileError ?? model.tokenError ?? model.configError {
+            if let message = fileError ?? model.selectionError {
                 Label(message, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
@@ -57,20 +58,27 @@ struct ModelPickerSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .center, spacing: DashboardMetrics.medium) {
-                OnboardingStatusView(phase: model.selectedPhase, serverState: model.selectedServerState, isDownloaded: model.selectedIsDownloaded)
+                OnboardingStatusView(model: model)
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if model.isBusy {
-                    Button("Cancel Download", role: .cancel, action: model.cancelDownload)
+                    CancelModelSetupButton(model: model)
                     Button("Hide") { dismiss() }
                         .keyboardShortcut(.cancelAction)
                 } else {
                     Button("Close") { dismiss() }
                         .keyboardShortcut(.cancelAction)
-                    if model.rowStatus(for: model.selectedRelease) != .inUse {
-                        Button(primaryTitle, action: model.startSelected)
+                    if !model.canStartSelected {
+                        CheckModelFilesButton(model: model)
+                            .buttonStyle(.borderedProminent)
                             .keyboardShortcut(.defaultAction)
-                            .disabled(!model.canStartSelected)
+                    } else if model.selectedNeedsDownload || !model.selectedServerState.isRunning {
+                        if model.selectedNeedsDownload {
+                            CheckModelFilesButton(model: model)
+                        }
+                        Button(primaryTitle, action: model.startSelected)
+                            .buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.defaultAction)
                     }
                 }
             }
@@ -78,7 +86,7 @@ struct ModelPickerSheet: View {
     }
 
     private var primaryTitle: String {
-        model.selectedNeedsDownload ? "Download and Use" : "Use \(model.selectedRelease.shortName)"
+        model.selectedNeedsDownload ? "Download and Use" : model.primaryActionTitle
     }
 
     private func chooseFile() {
@@ -107,7 +115,7 @@ struct ModelPickerSections: View {
             if !onDisk.isEmpty || model.customModelName != nil {
                 ControlCard("On this Mac") {
                     if let custom = model.customModelName {
-                        CustomModelRow(name: custom)
+                        CustomModelRow(name: custom, running: model.isServerRunning)
                         if !onDisk.isEmpty { Divider() }
                     }
                     releaseRows(onDisk)
@@ -128,9 +136,6 @@ struct ModelPickerSections: View {
                         .disabled(model.isBusy)
                 }
             }
-            if model.selectedNeedsDownload {
-                OnboardingTokenSection(model: model)
-            }
         }
     }
 
@@ -140,17 +145,14 @@ struct ModelPickerSections: View {
             if release.id != releases.first?.id {
                 Divider()
             }
-            OnboardingModelRow(release: release, model: model)
-            if model.rowStatus(for: release) == .localOnly, release.id == model.selectedRelease.id {
-                PlaceFilesHint(folder: model.folder(for: release))
-            }
+            ModelSetupRow(release: release, model: model)
         }
     }
-
 }
 
 private struct CustomModelRow: View {
     let name: String
+    let running: Bool
 
     var body: some View {
         HStack(spacing: DashboardMetrics.medium) {
@@ -165,32 +167,9 @@ private struct CustomModelRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Label("In use", systemImage: "checkmark.circle.fill")
-                .font(.callout)
-                .foregroundStyle(.green)
+            ConfiguredModelLabel(running: running)
         }
         .padding(.horizontal, DashboardMetrics.large)
         .padding(.vertical, DashboardMetrics.medium)
-    }
-}
-
-struct PlaceFilesHint: View {
-    let folder: URL
-
-    @Environment(\.desktopServices) private var desktop
-
-    var body: some View {
-        HStack(spacing: DashboardMetrics.medium) {
-            Text("This model is not hosted for download. Put its GGUF files in \((folder.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath).")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: DashboardMetrics.medium)
-            Button("Open Folder") { desktop.openFolder(folder) }
-                .fixedSize()
-        }
-        .padding(.horizontal, DashboardMetrics.large)
-        .padding(.bottom, DashboardMetrics.medium)
     }
 }

@@ -46,6 +46,8 @@ public final class ModelOnboardingModel {
     public var selectedFit: MemoryFit { selectedRelease.memoryFit(forPhysicalMemory: physicalMemoryBytes) }
     var selectedFailure: String? { downloader.phase.failure(for: selectedRelease.id) }
 
+    public var isServerRunning: Bool { supervisor.state.isRunning }
+
     public var selectedServerState: ServerState {
         selectedIsActive ? supervisor.state : .stopped
     }
@@ -63,7 +65,7 @@ public final class ModelOnboardingModel {
     }
 
     public var shouldAdvance: Bool {
-        pendingStartID == selectedRelease.id && isSelectedReady
+        hasSwitchedToSelection && isSelectedReady
     }
 
     public var canStartSelected: Bool {
@@ -95,7 +97,11 @@ public final class ModelOnboardingModel {
     }
 
     public var hasSwitchedToSelection: Bool {
-        pendingStartID == selectedRelease.id && selectedIsActive && !downloader.isBusy && selectedPhase.failure(for: selectedRelease.id) == nil
+        pendingStartID == selectedRelease.id && selectedIsActive && selectedPhase == .finished(releaseID: selectedRelease.id)
+    }
+
+    public var selectionError: String? {
+        (selectedNeedsDownload ? tokenError : nil) ?? configError
     }
 
     public var selectedNeedsDownload: Bool {
@@ -169,7 +175,15 @@ public final class ModelOnboardingModel {
         pendingStartID = nil
     }
 
+    public func checkForFiles() -> [ModelFile] {
+        guard !isBusy else { return [] }
+        pendingStartID = nil
+        tokenError = nil
+        return downloader.checkForFiles(of: selectedRelease, near: supervisor.config.modelPath)
+    }
+
     public func cancelDownload() {
+        pendingStartID = nil
         downloader.cancel()
     }
 
@@ -180,6 +194,7 @@ public final class ModelOnboardingModel {
     }
 
     public func startSelected() {
+        guard !isBusy, canStartSelected else { return }
         tokenError = nil
         let token: HuggingFaceToken?
         do {
@@ -192,6 +207,7 @@ public final class ModelOnboardingModel {
             }
         } catch {
             tokenError = error.localizedDescription
+            showsToken = true
             return
         }
 

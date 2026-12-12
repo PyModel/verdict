@@ -12,32 +12,25 @@ struct OnboardingModelStep: View {
             VStack(alignment: .leading, spacing: DashboardMetrics.tight) {
                 Text("Choose a model")
                     .font(.title.bold())
-                Text("Download Decider Flash or use local files for Decider 27B or Cloudflare Clef 2. All models process text and images on your Mac.")
+                Text("Download Decider Flash or Clef 2 Q4, or use files already on your Mac.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            ScrollView {
+            ModelSetupScrollView(model: model) {
                 VStack(alignment: .leading, spacing: 0) {
                     ControlCard {
                         ForEach(model.releases) { release in
                             if release.id != model.releases.first?.id {
                                 Divider()
                             }
-                            OnboardingModelRow(release: release, model: model)
-                            if model.rowStatus(for: release) == .localOnly, release.id == model.selectedRelease.id {
-                                PlaceFilesHint(folder: model.folder(for: release))
-                            }
+                            ModelSetupRow(release: release, model: model)
                         }
                         Divider()
-                        OnboardingStatusView(
-                            phase: model.selectedPhase,
-                            serverState: model.selectedServerState,
-                            isDownloaded: model.selectedIsDownloaded
-                        )
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, DashboardMetrics.large)
-                        .padding(.vertical, DashboardMetrics.medium)
+                        OnboardingStatusView(model: model)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, DashboardMetrics.large)
+                            .padding(.vertical, DashboardMetrics.medium)
                     }
 
                     if model.selectedFit == .insufficient {
@@ -50,12 +43,7 @@ struct OnboardingModelStep: View {
                         .padding(.top, DashboardMetrics.small)
                     }
 
-                    if model.selectedNeedsDownload {
-                        OnboardingTokenSection(model: model)
-                            .padding(.top, DashboardMetrics.medium)
-                    }
-
-                    if let tokenError = model.tokenError ?? model.configError {
+                    if let tokenError = model.selectionError {
                         Label(tokenError, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.red)
                             .padding(.top, DashboardMetrics.small)
@@ -68,12 +56,11 @@ struct OnboardingModelStep: View {
             HStack {
                 if !model.isBusy {
                     Button("Back", action: back)
+                        .buttonStyle(.bordered)
                 }
                 Spacer()
                 if model.canContinue {
                     OnboardingConnectButton(action: next)
-                } else if !model.canStartSelected {
-                    Button("Check for Files") { model.prepare(selecting: model.selectedRelease) }
                 } else {
                     OnboardingFooterActions(model: model)
                 }

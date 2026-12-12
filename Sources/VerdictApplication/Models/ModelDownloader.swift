@@ -74,12 +74,23 @@ public final class ModelDownloader {
 
     public func download(_ release: ModelRelease, token: HuggingFaceToken?, onSuccess: @escaping @MainActor () -> Void) {
         guard !isBusy else { return }
+        let useLocalFiles = isDownloaded(release)
         let id = UUID()
         jobID = id
-        phase = .downloading(releaseID: release.id, received: 0, total: release.downloadSize)
+        phase = useLocalFiles
+            ? .verifying(releaseID: release.id, file: release.model.name)
+            : .downloading(releaseID: release.id, received: 0, total: release.downloadSize)
         job = Task {
             do {
-                try await installMissingFiles(of: release, token: token, job: id)
+                if useLocalFiles {
+                    guard storage.hasExpectedSizes(for: release) else {
+                        downloadedReleaseIDs.remove(release.id)
+                        throw ModelDownloadError(message: "The model files changed. Check the folder before continuing.")
+                    }
+                    try await verifyUnstampedFiles(of: release)
+                } else {
+                    try await installMissingFiles(of: release, token: token, job: id)
+                }
                 try Task.checkCancellation()
                 guard jobID == id else { return }
                 downloadedReleaseIDs.insert(release.id)
@@ -103,9 +114,22 @@ public final class ModelDownloader {
         await job?.value
     }
 
+    func checkForFiles(of release: ModelRelease, near modelPath: String) -> [ModelFile] {
+        refreshAll(near: modelPath)
+        let missing = missingFiles(for: release)
+        if missing.isEmpty, phase.failure(for: release.id) != nil {
+            phase = .idle
+        }
+        return missing
+    }
+
+    private func missingFiles(for release: ModelRelease) -> [ModelFile] {
+        release.files.filter { !storage.hasExpectedSize(for: $0, of: release) }
+    }
+
     private func installMissingFiles(of release: ModelRelease, token: HuggingFaceToken?, job: UUID) async throws {
         let folder = try storage.prepareFolder(for: release)
-        let missing = release.files.filter { !storage.hasExpectedSize(for: $0, of: release) }
+        let missing = missingFiles(for: release)
 
         guard let source = release.distribution.hostedSource else {
             guard missing.isEmpty else {
@@ -141,6 +165,7 @@ public final class ModelDownloader {
 
     private func verifyUnstampedFiles(of release: ModelRelease) async throws {
         for file in release.files where !storage.isVerified(file, of: release) {
+            try Task.checkCancellation()
             phase = .verifying(releaseID: release.id, file: file.name)
             try await storage.verifyInstalledFile(file, of: release)
         }

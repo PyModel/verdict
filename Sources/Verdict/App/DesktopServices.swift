@@ -12,7 +12,7 @@ protocol DesktopServices: Sendable {
     @MainActor func openConfigFile()
     @MainActor func openServerLog()
     @MainActor func revealModelFiles(at modelPath: String)
-    @MainActor func openFolder(_ folder: URL)
+    @MainActor func openFolder(_ folder: URL) throws
     @MainActor func openRepository()
     @MainActor func chooseLocalModelURL() -> URL?
 }
@@ -55,12 +55,10 @@ struct MacDesktopServices: DesktopServices {
     }
 
     @MainActor
-    func openFolder(_ folder: URL) {
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            NSWorkspace.shared.open(folder)
-        } catch {
-            NSWorkspace.shared.open(folder.deletingLastPathComponent())
+    func openFolder(_ folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard NSWorkspace.shared.open(folder) else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: folder.path(percentEncoded: false)])
         }
     }
 

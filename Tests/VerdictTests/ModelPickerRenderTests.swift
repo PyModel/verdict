@@ -61,21 +61,39 @@ struct ModelPickerRenderTests {
         defer { try? FileManager.default.removeItem(at: folder) }
 
         let fresh = try makePicker(in: folder.appending(path: "fresh"), present: [])
-        _ = try render(ModelPickerSheet(model: fresh), width: 600, named: "picker-sheet")
+        try renderScrollable(ModelPickerSheet(model: fresh), named: "picker-sheet")
         _ = try render(ModelPickerSections(model: fresh, chooseFile: {}).padding(), width: 600, named: "picker-fresh")
 
         let onDisk = try makePicker(in: folder.appending(path: "on-disk"), present: [.deciderFlash])
         #expect(onDisk.releases(in: [.inUse]) == [.deciderFlash])
         _ = try render(ModelPickerSections(model: onDisk, chooseFile: {}).padding(), width: 600, named: "picker-flash-in-use")
+        #expect(onDisk.selectedServerState == .stopped)
+        try renderScrollable(ModelPickerSheet(model: onDisk), named: "picker-configured-stopped")
         onDisk.select(.decider27BQ4)
         _ = try render(ModelPickerSections(model: onDisk, chooseFile: {}).padding(), width: 600, named: "picker-27b-selected")
         onDisk.select(.clef2Q4)
         _ = try render(ModelPickerSections(model: onDisk, chooseFile: {}).padding(), width: 600, named: "picker-clef2-selected")
+        try renderScrollable(ModelPickerSheet(model: onDisk), named: "picker-clef2-download")
+        onDisk.select(.clef2Q8)
+        try renderScrollable(ModelPickerSheet(model: onDisk).preferredColorScheme(.light), named: "picker-clef2-local")
         let step = OnboardingModelStep(model: onDisk, back: {}, next: {})
             .frame(width: 568, height: 360)
             .padding()
             .background(Color(nsColor: .windowBackgroundColor))
-        let host = NSHostingView(rootView: step)
+        try renderScrollable(step, named: "onboarding-model-step")
+    }
+
+    @Test func openingAModelFolderUnderARegularFileReportsAnError() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(throws: (any Error).self) {
+            try MacDesktopServices.standard.openFolder(file.appending(path: "models"))
+        }
+    }
+
+    private func renderScrollable(_ view: some View, named name: String) throws {
+        let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = host
         window.layoutIfNeeded()
@@ -85,10 +103,12 @@ struct ModelPickerRenderTests {
         host.cacheDisplay(in: host.bounds, to: bitmap)
         let scroll = try #require(scrollView(in: host))
         let document = try #require(scroll.documentView)
+        #expect(scroll.contentSize.height > 0)
         #expect(document.frame.height > scroll.contentSize.height)
+        #expect(document.frame.width <= scroll.contentSize.width + 1)
         if let directory = ProcessInfo.processInfo.environment["VERDICT_RENDER_DIR"] {
             let png = try #require(bitmap.representation(using: .png, properties: [:]))
-            try png.write(to: URL(filePath: directory).appending(path: "onboarding-model-step.png"))
+            try png.write(to: URL(filePath: directory).appending(path: "\(name).png"))
         }
     }
 

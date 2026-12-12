@@ -14,6 +14,14 @@ struct ModelReleaseDomainTests {
             == "https://huggingface.co/py-model/pplx-decider-flash-v1.3-GGUF/resolve/044f697fd26df82d81500529310ddbca5177b5d2/vision/mmproj%20F16.gguf")
     }
 
+    @Test func clef2DownloadPinsTheModelAndProjectorToTheSamePublicRevision() throws {
+        let release = ModelRelease.clef2Q4
+        let source = try #require(release.distribution.hostedSource)
+        let base = "https://huggingface.co/py-model/clef-2-GGUF/resolve/e48b373cdbf26e2e6fb7cfa4b3345d88b3fb6238/"
+        #expect(try source.downloadURL(for: release.model).absoluteString == base + "clef-2-Q4_K_M.gguf")
+        #expect(try source.downloadURL(for: release.projector).absoluteString == base + "mmproj-clef-2-BF16.gguf")
+    }
+
     @Test func applyingAReleaseKeepsTheOtherSettings() throws {
         let port = try #require(ServerPort(rawValue: 9300))
         var config = ServerConfig(port: port, modelPath: "/old.gguf", mmprojPath: nil, modelAlias: "old", contextSize: 4096)
@@ -37,7 +45,7 @@ struct ModelReleaseDomainTests {
         #expect(ModelRelease.deciderFlash.isDownloadable)
         #expect(!ModelRelease.decider27BQ4.isDownloadable)
         #expect(!ModelRelease.decider27BQ8.isDownloadable)
-        #expect(!ModelRelease.clef2Q4.isDownloadable)
+        #expect(ModelRelease.clef2Q4.isDownloadable)
         #expect(!ModelRelease.clef2Q8.isDownloadable)
     }
 
