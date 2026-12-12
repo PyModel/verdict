@@ -61,6 +61,10 @@ public protocol InferenceRuntime: Sendable {
     func health(at url: URL) async -> ServerHealth
 }
 
+public enum InferenceExitStatus {
+    public static let computeFailed: Int32 = 75
+}
+
 public protocol SystemEnvironment: Sendable {
     var physicalMemoryBytes: UInt64 { get }
     var hostName: String { get }

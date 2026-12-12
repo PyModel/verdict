@@ -16,6 +16,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public var networkAuth: NetworkAuth
     public var runtimeTuning: RuntimeTuning
     public var idleSleepMinutes: Int
+    public var outOfMemoryRuntime: RuntimeSizes?
 
     public static let defaultIdleSleepMinutes = 15
     public static let idleSleepChoices = [0, 5, 15, 30, 60]
@@ -32,7 +33,8 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         shareOnNetwork: Bool = false,
         networkAuth: NetworkAuth = .none,
         runtimeTuning: RuntimeTuning = .automatic,
-        idleSleepMinutes: Int = ServerConfig.defaultIdleSleepMinutes
+        idleSleepMinutes: Int = ServerConfig.defaultIdleSleepMinutes,
+        outOfMemoryRuntime: RuntimeSizes? = nil
     ) {
         self.port = port
         self.modelPath = modelPath
@@ -46,6 +48,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         self.networkAuth = networkAuth
         self.runtimeTuning = runtimeTuning
         self.idleSleepMinutes = max(idleSleepMinutes, 0)
+        self.outOfMemoryRuntime = outOfMemoryRuntime
     }
 
     public init(from decoder: any Decoder) throws {
@@ -64,6 +67,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         runtimeTuning = (try? container.decodeIfPresent(RuntimeTuning.self, forKey: .runtimeTuning)) ?? .automatic
         let idle = (try? container.decodeIfPresent(Int.self, forKey: .idleSleepMinutes)) ?? nil
         idleSleepMinutes = idle.flatMap { $0 >= 0 ? $0 : nil } ?? Self.defaultIdleSleepMinutes
+        outOfMemoryRuntime = (try? container.decodeIfPresent(RuntimeSizes.self, forKey: .outOfMemoryRuntime)) ?? nil
     }
 
     public var idleSleepSeconds: Int? {
@@ -84,7 +88,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             return self
         }
         var config = self
-        config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: physicalMemory).sizes
+        config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: physicalMemory, below: outOfMemoryRuntime).sizes
         return config
     }
 
@@ -205,8 +209,9 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             "Model: \(modelAlias) (\(modelVariant ?? "unknown"))",
             "Vision projector: \(mmprojPath == nil ? "none" : "configured")",
             "Context \(contextSize), parallel \(parallelSlots), batch \(batchSize)\(kv)",
+            outOfMemoryRuntime.map { "Ran out of GPU memory at: context \($0.contextSize), parallel \($0.parallelSlots), batch \($0.batchSize)" },
             "Sleep when idle: \(idleSleepMinutes == 0 ? "off" : "after \(idleSleepMinutes) min")",
-        ].joined(separator: "\n")
+        ].compactMap(\.self).joined(separator: "\n")
     }
 
     private func loopbackEndpoint(_ path: String) -> URL {

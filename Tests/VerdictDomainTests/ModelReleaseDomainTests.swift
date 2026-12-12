@@ -71,6 +71,8 @@ struct ModelReleaseDomainTests {
         #expect(ModelRelease.deciderFlash.runtimeDefaults(forPhysicalMemory: 8 * giB)
             == ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0))
         #expect(ModelRelease.deciderFlash.runtimeDefaults(forPhysicalMemory: 16 * giB)
+            == ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384, kvCacheType: .q8_0))
+        #expect(ModelRelease.deciderFlash.runtimeDefaults(forPhysicalMemory: 24 * giB)
             == ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16))
         #expect(ModelRelease.decider27BQ4.runtimeDefaults(forPhysicalMemory: 32 * giB)
             == ModelRuntimeDefaults(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384, kvCacheType: .q8_0))
@@ -91,7 +93,8 @@ struct ModelReleaseDomainTests {
     }
 
     @Test(arguments: [
-        (ModelRelease.deciderFlash, UInt64(16), 16_384, 65_536),
+        (ModelRelease.deciderFlash, UInt64(16), 16_384, 32_768),
+        (ModelRelease.deciderFlash, UInt64(24), 32_768, 65_536),
         (ModelRelease.decider27BQ4, UInt64(48), 16_384, 32_768),
         (ModelRelease.decider27BQ4, UInt64(96), 32_768, 131_072),
         (ModelRelease.decider27BQ8, UInt64(64), 16_384, 32_768),
@@ -103,6 +106,34 @@ struct ModelReleaseDomainTests {
         let edge = gigabytes * ModelRelease.gibibyte
         #expect(release.runtimeDefaults(forPhysicalMemory: edge - 1).contextSize == below)
         #expect(release.runtimeDefaults(forPhysicalMemory: edge).contextSize == from)
+    }
+
+    @Test func aSixteenGigabyteMacNeverGetsTheBatchThatRanOutOfMetalMemoryOnOne() {
+        let defaults = ModelRelease.deciderFlash.runtimeDefaults(forPhysicalMemory: 17_179_869_184)
+        #expect(defaults.batchSize < 32_768)
+    }
+
+    @Test func eachSmallerRuntimeStepsDownOneTierUntilNoneIsLeft() {
+        let flash = ModelRelease.deciderFlash
+        let wide = RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768)
+        let middle = RuntimeSizes(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384)
+        let small = RuntimeSizes(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384)
+        #expect(flash.smallerRuntime(than: wide)?.sizes == middle)
+        #expect(flash.smallerRuntime(than: middle)?.sizes == small)
+        #expect(flash.smallerRuntime(than: small) == nil)
+    }
+
+    @Test func runtimeDefaultsStayBelowSizesThatRanOutOfMemory() {
+        let flash = ModelRelease.deciderFlash
+        let wide = RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768)
+        let middle = RuntimeSizes(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384)
+        let small = RuntimeSizes(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384)
+        let mac = 32 * ModelRelease.gibibyte
+        #expect(flash.runtimeDefaults(forPhysicalMemory: mac, below: nil).sizes == wide)
+        #expect(flash.runtimeDefaults(forPhysicalMemory: mac, below: wide).sizes == middle)
+        #expect(flash.runtimeDefaults(forPhysicalMemory: mac, below: middle).sizes == small)
+        #expect(flash.runtimeDefaults(forPhysicalMemory: 8 * ModelRelease.gibibyte, below: wide).sizes == small)
+        #expect(flash.runtimeDefaults(forPhysicalMemory: mac, below: small).sizes == wide)
     }
 
     @Test func everyDefaultVerdictChoseIsRecognisedAsItsOwn() {

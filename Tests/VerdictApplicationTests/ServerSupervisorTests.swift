@@ -415,6 +415,85 @@ struct ServerSupervisorTests {
         #expect(await eventually { fixture.supervisor.state == exhausted && fixture.runtime.launches.count == 2 * (1 + ServerSupervisor.maxCrashRestarts) })
     }
 
+    private static let flashWide = RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768)
+    private static let flashMiddle = RuntimeSizes(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384)
+    private static let flashSmall = RuntimeSizes(contextSize: 16_384, parallelSlots: 1, batchSize: 16_384)
+
+    @Test func aSixteenGigabyteMacMovesOffTheBatchThatRanOutOfMemoryThere() throws {
+        let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 16 * ModelRelease.gibibyte)
+        #expect(fixture.supervisor.config.runtimeSizes == Self.flashMiddle)
+        #expect(try fixture.configStore.loadOrCreate().runtimeSizes == Self.flashMiddle)
+    }
+
+    @Test func aServerThatRunsOutOfGPUMemoryWhileLoadingRestartsWithTheNextSmallerSizes() async throws {
+        let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 32 * ModelRelease.gibibyte)
+        fixture.runtime.exitOnLaunch = { $0.batchSize > 16_384 ? InferenceExitStatus.computeFailed : nil }
+        fixture.runtime.healthy = true
+        fixture.supervisor.start()
+
+        #expect(await eventually { fixture.supervisor.state.isReady })
+        #expect(fixture.runtime.launches.map(\.config.runtimeSizes) == [Self.flashWide, Self.flashMiddle])
+        let saved = try fixture.configStore.loadOrCreate()
+        #expect(saved.runtimeSizes == Self.flashMiddle)
+        #expect(saved.outOfMemoryRuntime == Self.flashWide)
+        #expect(saved.runtimeTuning == .automatic)
+        #expect(fixture.supervisor.configNotice == "The GPU ran out of memory with a batch of \(32_768.formatted()) tokens, "
+            + "so Verdict now uses a batch of \(16_384.formatted()) and a context of \(32_768.formatted()).")
+        #expect(fixture.supervisor.recommendedRuntime == nil)
+
+        fixture.supervisor.restart()
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(fixture.runtime.launches.last?.config.runtimeSizes == Self.flashMiddle)
+        fixture.supervisor.stop()
+    }
+
+    @Test func aServerThatRunsOutOfGPUMemoryAtEverySizeFailsWithTheReason() async {
+        let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 32 * ModelRelease.gibibyte)
+        fixture.runtime.exitOnLaunch = { _ in InferenceExitStatus.computeFailed }
+        fixture.supervisor.start()
+
+        let reason = ServerState.failed("The GPU ran out of memory loading the model with a context of \(16_384.formatted()) tokens and a batch of \(16_384.formatted()). "
+            + "Lower contextSize and batchSize in config.json, or choose a smaller model. See the server log.")
+        #expect(await eventually { fixture.supervisor.state == reason })
+        #expect(fixture.runtime.launches.map(\.config.runtimeSizes) == [Self.flashWide, Self.flashMiddle, Self.flashSmall])
+    }
+
+    @Test(arguments: [RuntimeTuning.manual, .automatic])
+    func sizesSomeoneSetAreNotLoweredWhenTheGPURunsOutOfMemory(tuning: RuntimeTuning) async throws {
+        var config = Self.catalogConfig(.deciderFlash, sizes: tuning == .manual ? Self.flashWide : RuntimeSizes(contextSize: 50_000, parallelSlots: 2, batchSize: 25_000))
+        config.runtimeTuning = tuning
+        let fixture = makeFixture(config: config, physicalMemory: 32 * ModelRelease.gibibyte)
+        fixture.runtime.exitOnLaunch = { _ in InferenceExitStatus.computeFailed }
+        fixture.supervisor.start()
+
+        #expect(await eventually { if case .failed = fixture.supervisor.state { true } else { false } })
+        #expect(fixture.runtime.launches.count == 1)
+        #expect(try fixture.configStore.loadOrCreate() == config)
+    }
+
+    @Test func aComputeFailureAfterTheServerWasReadyRestartsItWithTheSameSizes() async throws {
+        let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 32 * ModelRelease.gibibyte)
+        fixture.runtime.healthy = true
+        fixture.supervisor.start()
+        #expect(await eventually { fixture.supervisor.state.isReady })
+
+        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.computeFailed)
+        #expect(await eventually { fixture.runtime.launches.count == 2 && fixture.supervisor.state.isReady })
+        #expect(fixture.runtime.launches[1].config.runtimeSizes == Self.flashWide)
+        #expect(try fixture.configStore.loadOrCreate().outOfMemoryRuntime == nil)
+        fixture.supervisor.stop()
+    }
+
+    @Test func choosingAnotherModelForgetsTheSizesThatRanOutOfMemory() async throws {
+        var config = Self.catalogConfig(.deciderFlash, sizes: Self.flashMiddle)
+        config.outOfMemoryRuntime = Self.flashWide
+        let fixture = makeFixture(config: config, physicalMemory: 128 * ModelRelease.gibibyte)
+        fixture.supervisor.useModel(.decider27BQ4)
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(try fixture.configStore.loadOrCreate().outOfMemoryRuntime == nil)
+        fixture.supervisor.stop()
+    }
+
     @Test func theOldServerExitingAfterARestartDoesNotCountAsACrash() async {
         let fixture = makeFixture()
         fixture.runtime.healthy = true

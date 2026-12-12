@@ -235,6 +235,7 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         var stopGate: AsyncGate?
         var reclaimGate: AsyncGate?
         var crashOnLaunch: Int32?
+        var exitOnLaunch: (@Sendable (ServerConfig) -> Int32?)?
         var launches: [LaunchRecord] = []
     }
 
@@ -283,6 +284,11 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
         set { lock.withLock { $0.crashOnLaunch = newValue } }
     }
 
+    var exitOnLaunch: (@Sendable (ServerConfig) -> Int32?)? {
+        get { lock.withLock { $0.exitOnLaunch } }
+        set { lock.withLock { $0.exitOnLaunch = newValue } }
+    }
+
     var launches: [LaunchRecord] {
         lock.withLock { $0.launches }
     }
@@ -314,7 +320,7 @@ final class FakeInferenceRuntime: InferenceRuntime, @unchecked Sendable {
             if state.leftoverServerPorts.contains(config.port) { throw InferenceLaunchError.portInUse(config.port) }
             if state.busyPorts.contains(config.port) { throw InferenceLaunchError.portInUse(config.port) }
             if config.networkBinding.secretKind != nil, secretFile == nil { throw InferenceLaunchError.missingNetworkSecret }
-            return (state.stopGate, state.crashOnLaunch)
+            return (state.stopGate, state.crashOnLaunch ?? state.exitOnLaunch?(config))
         }
         let process = FakeManagedProcess(stopGate: stopGate, onExit: onExit)
         lock.withLock {

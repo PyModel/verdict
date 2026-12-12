@@ -61,6 +61,35 @@ struct ServerDomainTests {
         #expect(config.followingRecommendation(of: .decider27BQ4, physicalMemory: 128 * ModelRelease.gibibyte) == config)
     }
 
+    @Test func followingTheRecommendationStaysBelowSizesThatRanOutOfMemory() {
+        var config = ServerConfig(modelPath: "", mmprojPath: nil)
+        config.runtimeSizes = RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768)
+        config.outOfMemoryRuntime = config.runtimeSizes
+        let followed = config.followingRecommendation(of: .deciderFlash, physicalMemory: 32 * ModelRelease.gibibyte)
+        #expect(followed.runtimeSizes == RuntimeSizes(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384))
+        #expect(followed.outOfMemoryRuntime == config.outOfMemoryRuntime)
+    }
+
+    @Test func sizesThatRanOutOfMemoryAreReadWrittenAndOptional() throws {
+        let base = #"{"batchSize":16384,"contextSize":32768,"modelAlias":"a","modelPath":"/m.gguf","parallelSlots":2,"port":8080"#
+        #expect(try ServerConfig.decodeStored(from: Data((base + "}").utf8)).config.outOfMemoryRuntime == nil)
+        let unreadable = try ServerConfig.decodeStored(from: Data((base + #","outOfMemoryRuntime":"big"}"#).utf8))
+        #expect(unreadable.config.outOfMemoryRuntime == nil)
+
+        var config = ServerConfig(modelPath: "/m.gguf", mmprojPath: nil)
+        config.outOfMemoryRuntime = RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768)
+        let written = try JSONEncoder().encode(config)
+        #expect(try JSONDecoder().decode(ServerConfig.self, from: written) == config)
+    }
+
+    @Test func summaryNamesSizesThatRanOutOfMemoryOnlyWhenThereAreSome() {
+        var config = ServerConfig(modelPath: "/m/pplx-decider-flash-v1.3-Q8_0.gguf", mmprojPath: nil)
+        #expect(!config.diagnosticSummary(state: .stopped, appVersion: "1", systemVersion: "27").contains("GPU memory"))
+        config.outOfMemoryRuntime = RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768)
+        #expect(config.diagnosticSummary(state: .stopped, appVersion: "1", systemVersion: "27")
+            .contains("Ran out of GPU memory at: context 65536, parallel 2, batch 32768"))
+    }
+
     @Test func aModelOutsideTheCatalogKeepsItsSizes() {
         let config = Self.config27B(RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768))
         #expect(config.followingRecommendation(of: nil, physicalMemory: 128 * ModelRelease.gibibyte) == config)

@@ -1,4 +1,4 @@
-public struct RuntimeSizes: Hashable, Sendable {
+public struct RuntimeSizes: Codable, Hashable, Sendable {
     public var contextSize: Int
     public var parallelSlots: Int
     public var batchSize: Int
@@ -11,6 +11,10 @@ public struct RuntimeSizes: Hashable, Sendable {
 
     public var tokensPerRequest: Int {
         min(contextSize / parallelSlots, batchSize)
+    }
+
+    public func isSmaller(than other: RuntimeSizes) -> Bool {
+        (batchSize, contextSize) < (other.batchSize, other.contextSize)
     }
 }
 

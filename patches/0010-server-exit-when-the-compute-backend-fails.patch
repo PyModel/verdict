@@ -1,0 +1,152 @@
+diff --git a/common/common.cpp b/common/common.cpp
+index 5f3d594..28f66db 100644
+--- a/common/common.cpp
++++ b/common/common.cpp
+@@ -1431,7 +1431,7 @@ std::vector<llama_adapter_lora_ptr> & common_init_result::lora() {
+ }
+ 
+ // only for warmup and probe decodes, fill zeros as dummy input
+-static void common_batch_set_zero_state(common_batch & batch, const llama_model * model, std::vector<float> & zeros) {
++void common_batch_set_zero_state(common_batch & batch, const llama_model * model, std::vector<float> & zeros) {
+     zeros.assign(llama_model_n_embd_out(model), 0.0f);
+     for (int32_t i = 0; i < batch.size(); ++i) {
+         batch.set_embd_state(i, { zeros.data(), 1, zeros.size() });
+diff --git a/common/common.h b/common/common.h
+index d1ccea6..bc7dec4 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -1182,6 +1182,8 @@ struct common_batch {
+ // positions continue from the memory, last token always have output_logits set to true
+ common_batch common_batch_get_one(struct llama_context * ctx, const llama_token * tokens, int32_t n_tokens);
+ common_batch common_batch_get_one(struct llama_context * ctx, const llama_tokens & tokens);
++// only for warmup and probe decodes, fill zeros as dummy input
++void common_batch_set_zero_state(common_batch & batch, const llama_model * model, std::vector<float> & zeros);
+ 
+ // decodes a single batch of tokens for a prompt and manages session tokens
+ //
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index bd8ba31..ce6e886 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -1180,6 +1180,9 @@ private:
+ 
+     bool sleeping = false;
+ 
++    // set when the compute backend failed, see SERVER_EXIT_COMPUTE_FAILED
++    std::atomic<bool> compute_failed{false};
++
+     int64_t t_last_load_progress_ms = 0;
+ 
+     void destroy() {
+@@ -1210,6 +1213,10 @@ private:
+         } else {
+             SRV_INF("%s", "server is exiting sleeping state\n");
+             if (!load_model(params_base)) {
++                if (compute_failed) {
++                    SRV_ERR("%s", "exiting: the compute backend failed while reloading the model after sleeping\n");
++                    std::_Exit(SERVER_EXIT_COMPUTE_FAILED);
++                }
+                 GGML_ABORT("failed to reload model after sleeping");
+             }
+         }
+@@ -1524,6 +1531,26 @@ private:
+ 
+         slots.clear();
+ 
++        // the warmup and the probe below ignore a failed decode, and a server whose backend cannot decode
++        // two tokens answers every request with "Compute error." while /health says ok. on Metal the usual
++        // cause is a compute buffer for the ubatch that does not fit in GPU memory, so fail the load instead
++        {
++            std::vector<llama_token> tmp = {0, 0};
++            common_batch batch = common_batch_get_one(ctx_tgt, tmp);
++            std::vector<float> zeros;
++            common_batch_set_zero_state(batch, model_tgt, zeros);
++            const int ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.get());
++            llama_memory_clear(llama_get_memory(ctx_tgt), true);
++            llama_synchronize(ctx_tgt);
++            if (ret < -1) {
++                SRV_ERR("the compute backend failed a test decode (ret = %d) with n_ctx = %d, n_batch = %d, n_ubatch = %d; "
++                        "the GPU most likely ran out of memory, lower --ubatch-size or --ctx-size\n",
++                        ret, (int) llama_n_ctx(ctx_tgt), (int) llama_n_batch(ctx_tgt), (int) llama_n_ubatch(ctx_tgt));
++                compute_failed = true;
++                return false;
++            }
++        }
++
+         ctx_tgt_seq_rm_type = common_context_can_seq_rm(ctx_tgt);
+         if (ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_NO) {
+             SRV_WRN("%s", "speculative decoding not supported by this context\n");
+@@ -4722,6 +4749,14 @@ private:
+                     err = "Compute error.";
+                 }
+ 
++                // -3 is a failed graph compute. the Metal backend stays in its error state after a failed
++                // command buffer ("recreate the backend to recover"), so every later request would fail too:
++                // answer the current requests, then stop so a supervisor can start a fresh process
++                if (ret == -3 && !compute_failed.exchange(true)) {
++                    SRV_ERR("%s", "the compute backend failed; stopping the server so it can be restarted\n");
++                    queue_tasks.terminate();
++                }
++
+                 // TODO: handle ret == 2 (abort) when we start aborting
+ 
+                 if (!err.empty()) {
+@@ -5216,6 +5251,10 @@ void server_context::terminate() {
+     impl->queue_tasks.terminate();
+ }
+ 
++bool server_context::compute_failed() const {
++    return impl->compute_failed;
++}
++
+ llama_context * server_context::get_llama_context() const {
+     return impl->ctx_tgt;
+ }
+diff --git a/tools/server/server-context.h b/tools/server/server-context.h
+index 2c91d53..3a503de 100644
+--- a/tools/server/server-context.h
++++ b/tools/server/server-context.h
+@@ -62,6 +62,11 @@ struct server_context_meta {
+ 
+ using server_state_callback_t = std::function<void(server_state, json /* payload */)>;
+ 
++// exit status of a server whose compute backend failed: it cannot run a decode with these sizes (most
++// often the GPU ran out of memory for the ubatch), or a decode failed in a way the backend cannot recover
++// from, such as a Metal command buffer error. a supervisor can restart it, with smaller sizes if it never loaded
++constexpr int SERVER_EXIT_COMPUTE_FAILED = 75;
++
+ struct server_context {
+     std::unique_ptr<server_context_impl> impl;
+ 
+@@ -78,6 +83,9 @@ struct server_context {
+     // terminate main loop (will unblock start_loop)
+     void terminate();
+ 
++    // true once the compute backend failed, see SERVER_EXIT_COMPUTE_FAILED
++    bool compute_failed() const;
++
+     // get the underlaying llama_context, can return nullptr if sleeping
+     // not thread-safe, should only be used from the main thread
+     llama_context * get_llama_context() const;
+diff --git a/tools/server/server.cpp b/tools/server/server.cpp
+index a2b7025..9ff4940 100644
+--- a/tools/server/server.cpp
++++ b/tools/server/server.cpp
+@@ -700,7 +700,7 @@ static int server_run_instance(common_params & params, server_role & role, commo
+         clean_up();
+         ctx_http.join();
+         SRV_ERR("%s", "exiting due to model loading error\n");
+-        return 1;
++        return ctx_server.compute_failed() ? SERVER_EXIT_COMPUTE_FAILED : 1;
+     }
+ 
+     routes.update_meta(ctx_server);
+@@ -752,7 +752,7 @@ static int server_run_instance(common_params & params, server_role & role, commo
+         common_memory_breakdown_print(ll_ctx);
+     }
+ 
+-    return 0;
++    return ctx_server.compute_failed() ? SERVER_EXIT_COMPUTE_FAILED : 0;
+ }
+ 
+ //

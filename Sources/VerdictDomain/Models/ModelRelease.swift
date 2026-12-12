@@ -279,6 +279,12 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
         runtimeTiers.defaults(forPhysicalMemory: bytes)
     }
 
+    public func runtimeDefaults(forPhysicalMemory bytes: UInt64, below outOfMemory: RuntimeSizes?) -> ModelRuntimeDefaults {
+        let defaults = runtimeDefaults(forPhysicalMemory: bytes)
+        guard let outOfMemory, !defaults.sizes.isSmaller(than: outOfMemory) else { return defaults }
+        return smallerRuntime(than: outOfMemory) ?? defaults
+    }
+
     var runtimeTiers: RuntimeTiers {
         if id == Self.clef2Q4.id || id == Self.clef2Q8.id {
             let wideFrom: UInt64 = id == Self.clef2Q4.id ? 64 : 96
@@ -302,9 +308,15 @@ public struct ModelRelease: Hashable, Identifiable, Sendable {
             )
         }
         return RuntimeTiers(
-            below: [(16, small)],
+            below: [(16, small), (24, ModelRuntimeDefaults(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384, kvCacheType: .q8_0))],
             otherwise: ModelRuntimeDefaults(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768, kvCacheType: .f16)
         )
+    }
+
+    public func smallerRuntime(than sizes: RuntimeSizes) -> ModelRuntimeDefaults? {
+        runtimeTiers.all
+            .filter { $0.sizes.isSmaller(than: sizes) }
+            .max { $0.sizes.isSmaller(than: $1.sizes) }
     }
 
     public func folder(in root: URL) -> URL {

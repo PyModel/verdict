@@ -18,6 +18,7 @@ public final class ServerSupervisor {
         let token: UUID
         let process: any ManagedProcess
         let imagesEnabled: Bool
+        var becameReady = false
     }
 
     private enum ConfigStatus {
@@ -199,12 +200,13 @@ public final class ServerSupervisor {
             }
             release.apply(to: &config, folder: folder)
             release.applyRuntimeDefaults(to: &config, physicalMemory: memory)
+            config.outOfMemoryRuntime = nil
         }
     }
 
     public var recommendedRuntime: RuntimeSizes? {
         guard let release = catalogRelease(for: config) else { return nil }
-        let recommended = release.runtimeDefaults(forPhysicalMemory: system.physicalMemoryBytes).sizes
+        let recommended = release.runtimeDefaults(forPhysicalMemory: system.physicalMemoryBytes, below: config.outOfMemoryRuntime).sizes
         return recommended == config.runtimeSizes ? nil : recommended
     }
 
@@ -212,7 +214,7 @@ public final class ServerSupervisor {
         let memory = system.physicalMemoryBytes
         updateConfig { config in
             guard let release = catalogRelease(for: config) else { return }
-            config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: memory).sizes
+            config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: memory, below: config.outOfMemoryRuntime).sizes
             config.runtimeTuning = .automatic
         }
     }
@@ -245,6 +247,7 @@ public final class ServerSupervisor {
             config.modelPath = path
             config.mmprojPath = projector?.path(percentEncoded: false)
             config.modelAlias = name.alias
+            config.outOfMemoryRuntime = nil
         }
         return nil
     }
@@ -408,9 +411,13 @@ public final class ServerSupervisor {
     }
 
     private func processExited(token: UUID, status: Int32) {
-        guard running?.token == token else { return }
+        guard let handle = running, handle.token == token else { return }
         cancelBackgroundWork()
         _ = detachProcess()
+        if status == InferenceExitStatus.computeFailed, !handle.becameReady {
+            lowerRuntimeAfterComputeFailure()
+            return
+        }
         guard crashRestarts < Self.maxCrashRestarts else {
             state = .failed("Server stopped (exit \(status)) after \(Self.maxCrashRestarts) restarts, see log")
             return
@@ -423,6 +430,29 @@ public final class ServerSupervisor {
             guard !Task.isCancelled else { return }
             self?.launch()
         }
+    }
+
+    private func lowerRuntimeAfterComputeFailure() {
+        let failed = config.runtimeSizes
+        let reason = "The GPU ran out of memory loading the model with a context of \(failed.contextSize.formatted()) tokens and a batch of \(failed.batchSize.formatted()). "
+            + "Lower contextSize and batchSize in config.json, or choose a smaller model. See the server log."
+        guard config.runtimeTuning == .automatic,
+              ModelRelease.verdictChosenRuntimeSizes.contains(failed),
+              let release = catalogRelease(for: config),
+              let lower = release.smallerRuntime(than: failed) else {
+            state = .failed(reason)
+            return
+        }
+        updateConfig { config in
+            config.outOfMemoryRuntime = failed
+            config.runtimeSizes = lower.sizes
+        }
+        guard configError == nil else {
+            state = .failed(reason)
+            return
+        }
+        configNotice = "The GPU ran out of memory with a batch of \(failed.batchSize.formatted()) tokens, "
+            + "so Verdict now uses a batch of \(config.batchSize.formatted()) and a context of \(config.contextSize.formatted())."
     }
 
     private func pollHealth(token: UUID) {
@@ -440,6 +470,7 @@ public final class ServerSupervisor {
                 guard !Task.isCancelled, let self, let running = self.running, running.token == token else { return }
                 switch health {
                 case .ready, .asleep:
+                    self.running?.becameReady = true
                     self.crashRestarts = 0
                     self.loadingNotice = nil
                     self.isAsleep = health == .asleep
