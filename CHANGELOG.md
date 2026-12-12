@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/PyModel/verdict/compare/v0.16.0...v0.17.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **app:** point the GPU memory error at Use Recommended ([#83](https://github.com/PyModel/verdict/issues/83)) ([a0b0101](https://github.com/PyModel/verdict/commit/a0b01010961bae5f563abf84d7e1c4230682c021))
+
 ## [0.16.0](https://github.com/PyModel/verdict/compare/v0.15.0...v0.16.0) (2026-12-12)
 
 
