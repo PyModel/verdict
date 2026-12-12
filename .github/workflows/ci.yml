@@ -45,6 +45,8 @@ jobs:
         run: Scripts/check_workflows.sh
       - name: Test waits outlast a busy main actor
         run: Scripts/check_test_waits.sh
+      - name: Swift package flags
+        run: python3 -I -B Scripts/test_package_app.py
       - name: No comments
         run: |
           python3 -I -B Scripts/test_find_comments.py

@@ -42,3 +42,13 @@ The app ships without weights. Flash remains the default.
 - `VERDICT_NETWORK_TESTS=1 Scripts/test.sh` passed all four suites. The interactive Keychain test stayed off.
 - Checked both README headers, examples, diagrams, local links and ten slides. The public PyModel profile renders all five Verdict slides at desktop and phone widths.
 - PR #70 review. Setup now lists the actions for detected models. With a temporary directory inside a checkout, the old patch check let a missing health patch reach CMake. An independent Git snapshot rejected the missing patch and a modified file. The complete nine-patch build passed in the same directory.
+
+## Debug package reuse
+
+- [x] Match the Swift test flags in debug builds. Keep release flags and the macOS deployment target.
+- [x] Test both Swift commands and their failure paths. Check the previous platform flag fix.
+- [x] Compare three warm package and test cycles per version against `77dcf72`. Verify signed bundles and source invalidation.
+
+- `python3 -I -B Scripts/test_package_app.py` checks 12 cases. Before `f884b56`, all missed the platform flags. On `77dcf72`, only four debug cases failed.
+- Both commands read the same flags. Only debug adds `-warnings-as-errors`. Each simulated failure kept the previous app. A real Swift warning also stopped packaging before replacing the signed executable.
+- On Swift 6.4.2, the median warm cycle fell from 22.533 s to 10.474 s. Each step changed 123 of 323 object files before and zero after. All six signed bundles targeted macOS 14.0 with SDK 27.2.

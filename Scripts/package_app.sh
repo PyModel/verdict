@@ -30,9 +30,12 @@ if [[ ! -x "$SERVER" ]]; then
 fi
 
 SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
-LINK_FLAGS=(-Xlinker -platform_version -Xlinker macos -Xlinker "$MACOS_MIN_VERSION" -Xlinker "$SDK_VERSION")
-swift build -c "$CONF" "${LINK_FLAGS[@]}"
-BIN_DIR=$(swift build -c "$CONF" "${LINK_FLAGS[@]}" --show-bin-path)
+BUILD_FLAGS=(-c "$CONF" -Xlinker -platform_version -Xlinker macos -Xlinker "$MACOS_MIN_VERSION" -Xlinker "$SDK_VERSION")
+if [[ "$CONF" == debug ]]; then
+  BUILD_FLAGS+=(-Xswiftc -warnings-as-errors)
+fi
+swift build "${BUILD_FLAGS[@]}"
+BIN_DIR=$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)
 
 FEED_URL="https://verdict.pymodel.com/appcast.xml"
 SPARKLE_PUBLIC_KEY=${SPARKLE_PUBLIC_KEY:-$(tr -d '[:space:]' < "$ROOT/Resources/sparkle-public-ed-key" 2>/dev/null || true)}
