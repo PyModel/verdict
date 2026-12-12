@@ -25,6 +25,27 @@ struct FileStoresTests {
         #expect(try String(contentsOf: url, encoding: .utf8) == "not json")
     }
 
+    @Test func aConditionalConfigSavePreservesChangedOrUnreadableFiles() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "config.json")
+        let initial = ServerConfig(modelPath: "/model.gguf", mmprojPath: nil)
+        let store = FileServerConfigStore(fileURL: url, defaultConfig: initial)
+        let original = try store.load().config
+        var fallback = original
+        fallback.recordOutOfMemory()
+        fallback.runtimeSizes = RuntimeSizes(contextSize: 32_768, parallelSlots: 2, batchSize: 16_384)
+        #expect(try store.save(fallback, replacing: original))
+        #expect(try store.load().config == fallback)
+        let bytes = try Data(contentsOf: url)
+        #expect(try !store.save(original, replacing: original))
+        #expect(try Data(contentsOf: url) == bytes)
+
+        try Data("not json".utf8).write(to: url)
+        #expect(throws: (any Error).self) { try store.save(original, replacing: fallback) }
+        #expect(try String(contentsOf: url, encoding: .utf8) == "not json")
+    }
+
     @Test func secretStoreCreatesPrivateKeysAndValidatesPasswords() throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

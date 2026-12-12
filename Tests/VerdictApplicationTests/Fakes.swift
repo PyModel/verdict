@@ -24,6 +24,7 @@ final class InMemoryConfigStore: ServerConfigStore, @unchecked Sendable {
 
     private struct State {
         var config: ServerConfig?
+        var editAfterLoad: ServerConfig?
         var loadError: (any Error)?
         var saveError: (any Error)?
         var saveCount = 0
@@ -43,6 +44,10 @@ final class InMemoryConfigStore: ServerConfigStore, @unchecked Sendable {
         lock.withLock { $0.saveCount }
     }
 
+    func editAfterNextLoad(_ config: ServerConfig) {
+        lock.withLock { $0.editAfterLoad = config }
+    }
+
     func setLoadError(_ error: (any Error)?) {
         lock.withLock { $0.loadError = error }
     }
@@ -58,7 +63,13 @@ final class InMemoryConfigStore: ServerConfigStore, @unchecked Sendable {
     func load() throws -> StoredServerConfig {
         try lock.withLock { state in
             if let error = state.loadError { throw error }
-            if let config = state.config { return StoredServerConfig(config: config, repairs: state.repairs) }
+            if let config = state.config {
+                if let edit = state.editAfterLoad {
+                    state.config = edit
+                    state.editAfterLoad = nil
+                }
+                return StoredServerConfig(config: config, repairs: state.repairs)
+            }
             let created = ServerConfig.defaultConfig(modelsRoot: URL(filePath: "/models"), physicalMemory: 64 * ModelRelease.gibibyte)
             state.config = created
             return StoredServerConfig(config: created)
@@ -70,10 +81,20 @@ final class InMemoryConfigStore: ServerConfigStore, @unchecked Sendable {
     }
 
     func save(_ config: ServerConfig) throws {
+        _ = try write(config, replacing: nil)
+    }
+
+    func save(_ config: ServerConfig, replacing expected: ServerConfig) throws -> Bool {
+        try write(config, replacing: expected)
+    }
+
+    private func write(_ config: ServerConfig, replacing expected: ServerConfig?) throws -> Bool {
         try lock.withLock { state in
+            if let expected, state.config != expected { return false }
             if let error = state.saveError { throw error }
             state.config = config
             state.saveCount += 1
+            return true
         }
     }
 }

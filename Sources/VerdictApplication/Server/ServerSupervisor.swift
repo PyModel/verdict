@@ -18,11 +18,11 @@ public final class ServerSupervisor {
         let token: UUID
         let process: any ManagedProcess
         let imagesEnabled: Bool
-        var becameReady = false
+        var readySince: ContinuousClock.Instant?
     }
 
     private enum ConfigStatus {
-        case loaded
+        case loaded(ServerConfig)
         case unreadable(String)
     }
 
@@ -35,7 +35,7 @@ public final class ServerSupervisor {
     private let crashRestartDelay: Duration
     private let healthPolicy: HealthPolicy
 
-    private var configStatus: ConfigStatus = .loaded
+    private var configStatus: ConfigStatus
     private var running: RunningHandle?
     private var stoppingProcesses: [any ManagedProcess] = []
     private var healthTask: Task<Void, Never>?
@@ -62,7 +62,9 @@ public final class ServerSupervisor {
         self.stopGracePeriod = stopGracePeriod
         self.crashRestartDelay = crashRestartDelay
         self.healthPolicy = healthPolicy
-        self.config = ServerConfig.defaultConfig(modelsRoot: modelStorage.root, physicalMemory: system.physicalMemoryBytes)
+        let initial = ServerConfig.defaultConfig(modelsRoot: modelStorage.root, physicalMemory: system.physicalMemoryBytes)
+        self.config = initial
+        self.configStatus = .loaded(initial)
         loadConfig()
     }
 
@@ -200,13 +202,12 @@ public final class ServerSupervisor {
             }
             release.apply(to: &config, folder: folder)
             release.applyRuntimeDefaults(to: &config, physicalMemory: memory)
-            config.outOfMemoryRuntime = nil
         }
     }
 
     public var recommendedRuntime: RuntimeSizes? {
         guard let release = catalogRelease(for: config) else { return nil }
-        let recommended = release.runtimeDefaults(forPhysicalMemory: system.physicalMemoryBytes, below: config.outOfMemoryRuntime).sizes
+        let recommended = release.runtimeDefaults(forPhysicalMemory: system.physicalMemoryBytes, below: config.failedRuntimeSizes).sizes
         return recommended == config.runtimeSizes ? nil : recommended
     }
 
@@ -214,7 +215,7 @@ public final class ServerSupervisor {
         let memory = system.physicalMemoryBytes
         updateConfig { config in
             guard let release = catalogRelease(for: config) else { return }
-            config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: memory, below: config.outOfMemoryRuntime).sizes
+            config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: memory, below: config.failedRuntimeSizes).sizes
             config.runtimeTuning = .automatic
         }
     }
@@ -247,7 +248,6 @@ public final class ServerSupervisor {
             config.modelPath = path
             config.mmprojPath = projector?.path(percentEncoded: false)
             config.modelAlias = name.alias
-            config.outOfMemoryRuntime = nil
         }
         return nil
     }
@@ -358,11 +358,20 @@ public final class ServerSupervisor {
     private func loadConfig() {
         do {
             let stored = try configStore.load()
-            config = followingRecommendation(stored.config)
-            configNotice = stored.repairs.isEmpty ? nil : stored.repairs.joined(separator: " ")
-            configStatus = .loaded
-            if config != stored.config {
-                saveFollowedRecommendation()
+            applyStoredConfig(stored)
+            guard config != stored.config else { return }
+
+            let saved: Bool
+            do {
+                saved = try configStore.save(config, replacing: stored.config)
+            } catch {
+                configError = "Could not save the recommended context: \(error.localizedDescription)"
+                return
+            }
+            if saved {
+                configStatus = .loaded(config)
+            } else {
+                applyStoredConfig(try configStore.load())
             }
         } catch {
             let reason = "Config file unreadable: \(error.localizedDescription)"
@@ -371,15 +380,11 @@ public final class ServerSupervisor {
         }
     }
 
-    private func saveFollowedRecommendation() {
-        do {
-            var latest = try configStore.load().config
-            latest.runtimeSizes = followingRecommendation(latest).runtimeSizes
-            try configStore.save(latest)
-            configError = nil
-        } catch {
-            configError = "Could not save the recommended context: \(error.localizedDescription)"
-        }
+    private func applyStoredConfig(_ stored: StoredServerConfig) {
+        config = followingRecommendation(stored.config)
+        configNotice = stored.repairs.isEmpty ? nil : stored.repairs.joined(separator: " ")
+        configStatus = .loaded(stored.config)
+        configError = nil
     }
 
     private func updateConfig(_ change: (inout ServerConfig) -> Void) {
@@ -414,9 +419,13 @@ public final class ServerSupervisor {
         guard let handle = running, handle.token == token else { return }
         cancelBackgroundWork()
         _ = detachProcess()
-        if status == InferenceExitStatus.computeFailed, !handle.becameReady {
-            lowerRuntimeAfterComputeFailure()
+        if status == InferenceExitStatus.startupOutOfMemory {
+            lowerRuntimeAfterStartupOutOfMemory()
             return
+        }
+        if let readySince = handle.readySince,
+           status != InferenceExitStatus.computeFailed || ContinuousClock.now - readySince >= healthPolicy.stableRuntimeInterval {
+            crashRestarts = 0
         }
         guard crashRestarts < Self.maxCrashRestarts else {
             state = .failed("Server stopped (exit \(status)) after \(Self.maxCrashRestarts) restarts, see log")
@@ -432,35 +441,36 @@ public final class ServerSupervisor {
         }
     }
 
-    private func lowerRuntimeAfterComputeFailure() {
-        let launched = config
-        let failed = launched.runtimeSizes
+    private func lowerRuntimeAfterStartupOutOfMemory() {
+        let failed = config.runtimeSizes
         let reason = "The GPU ran out of memory loading the model with a context of \(failed.contextSize.formatted()) tokens and a batch of \(failed.batchSize.formatted()). "
             + "Lower contextSize and batchSize in config.json, or choose a smaller model. See the server log."
-        guard config.runtimeTuning == .automatic,
-              ModelRelease.verdictChosenRuntimeSizes.contains(failed),
-              let release = catalogRelease(for: config),
-              let lower = release.smallerRuntime(than: failed) else {
-            state = .failed(reason)
-            return
-        }
-        guard let stored = try? followingRecommendation(configStore.load().config),
-              stored.modelPath == launched.modelPath,
-              stored.runtimeTuning == launched.runtimeTuning,
-              stored.runtimeSizes == failed else {
+        do {
+            let stored = try configStore.load().config
+            guard case .loaded(let original) = configStatus, stored == original else {
+                restart()
+                return
+            }
+            guard config.runtimeTuning == .automatic,
+                  ModelRelease.verdictChosenRuntimeSizes.contains(failed),
+                  let release = catalogRelease(for: config),
+                  let lower = release.smallerRuntime(than: failed) else {
+                state = .failed(reason)
+                return
+            }
+            var fallback = config
+            fallback.recordOutOfMemory()
+            fallback.runtimeSizes = lower.sizes
+            let saved = try configStore.save(fallback, replacing: stored)
+            configError = nil
             restart()
-            return
-        }
-        updateConfig { config in
-            config.outOfMemoryRuntime = failed
-            config.runtimeSizes = lower.sizes
-        }
-        guard configError == nil else {
+            guard saved, config == fallback else { return }
+            configNotice = "The GPU ran out of memory with a batch of \(failed.batchSize.formatted()) tokens, "
+                + "so Verdict now uses a batch of \(config.batchSize.formatted()) and a context of \(config.contextSize.formatted())."
+        } catch {
+            configError = "Could not update config: \(error.localizedDescription)"
             state = .failed(reason)
-            return
         }
-        configNotice = "The GPU ran out of memory with a batch of \(failed.batchSize.formatted()) tokens, "
-            + "so Verdict now uses a batch of \(config.batchSize.formatted()) and a context of \(config.contextSize.formatted())."
     }
 
     private func pollHealth(token: UUID) {
@@ -478,8 +488,7 @@ public final class ServerSupervisor {
                 guard !Task.isCancelled, let self, let running = self.running, running.token == token else { return }
                 switch health {
                 case .ready, .asleep:
-                    self.running?.becameReady = true
-                    self.crashRestarts = 0
+                    self.running?.readySince = clock.now
                     self.loadingNotice = nil
                     self.isAsleep = health == .asleep
                     self.state = .ready(images: running.imagesEnabled)

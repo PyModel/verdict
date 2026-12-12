@@ -226,6 +226,19 @@ struct ServerSupervisorTests {
         #expect(fixture.supervisor.recommendedRuntime == nil)
     }
 
+    @Test func anEditWhileSavingRecommendedSizesIsUsedForTheLaunch() async {
+        let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide))
+        fixture.configStore.savedConfig = Self.catalogConfig(.deciderFlash, sizes: Self.flashSmall)
+        var edited = Self.catalogConfig(.deciderFlash, sizes: Self.flashMiddle)
+        edited.runtimeTuning = .manual
+        fixture.configStore.editAfterNextLoad(edited)
+        fixture.supervisor.restart()
+        await fixture.supervisor.waitForPendingRestart()
+        #expect(fixture.runtime.launches.last?.config == edited)
+        #expect(fixture.configStore.saveCount == 0)
+        fixture.supervisor.stop()
+    }
+
     @Test func aFailedSaveOfTheFollowedSizesStillLaunchesWithThem() throws {
         let legacy = Self.catalogConfig(.decider27BQ4, sizes: RuntimeSizes(contextSize: 65_536, parallelSlots: 2, batchSize: 32_768))
         let configStore = InMemoryConfigStore(initial: legacy)
@@ -427,7 +440,7 @@ struct ServerSupervisorTests {
 
     @Test func aServerThatRunsOutOfGPUMemoryWhileLoadingRestartsWithTheNextSmallerSizes() async throws {
         let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 32 * ModelRelease.gibibyte)
-        fixture.runtime.exitOnLaunch = { $0.batchSize > 16_384 ? InferenceExitStatus.computeFailed : nil }
+        fixture.runtime.exitOnLaunch = { $0.batchSize > 16_384 ? InferenceExitStatus.startupOutOfMemory : nil }
         fixture.supervisor.start()
 
         #expect(await eventually { fixture.runtime.launches.count == 2 })
@@ -436,7 +449,7 @@ struct ServerSupervisorTests {
         #expect(fixture.runtime.launches.map(\.config.runtimeSizes) == [Self.flashWide, Self.flashMiddle])
         let saved = try fixture.configStore.loadOrCreate()
         #expect(saved.runtimeSizes == Self.flashMiddle)
-        #expect(saved.outOfMemoryRuntime == Self.flashWide)
+        #expect(saved.failedRuntimeSizes == Self.flashWide)
         #expect(saved.runtimeTuning == .automatic)
         #expect(fixture.supervisor.configNotice == "The GPU ran out of memory with a batch of \(32_768.formatted()) tokens, "
             + "so Verdict now uses a batch of \(16_384.formatted()) and a context of \(32_768.formatted()).")
@@ -450,7 +463,7 @@ struct ServerSupervisorTests {
 
     @Test func aServerThatRunsOutOfGPUMemoryAtEverySizeFailsWithTheReason() async {
         let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 32 * ModelRelease.gibibyte)
-        fixture.runtime.exitOnLaunch = { _ in InferenceExitStatus.computeFailed }
+        fixture.runtime.exitOnLaunch = { _ in InferenceExitStatus.startupOutOfMemory }
         fixture.supervisor.start()
 
         let reason = ServerState.failed("The GPU ran out of memory loading the model with a context of \(16_384.formatted()) tokens and a batch of \(16_384.formatted()). "
@@ -464,7 +477,7 @@ struct ServerSupervisorTests {
         var config = Self.catalogConfig(.deciderFlash, sizes: tuning == .manual ? Self.flashWide : RuntimeSizes(contextSize: 50_000, parallelSlots: 2, batchSize: 25_000))
         config.runtimeTuning = tuning
         let fixture = makeFixture(config: config, physicalMemory: 32 * ModelRelease.gibibyte)
-        fixture.runtime.exitOnLaunch = { _ in InferenceExitStatus.computeFailed }
+        fixture.runtime.exitOnLaunch = { _ in InferenceExitStatus.startupOutOfMemory }
         fixture.supervisor.start()
 
         #expect(await eventually { if case .failed = fixture.supervisor.state { true } else { false } })
@@ -480,13 +493,159 @@ struct ServerSupervisorTests {
         var edited = Self.catalogConfig(.deciderFlash, sizes: RuntimeSizes(contextSize: 20_000, parallelSlots: 1, batchSize: 20_000))
         edited.runtimeTuning = .manual
         try fixture.configStore.save(edited)
-        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.computeFailed)
+        fixture.runtime.launches[0].process.simulateCrash(status: 75)
 
         #expect(await eventually { fixture.runtime.launches.count == 2 })
         #expect(fixture.runtime.launches[1].config.runtimeSizes == edited.runtimeSizes)
         #expect(try fixture.configStore.loadOrCreate() == edited)
         #expect(fixture.supervisor.configNotice == nil)
         fixture.supervisor.stop()
+    }
+
+    @Test(arguments: [RuntimeTuning.manual, .automatic])
+    func anEditIsLaunchedEvenIfTheFailedSizesWerePinnedOrAtTheFloor(tuning: RuntimeTuning) async throws {
+        var initial = Self.catalogConfig(.deciderFlash, sizes: tuning == .manual ? Self.flashWide : Self.flashSmall)
+        initial.runtimeTuning = tuning
+        let fixture = makeFixture(config: initial, physicalMemory: 8 * ModelRelease.gibibyte)
+        fixture.supervisor.start()
+        var edited = initial
+        edited.runtimeTuning = .manual
+        edited.runtimeSizes = RuntimeSizes(contextSize: 8192, parallelSlots: 1, batchSize: 8192)
+        try fixture.configStore.save(edited)
+        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.startupOutOfMemory)
+        #expect(await eventually { fixture.runtime.launches.count == 2 })
+        #expect(fixture.runtime.launches.last?.config == edited)
+        #expect(fixture.configStore.saveCount == 1)
+        fixture.supervisor.stop()
+    }
+
+    @Test func anAutomaticSizeEditIsReevaluatedBeforeApplyingAnyFallback() async throws {
+        let initial = Self.catalogConfig(.deciderFlash, sizes: Self.flashWide)
+        let fixture = makeFixture(config: initial)
+        fixture.supervisor.start()
+        fixture.configStore.savedConfig = Self.catalogConfig(.deciderFlash, sizes: Self.flashMiddle)
+        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.startupOutOfMemory)
+        try #require(await eventually { fixture.runtime.launches.count == 2 })
+        #expect(fixture.runtime.launches.last?.config == initial)
+        #expect(try fixture.configStore.loadOrCreate() == initial)
+        #expect(fixture.supervisor.configNotice == nil)
+        fixture.supervisor.stop()
+    }
+
+    @Test func anUnwritableFallbackLeavesTheConfigIntactAndStops() async throws {
+        let initial = Self.catalogConfig(.deciderFlash, sizes: Self.flashWide)
+        let fixture = makeFixture(config: initial)
+        fixture.configStore.setSaveError(CocoaError(.fileWriteNoPermission))
+        fixture.supervisor.start()
+        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.startupOutOfMemory)
+        #expect(await eventually { if case .failed = fixture.supervisor.state { true } else { false } })
+        #expect(fixture.supervisor.configError?.hasPrefix("Could not update config") == true)
+        #expect(fixture.supervisor.configNotice == nil)
+        #expect(fixture.runtime.launches.count == 1)
+        #expect(try fixture.configStore.loadOrCreate() == initial)
+    }
+
+    @Test func aConfigEditBetweenTheOutOfMemoryCheckAndSaveWins() async throws {
+        let initial = Self.catalogConfig(.deciderFlash, sizes: Self.flashWide)
+        let fixture = makeFixture(config: initial)
+        fixture.supervisor.start()
+        var edited = initial
+        edited.runtimeTuning = .manual
+        edited.runtimeSizes = Self.flashSmall
+        fixture.configStore.editAfterNextLoad(edited)
+        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.startupOutOfMemory)
+        #expect(await eventually { fixture.runtime.launches.count == 2 })
+        #expect(fixture.runtime.launches.last?.config == edited)
+        #expect(try fixture.configStore.loadOrCreate() == edited)
+        #expect(fixture.configStore.saveCount == 0)
+        #expect(fixture.supervisor.configNotice == nil)
+        fixture.supervisor.stop()
+    }
+
+    @Test(arguments: [true, false])
+    func changingTheProjectorOrCacheInvalidatesTheFailedLaunch(changeProjector: Bool) async throws {
+        let initial = Self.catalogConfig(.deciderFlash, sizes: Self.flashWide)
+        let fixture = makeFixture(config: initial)
+        fixture.supervisor.start()
+        var edited = initial
+        if changeProjector {
+            edited.mmprojPath = nil
+        } else {
+            edited.kvCacheType = .q8_0
+        }
+        try fixture.configStore.save(edited)
+        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.startupOutOfMemory)
+        #expect(await eventually { fixture.runtime.launches.count == 2 })
+        #expect(fixture.runtime.launches.last?.config == edited)
+        #expect(try fixture.configStore.loadOrCreate() == edited)
+        #expect(fixture.supervisor.configNotice == nil)
+        fixture.supervisor.stop()
+    }
+
+    @Test func aComputeFailureBeforeTheFirstHealthResponsePreservesSizes() async throws {
+        let initial = Self.catalogConfig(.deciderFlash, sizes: Self.flashWide)
+        let fixture = makeFixture(config: initial)
+        fixture.supervisor.start()
+        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.computeFailed)
+        #expect(await eventually { fixture.runtime.launches.count == 2 })
+        #expect(fixture.runtime.launches.last?.config == initial)
+        #expect(try fixture.configStore.loadOrCreate() == initial)
+        #expect(fixture.configStore.saveCount == 0)
+        fixture.supervisor.stop()
+    }
+
+    @Test func anImmediateComputeCrashAfterEachReadyResponseExhaustsTheRestartBudget() async throws {
+        let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide))
+        fixture.runtime.healthy = true
+        fixture.supervisor.start()
+        for launch in 1...(1 + ServerSupervisor.maxCrashRestarts) {
+            try #require(await eventually { fixture.runtime.launches.count == launch && fixture.supervisor.state.isReady })
+            fixture.runtime.launches[launch - 1].process.simulateCrash(status: 76)
+        }
+        #expect(await eventually { fixture.supervisor.state == .failed("Server stopped (exit 76) after 3 restarts, see log") })
+        #expect(fixture.runtime.launches.count == 4)
+        #expect(fixture.configStore.saveCount == 0)
+        fixture.supervisor.stop()
+    }
+
+    @Test(arguments: [InferenceExitStatus.computeFailed, Int32(3)])
+    func aStableComputeRunOrANormalReadyExitResetsTheRestartBudget(status: Int32) async throws {
+        var policy = HealthPolicy.fast
+        if status == InferenceExitStatus.computeFailed { policy.stableRuntimeInterval = .zero }
+        let fixture = makeFixture(healthPolicy: policy)
+        fixture.runtime.healthy = true
+        fixture.supervisor.start()
+        for launch in 1...(1 + ServerSupervisor.maxCrashRestarts) {
+            try #require(await eventually { fixture.runtime.launches.count == launch && fixture.supervisor.state.isReady })
+            fixture.runtime.launches[launch - 1].process.simulateCrash(status: status)
+        }
+        #expect(await eventually { fixture.runtime.launches.count == 5 && fixture.supervisor.state.isReady })
+        fixture.supervisor.stop()
+    }
+
+    @Test func aDifferentModelInConfigJSONDoesNotInheritThePreviousMemoryLimit() async throws {
+        var flash = Self.catalogConfig(.deciderFlash, sizes: Self.flashWide)
+        flash.recordOutOfMemory()
+        flash.runtimeSizes = Self.flashMiddle
+        let model = Self.catalogConfig(.decider27BQ4, sizes: Self.flashMiddle)
+        let encoded = try JSONEncoder().encode(flash)
+        var edited = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        edited["modelPath"] = model.modelPath
+        edited["mmprojPath"] = model.mmprojPath
+        edited["modelAlias"] = model.modelAlias
+        var decoded = try ServerConfig.decodeStored(from: JSONSerialization.data(withJSONObject: edited)).config
+        #expect(decoded.failedRuntimeSizes == nil)
+        let wide = RuntimeSizes(contextSize: 131_072, parallelSlots: 2, batchSize: 65_536)
+        let memory = 128 * ModelRelease.gibibyte
+        let automatic = makeFixture(config: decoded, physicalMemory: memory)
+        #expect(automatic.supervisor.config.runtimeSizes == wide)
+        decoded.runtimeTuning = .manual
+        let manual = makeFixture(config: decoded, physicalMemory: memory)
+        #expect(manual.supervisor.recommendedRuntime == wide)
+        manual.supervisor.useRecommendedRuntime()
+        await manual.supervisor.waitForPendingRestart()
+        #expect(try manual.configStore.loadOrCreate().runtimeSizes == wide)
+        manual.supervisor.stop()
     }
 
     @Test func aComputeFailureAfterTheServerWasReadyRestartsItWithTheSameSizes() async throws {
@@ -498,17 +657,18 @@ struct ServerSupervisorTests {
         fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.computeFailed)
         #expect(await eventually { fixture.runtime.launches.count == 2 && fixture.supervisor.state.isReady })
         #expect(fixture.runtime.launches[1].config.runtimeSizes == Self.flashWide)
-        #expect(try fixture.configStore.loadOrCreate().outOfMemoryRuntime == nil)
+        #expect(try fixture.configStore.loadOrCreate().failedRuntimeSizes == nil)
         fixture.supervisor.stop()
     }
 
     @Test func choosingAnotherModelForgetsTheSizesThatRanOutOfMemory() async throws {
-        var config = Self.catalogConfig(.deciderFlash, sizes: Self.flashMiddle)
-        config.outOfMemoryRuntime = Self.flashWide
+        var config = Self.catalogConfig(.deciderFlash, sizes: Self.flashWide)
+        config.recordOutOfMemory()
+        config.runtimeSizes = Self.flashMiddle
         let fixture = makeFixture(config: config, physicalMemory: 128 * ModelRelease.gibibyte)
         fixture.supervisor.useModel(.decider27BQ4)
         await fixture.supervisor.waitForPendingRestart()
-        #expect(try fixture.configStore.loadOrCreate().outOfMemoryRuntime == nil)
+        #expect(try fixture.configStore.loadOrCreate().failedRuntimeSizes == nil)
         fixture.supervisor.stop()
     }
 

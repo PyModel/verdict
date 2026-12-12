@@ -81,17 +81,27 @@ open build/Verdict.app
 7. the sleep state in `/health` (`"sleeping": true` while the idle model is unloaded)
 8. isolated questions for Decider v1.3: `"mode": "isolated"` reads the state once for all the questions of a request
 9. Clef 2 support: the joint decision head on the Qwen4Exp (Qwen4 MoE) backbone with stateless QSA sparse attention beyond 2,048 tokens, stateless PLE n-gram lookup, native Qwen4 tiktoken conversion, vision pixel limits and up to 32 images per request
+10. Metal completion checks before readiness and scoring, with error responses for queued requests on compute failure
 
 The script stamps `build/llama.cpp` with the pinned commit and a hash of the patches, and fetches a fresh patched
 checkout whenever either changes. It builds one static arm64 binary targeting macOS 14+ and fails if the binary links
-anything outside macOS system libraries or lacks the patched `/v1/decisions` route, MACaQ support, isolated mode and
-Clef 2 support.
+anything outside macOS system libraries or lacks the patched `/v1/decisions` route, MACaQ support, isolated mode,
+Clef 2 support or the Metal completion check. It rejects binaries that contain the Metal test harness.
 To build from a llama.cpp checkout you already have, apply every patch in `patches/` to it and set `LLAMA_DIR`;
 the script checks that the patches are applied, never changes that checkout's sources, and builds into its `build-verdict` folder.
 After changing the patches, run `python3 -I Scripts/check_isolated_mode.py http://127.0.0.1:<port>` against a server
 running Decider v1.3. It checks single-question agreement and multi-question drift.
 For Clef 2, run `python3 -I Scripts/check_clef2.py http://127.0.0.1:8012` with the projector and default slot and batch settings.
 Use the server’s actual port. This checks joint scoring, sparse attention, the image limit, and recovery after oversized requests.
+
+The build also tests queue shutdown. To test Metal failures with local Flash weights, run these commands after the build.
+The test server uses a separate executable. It injects command buffer errors during real inference on the loopback interface.
+
+```sh
+cmake --build build/llama.cpp/build-verdict --target verdict-fault-server
+python3 -I Scripts/test_server_recovery.py build/llama.cpp/build-verdict/bin/verdict-fault-server \
+  ~/models/gguf/pplx-decider-flash-v1.3-GGUF/pplx-decider-flash-v1.3-Q8_0.gguf
+```
 
 To build the local Clef 2 files, use the patched checkout from `Scripts/build_server.sh` and the pinned
 [Cloudflare/clef-2 snapshot](https://huggingface.co/Cloudflare/clef-2/tree/0fe0dd34811ce7402715d7f37ea48ae3147394df).
@@ -232,11 +242,19 @@ edits, choose **Restart Server** from the menu.
 | `batchSize` | `32768` | batch size; a request is read in one pass, so it holds at most the smaller of `batchSize` and `contextSize / parallelSlots` tokens (the Model page shows this as tokens per request) |
 | `kvCacheType` | `f16` | KV cache type (`f16`, `q8_0`, `q4_0`); `f16` is fastest on M5, `q8_0` reduces RAM. A config without it loads as `f16` |
 | `runtimeTuning` | `automatic` | `manual` keeps `contextSize`, `parallelSlots` and `batchSize` as written |
+| `outOfMemoryRuntime` | absent | the `modelPath` and runtime `sizes` that failed to load before an automatic reduction |
 | `idleSleepMinutes` | `15` | minutes without requests before the server unloads the model to free memory; the next request loads it again (about a second for Flash). `0` keeps it loaded. Also set in Settings › General › Model › Unload when idle. Configs from earlier versions get `15` too |
 
-The defaults above are for Macs with 16 GB or more. `contextSize`, `parallelSlots`, `batchSize` and `kvCacheType` are
-set from the model and this Mac's memory when Verdict creates the config and whenever you switch models: under 16 GB,
-Flash uses `16384`, `1`, `16384` and `q8_0`. 27B Q4_K_M uses `16384`, `1`, `16384` and `q8_0` under 48 GB, and
+The table shows Flash defaults for Macs with at least 24 GiB. Verdict chooses these settings when it creates the config
+or switches models. Flash uses the following tiers.
+
+| Physical memory | Context | Slots | Batch | KV cache | Tokens per request |
+|---|---:|---:|---:|---|---:|
+| Below 16 GiB | 16,384 | 1 | 16,384 | `q8_0` | 16,384 |
+| 16 GiB to below 24 GiB | 32,768 | 2 | 16,384 | `q8_0` | 16,384 |
+| 24 GiB and above | 65,536 | 2 | 32,768 | `f16` | 32,768 |
+
+27B Q4_K_M uses `16384`, `1`, `16384` and `q8_0` under 48 GB, and
 `32768`, `2`, `16384` and `f16` under 96 GB. 27B Q8_0 uses `16384`, `1`, `16384` and `q8_0` under 64 GB, and `32768`,
 `1`, `32768` and `f16` under 96 GB. With 96 GB or more, both 27B models use `131072`, `2`, `65536` and `f16`, so each
 request can hold 65,536 tokens; the model was trained for 262,144. Clef 2 has no KV cache and reads each request in one
@@ -247,7 +265,16 @@ Each time Verdict loads `config.json`, it moves `contextSize`, `parallelSlots` a
 configured model and this Mac, as long as the three still match a combination Verdict itself chose, now or in an
 earlier version. Values you set by hand are kept, and the Model page then offers Use Recommended. Set
 `runtimeTuning` to `manual` to keep the values even when they match. `kvCacheType` is set only when you choose a
-model or pick it on the Model page.
+model or pick it on the Model page. Automatic migration and recovery keep the existing KV cache type.
+
+If Metal reports an out-of-memory error during the startup test, the server exits with status 75. For automatic
+sizes, Verdict saves the failed sizes and retries one tier lower. **Use Recommended** respects this limit.
+Changing the model path clears it. To retry the original recommendation, remove `outOfMemoryRuntime` from
+`config.json` and choose **Restart Server**. With manual sizes or no smaller tier, Verdict stops and shows the reason.
+
+A compute failure during a request or reload after sleep exits with status 76. Other startup test failures also use 76.
+Verdict retries with the same sizes. It allows three restarts and resets this count after 60 seconds of readiness.
+A failed decision returns an error without scores. Clients must resubmit it after recovery.
 
 The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 

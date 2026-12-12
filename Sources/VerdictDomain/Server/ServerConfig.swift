@@ -5,7 +5,11 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public static let allInterfacesHost = "0.0.0.0"
 
     public var port: ServerPort
-    public var modelPath: String
+    public var modelPath: String {
+        didSet {
+            if modelPath != oldValue { outOfMemoryRuntime = nil }
+        }
+    }
     public var mmprojPath: String?
     public var modelAlias: String
     public var contextSize: Int
@@ -16,7 +20,21 @@ public struct ServerConfig: Codable, Equatable, Sendable {
     public var networkAuth: NetworkAuth
     public var runtimeTuning: RuntimeTuning
     public var idleSleepMinutes: Int
-    public var outOfMemoryRuntime: RuntimeSizes?
+
+    private struct MemoryFailure: Codable, Equatable, Sendable {
+        let modelPath: String
+        let sizes: RuntimeSizes
+    }
+
+    private var outOfMemoryRuntime: MemoryFailure?
+
+    public var failedRuntimeSizes: RuntimeSizes? {
+        outOfMemoryRuntime?.sizes
+    }
+
+    public mutating func recordOutOfMemory() {
+        outOfMemoryRuntime = MemoryFailure(modelPath: modelPath, sizes: runtimeSizes)
+    }
 
     public static let defaultIdleSleepMinutes = 15
     public static let idleSleepChoices = [0, 5, 15, 30, 60]
@@ -33,8 +51,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         shareOnNetwork: Bool = false,
         networkAuth: NetworkAuth = .none,
         runtimeTuning: RuntimeTuning = .automatic,
-        idleSleepMinutes: Int = ServerConfig.defaultIdleSleepMinutes,
-        outOfMemoryRuntime: RuntimeSizes? = nil
+        idleSleepMinutes: Int = ServerConfig.defaultIdleSleepMinutes
     ) {
         self.port = port
         self.modelPath = modelPath
@@ -48,7 +65,6 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         self.networkAuth = networkAuth
         self.runtimeTuning = runtimeTuning
         self.idleSleepMinutes = max(idleSleepMinutes, 0)
-        self.outOfMemoryRuntime = outOfMemoryRuntime
     }
 
     public init(from decoder: any Decoder) throws {
@@ -67,7 +83,10 @@ public struct ServerConfig: Codable, Equatable, Sendable {
         runtimeTuning = (try? container.decodeIfPresent(RuntimeTuning.self, forKey: .runtimeTuning)) ?? .automatic
         let idle = (try? container.decodeIfPresent(Int.self, forKey: .idleSleepMinutes)) ?? nil
         idleSleepMinutes = idle.flatMap { $0 >= 0 ? $0 : nil } ?? Self.defaultIdleSleepMinutes
-        outOfMemoryRuntime = (try? container.decodeIfPresent(RuntimeSizes.self, forKey: .outOfMemoryRuntime)) ?? nil
+        if let failure = try? container.decode(MemoryFailure.self, forKey: .outOfMemoryRuntime),
+           failure.modelPath == modelPath, ModelRelease.verdictChosenRuntimeSizes.contains(failure.sizes) {
+            outOfMemoryRuntime = failure
+        }
     }
 
     public var idleSleepSeconds: Int? {
@@ -88,7 +107,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             return self
         }
         var config = self
-        config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: physicalMemory, below: outOfMemoryRuntime).sizes
+        config.runtimeSizes = release.runtimeDefaults(forPhysicalMemory: physicalMemory, below: failedRuntimeSizes).sizes
         return config
     }
 
@@ -209,7 +228,7 @@ public struct ServerConfig: Codable, Equatable, Sendable {
             "Model: \(modelAlias) (\(modelVariant ?? "unknown"))",
             "Vision projector: \(mmprojPath == nil ? "none" : "configured")",
             "Context \(contextSize), parallel \(parallelSlots), batch \(batchSize)\(kv)",
-            outOfMemoryRuntime.map { "Ran out of GPU memory at: context \($0.contextSize), parallel \($0.parallelSlots), batch \($0.batchSize)" },
+            failedRuntimeSizes.map { "Ran out of GPU memory at: context \($0.contextSize), parallel \($0.parallelSlots), batch \($0.batchSize)" },
             "Sleep when idle: \(idleSleepMinutes == 0 ? "off" : "after \(idleSleepMinutes) min")",
         ].compactMap(\.self).joined(separator: "\n")
     }

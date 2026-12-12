@@ -24,71 +24,289 @@ index d1ccea6..bc7dec4 100644
  
  // decodes a single batch of tokens for a prompt and manages session tokens
  //
+diff --git a/ggml/include/ggml-metal.h b/ggml/include/ggml-metal.h
+index 433838f..786812c 100644
+--- a/ggml/include/ggml-metal.h
++++ b/ggml/include/ggml-metal.h
+@@ -43,6 +43,7 @@ extern "C" {
+ GGML_BACKEND_API ggml_backend_t ggml_backend_metal_init(void);
+ 
+ GGML_BACKEND_API bool ggml_backend_is_metal(ggml_backend_t backend);
++GGML_BACKEND_API enum ggml_status ggml_backend_metal_completion_status(ggml_backend_t backend);
+ 
+ GGML_BACKEND_API void ggml_backend_metal_set_abort_callback(ggml_backend_t backend, ggml_abort_callback abort_callback, void * user_data);
+ 
+diff --git a/ggml/src/ggml-metal/ggml-metal-context.h b/ggml/src/ggml-metal/ggml-metal-context.h
+index b538b1a..3341bba 100644
+--- a/ggml/src/ggml-metal/ggml-metal-context.h
++++ b/ggml/src/ggml-metal/ggml-metal-context.h
+@@ -18,6 +18,7 @@ void ggml_metal_free(ggml_metal_t ctx);
+ const char * ggml_metal_get_name(ggml_metal_t ctx);
+ 
+ void ggml_metal_synchronize(ggml_metal_t ctx);
++enum ggml_status ggml_metal_completion_status(ggml_metal_t ctx);
+ 
+ void ggml_metal_set_tensor_async(ggml_metal_t ctx, struct ggml_tensor * tensor, const void * data, size_t offset, size_t size);
+ void ggml_metal_get_tensor_async(ggml_metal_t ctx, const struct ggml_tensor * tensor, void * data, size_t offset, size_t size);
+diff --git a/ggml/src/ggml-metal/ggml-metal-context.m b/ggml/src/ggml-metal/ggml-metal-context.m
+index e12c55a..842a2b4 100644
+--- a/ggml/src/ggml-metal/ggml-metal-context.m
++++ b/ggml/src/ggml-metal/ggml-metal-context.m
+@@ -81,7 +81,7 @@ struct ggml_metal {
+ 
+     // error state - set when a command buffer fails during synchronize
+     // once set, graph_compute will return GGML_STATUS_FAILED until the backend is recreated
+-    bool has_error;
++    enum ggml_status completion_status;
+ };
+ 
+ ggml_metal_t ggml_metal_init(ggml_metal_device_t dev) {
+@@ -173,7 +173,7 @@ ggml_metal_t ggml_metal_init(ggml_metal_device_t dev) {
+             }
+         }
+ 
+-        res->has_error = false;
++        res->completion_status = GGML_STATUS_SUCCESS;
+ 
+         res->gf = nil;
+         res->encode_async = nil;
+@@ -251,6 +251,19 @@ const char * ggml_metal_get_name(ggml_metal_t ctx) {
+     return ctx->name;
+ }
+ 
++enum ggml_status ggml_metal_completion_status(ggml_metal_t ctx) {
++    return ctx->completion_status;
++}
++
++static void ggml_metal_record_failure(ggml_metal_t ctx, id<MTLCommandBuffer> buffer) {
++    NSError * error = [buffer error];
++    if (ctx->completion_status == GGML_STATUS_SUCCESS) {
++        const bool oom = [error.domain isEqualToString:MTLCommandBufferErrorDomain] &&
++                         error.code == MTLCommandBufferErrorOutOfMemory;
++        ctx->completion_status = oom ? GGML_STATUS_ALLOC_FAILED : GGML_STATUS_FAILED;
++    }
++}
++
+ void ggml_metal_synchronize(ggml_metal_t ctx) {
+     // wait for any backend operations to finish
+     if (ctx->cmd_buf_last) {
+@@ -271,10 +284,10 @@ void ggml_metal_synchronize(ggml_metal_t ctx) {
+             MTLCommandBufferStatus status = [cmd_buf status];
+             if (status != MTLCommandBufferStatusCompleted) {
+                 GGML_LOG_ERROR("%s: error: command buffer %d failed with status %d\n", __func__, cb_idx, (int) status);
++                ggml_metal_record_failure(ctx, cmd_buf);
+                 if (status == MTLCommandBufferStatusError) {
+                     GGML_LOG_ERROR("error: %s\n", [[cmd_buf error].localizedDescription UTF8String]);
+                 }
+-                ctx->has_error = true;
+                 return;
+             }
+         }
+@@ -288,6 +301,7 @@ void ggml_metal_synchronize(ggml_metal_t ctx) {
+             MTLCommandBufferStatus status = [cmd_buf status];
+             if (status != MTLCommandBufferStatusCompleted) {
+                 GGML_LOG_ERROR("%s: error: command buffer %d failed with status %d\n", __func__, (int) i, (int) status);
++                ggml_metal_record_failure(ctx, cmd_buf);
+                 if (status == MTLCommandBufferStatusError) {
+                     GGML_LOG_ERROR("error: %s\n", [[cmd_buf error].localizedDescription UTF8String]);
+                 }
+@@ -298,7 +312,6 @@ void ggml_metal_synchronize(ggml_metal_t ctx) {
+                 }
+                 [ctx->cmd_bufs_ext removeAllObjects];
+ 
+-                ctx->has_error = true;
+                 return;
+             }
+ 
+@@ -472,7 +485,7 @@ bool ggml_metal_cpy_tensor_async(ggml_metal_t ctx_src, ggml_metal_t ctx_dst, con
+ }
+ 
+ enum ggml_status ggml_metal_graph_compute(ggml_metal_t ctx, struct ggml_cgraph * gf) {
+-    if (ctx->has_error) {
++    if (ctx->completion_status != GGML_STATUS_SUCCESS) {
+         GGML_LOG_ERROR("%s: backend is in error state from a previous command buffer failure - recreate the backend to recover\n", __func__);
+         return GGML_STATUS_FAILED;
+     }
+@@ -627,6 +640,7 @@ enum ggml_status ggml_metal_graph_compute(ggml_metal_t ctx, struct ggml_cgraph *
+                         GGML_LOG_INFO("error: %s\n", [[cmd_buf error].localizedDescription UTF8String]);
+                     }
+ 
++                    ggml_metal_record_failure(ctx, cmd_buf);
+                     res = GGML_STATUS_FAILED;
+                 }
+             }
+@@ -641,6 +655,7 @@ enum ggml_status ggml_metal_graph_compute(ggml_metal_t ctx, struct ggml_cgraph *
+                     if (status == MTLCommandBufferStatusError) {
+                         GGML_LOG_INFO("error: %s\n", [[cmd_buf error].localizedDescription UTF8String]);
+                     }
++                    ggml_metal_record_failure(ctx, cmd_buf);
+                     res = GGML_STATUS_FAILED;
+                     break;
+                 }
+diff --git a/ggml/src/ggml-metal/ggml-metal.cpp b/ggml/src/ggml-metal/ggml-metal.cpp
+index d301ffd..350dd23 100644
+--- a/ggml/src/ggml-metal/ggml-metal.cpp
++++ b/ggml/src/ggml-metal/ggml-metal.cpp
+@@ -721,6 +721,11 @@ bool ggml_backend_is_metal(ggml_backend_t backend) {
+     return backend != NULL && ggml_guid_matches(backend->guid, ggml_backend_metal_guid());
+ }
+ 
++enum ggml_status ggml_backend_metal_completion_status(ggml_backend_t backend) {
++    GGML_ASSERT(ggml_backend_is_metal(backend));
++    return ggml_metal_completion_status((ggml_metal_t) backend->context);
++}
++
+ void ggml_backend_metal_set_abort_callback(ggml_backend_t backend, ggml_abort_callback abort_callback, void * user_data) {
+     GGML_ASSERT(ggml_backend_is_metal(backend));
+ 
+diff --git a/include/llama.h b/include/llama.h
+index 7122143..86505e6 100644
+--- a/include/llama.h
++++ b/include/llama.h
+@@ -1132,6 +1132,7 @@ extern "C" {
+     // This is automatically done when using one of the functions below to obtain the computation results
+     // and is not necessary to call it explicitly in most cases
+     LLAMA_API void llama_synchronize(struct llama_context * ctx);
++    LLAMA_API enum ggml_status llama_synchronize_checked(struct llama_context * ctx);
+ 
+     // Token logits obtained from the last call to llama_decode()
+     // The logits for which llama_batch.logits[i] != 0 are stored contiguously
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 147dc23..2d28886 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -1,6 +1,9 @@
+ #include "llama-context.h"
+ 
+ #include "ggml.h"
++#ifdef GGML_USE_METAL
++#include "ggml-metal.h"
++#endif
+ #include "llama-arch.h"
+ #include "llama-graph.h"
+ #include "llama-impl.h"
+@@ -4668,6 +4671,23 @@ void llama_synchronize(llama_context * ctx) {
+     ctx->synchronize();
+ }
+ 
++enum ggml_status llama_synchronize_checked(llama_context * ctx) {
++    ctx->synchronize();
++#ifdef GGML_USE_METAL
++    auto * sched = ctx->get_sched();
++    for (int i = 0; i < ggml_backend_sched_get_n_backends(sched); ++i) {
++        auto * backend = ggml_backend_sched_get_backend(sched, i);
++        if (ggml_backend_is_metal(backend)) {
++            const auto status = ggml_backend_metal_completion_status(backend);
++            if (status != GGML_STATUS_SUCCESS) {
++                return status;
++            }
++        }
++    }
++#endif
++    return GGML_STATUS_SUCCESS;
++}
++
+ float * llama_get_logits(llama_context * ctx) {
+     ctx->synchronize();
+ 
+diff --git a/tools/server/CMakeLists.txt b/tools/server/CMakeLists.txt
+index 9f9393f..9f5427c 100644
+--- a/tools/server/CMakeLists.txt
++++ b/tools/server/CMakeLists.txt
+@@ -76,3 +76,13 @@ install(TARGETS ${TARGET} RUNTIME)
+ 
+ target_link_libraries(${TARGET} PRIVATE llama-server-impl)
+ target_compile_features(${TARGET} PRIVATE cxx_std_17)
++
++if (VERDICT_SERVER_TESTS)
++    add_executable(verdict-queue-test EXCLUDE_FROM_ALL "${VERDICT_SERVER_TESTS}/test_server_queue.cpp")
++    target_include_directories(verdict-queue-test PRIVATE ../mtmd ${PROJECT_SOURCE_DIR})
++    target_link_libraries(verdict-queue-test PRIVATE server-context)
++
++    add_executable(verdict-fault-server EXCLUDE_FROM_ALL main.cpp "${VERDICT_SERVER_TESTS}/test_metal_completion.m")
++    target_include_directories(verdict-fault-server PRIVATE ${PROJECT_SOURCE_DIR}/ggml/src ${PROJECT_SOURCE_DIR}/ggml/src/ggml-metal)
++    target_link_libraries(verdict-fault-server PRIVATE llama-server-impl)
++endif()
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index bd8ba31..719034f 100644
+index bd8ba31..783f60f 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
-@@ -1180,6 +1180,9 @@ private:
+@@ -1064,6 +1064,8 @@ static bool add_mtmd_chunk(const server_slot & slot, const mtmd_input_chunk * ch
+ struct server_context_impl {
+     friend struct server_context;
+ 
++    bool compute_failed() const { return compute_exit.load() != 0; }
++
+ public:
+     // only use these pointers outside of this class:
+     //  - when not in sleeping state
+@@ -1180,6 +1182,8 @@ private:
  
      bool sleeping = false;
  
-+    // set when the compute backend failed, see SERVER_EXIT_COMPUTE_FAILED
-+    std::atomic<bool> compute_failed{false};
++    std::atomic<int> compute_exit{0};
 +
      int64_t t_last_load_progress_ms = 0;
  
      void destroy() {
-@@ -1210,6 +1213,10 @@ private:
+@@ -1210,6 +1214,10 @@ private:
          } else {
              SRV_INF("%s", "server is exiting sleeping state\n");
              if (!load_model(params_base)) {
-+                if (compute_failed) {
++                if (compute_failed()) {
 +                    SRV_ERR("%s", "exiting: the compute backend failed while reloading the model after sleeping\n");
 +                    std::_Exit(SERVER_EXIT_COMPUTE_FAILED);
 +                }
                  GGML_ABORT("failed to reload model after sleeping");
              }
          }
-@@ -1524,6 +1531,31 @@ private:
+@@ -1524,7 +1532,29 @@ private:
  
          slots.clear();
  
-+        // the warmup and the probe below ignore a failed decode, and a server whose backend cannot decode
-+        // two tokens answers every request with "Compute error." while /health says ok. on Metal the usual
-+        // cause is a compute buffer for the ubatch that does not fit in GPU memory, so fail the load instead.
-+        // Metal reports a failed command buffer only when it synchronizes, so the second decode, submitted
-+        // after the first one finished, is the one that sees a failure of the first
+-        ctx_tgt_seq_rm_type = common_context_can_seq_rm(ctx_tgt);
++        // Warmup is optional. Check actual completion before advertising a usable context.
 +        {
-+            int ret = 0;
-+            for (int i = 0; i < 2 && ret >= -1; ++i) {
-+                std::vector<llama_token> tmp = {0, 0};
-+                common_batch batch = common_batch_get_one(ctx_tgt, tmp);
-+                std::vector<float> zeros;
-+                common_batch_set_zero_state(batch, model_tgt, zeros);
-+                ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.get());
-+                llama_memory_clear(llama_get_memory(ctx_tgt), true);
-+                llama_synchronize(ctx_tgt);
++            std::vector<llama_token> tmp(std::min({2u, llama_n_batch(ctx_tgt), llama_n_ctx_seq(ctx_tgt)}), 0);
++            common_batch batch = common_batch_get_one(ctx_tgt, tmp);
++            std::vector<float> zeros;
++            common_batch_set_zero_state(batch, model_tgt, zeros);
++            const int ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.get());
++            llama_memory_clear(llama_get_memory(ctx_tgt), true);
++            auto status = llama_synchronize_checked(ctx_tgt);
++            if (ret == 0 && status == GGML_STATUS_SUCCESS) {
++                ctx_tgt_seq_rm_type = common_context_can_seq_rm(ctx_tgt);
++                status = llama_synchronize_checked(ctx_tgt);
 +            }
-+            if (ret < -1) {
-+                SRV_ERR("the compute backend failed a test decode (ret = %d) with n_ctx = %d, n_batch = %d, n_ubatch = %d; "
-+                        "the GPU most likely ran out of memory, lower --ubatch-size or --ctx-size\n",
-+                        ret, (int) llama_n_ctx(ctx_tgt), (int) llama_n_batch(ctx_tgt), (int) llama_n_ubatch(ctx_tgt));
-+                compute_failed = true;
++            if (ret != 0 || status != GGML_STATUS_SUCCESS) {
++                compute_exit = !is_resume && status == GGML_STATUS_ALLOC_FAILED
++                        ? SERVER_EXIT_STARTUP_OOM : SERVER_EXIT_COMPUTE_FAILED;
++                SRV_ERR("the compute backend failed a test decode (ret = %d, completion = %s) "
++                        "with n_ctx = %d, n_batch = %d, n_ubatch = %d\n",
++                        ret, ggml_status_to_string(status), (int) llama_n_ctx(ctx_tgt),
++                        (int) llama_n_batch(ctx_tgt), (int) llama_n_ubatch(ctx_tgt));
 +                return false;
 +            }
 +        }
-+
-         ctx_tgt_seq_rm_type = common_context_can_seq_rm(ctx_tgt);
          if (ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_NO) {
              SRV_WRN("%s", "speculative decoding not supported by this context\n");
-@@ -4722,6 +4754,16 @@ private:
+         }
+@@ -4698,8 +4728,8 @@ private:
+         int ret = 0;
+         queue_tasks.yield_to_queue([&]() {
+             ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.view.get());
+-            if (ret == 0 && has_output) {
+-                llama_synchronize(ctx_tgt);
++            if (ret == 0 && has_output && llama_synchronize_checked(ctx_tgt) != GGML_STATUS_SUCCESS) {
++                ret = -3;
+             }
+         });
+ 
+@@ -4722,6 +4752,13 @@ private:
                      err = "Compute error.";
                  }
  
-+                // -3 is a failed graph compute. the Metal backend stays in its error state after a failed
-+                // command buffer ("recreate the backend to recover"), so every later request would fail too:
-+                // answer the current and the waiting requests, then stop so a supervisor can start a fresh process
-+                if (ret == -3 && !compute_failed.exchange(true)) {
++                if (ret < -1 && !compute_exit.exchange(SERVER_EXIT_COMPUTE_FAILED)) {
 +                    SRV_ERR("%s", "the compute backend failed; stopping the server so it can be restarted\n");
 +                    for (const auto & task : queue_tasks.terminate_and_take_pending()) {
 +                        send_error(task, err);
@@ -98,54 +316,85 @@ index bd8ba31..719034f 100644
                  // TODO: handle ret == 2 (abort) when we start aborting
  
                  if (!err.empty()) {
-@@ -5216,6 +5258,10 @@ void server_context::terminate() {
+@@ -5216,6 +5253,10 @@ void server_context::terminate() {
      impl->queue_tasks.terminate();
  }
  
-+bool server_context::compute_failed() const {
-+    return impl->compute_failed;
++int server_context::compute_exit_status() const {
++    return impl->compute_exit.load();
 +}
 +
  llama_context * server_context::get_llama_context() const {
      return impl->ctx_tgt;
  }
+@@ -5766,6 +5807,11 @@ void server_routes::init_routes() {
+         // error and loading states are handled by middleware
+         auto res = create_response(true);
+ 
++        if (ctx_server.compute_failed()) {
++            res->error(format_error_response("Compute error.", ERROR_TYPE_UNAVAILABLE));
++            return res;
++        }
++
+         // this endpoint can be accessed during sleeping
+         // the next LOC is to avoid someone accidentally use ctx_server
+         bool ctx_server; // do NOT delete this line
 diff --git a/tools/server/server-context.h b/tools/server/server-context.h
-index 2c91d53..3a503de 100644
+index 2c91d53..6039f09 100644
 --- a/tools/server/server-context.h
 +++ b/tools/server/server-context.h
-@@ -62,6 +62,11 @@ struct server_context_meta {
+@@ -62,6 +62,10 @@ struct server_context_meta {
  
  using server_state_callback_t = std::function<void(server_state, json /* payload */)>;
  
-+// exit status of a server whose compute backend failed: it cannot run a decode with these sizes (most
-+// often the GPU ran out of memory for the ubatch), or a decode failed in a way the backend cannot recover
-+// from, such as a Metal command buffer error. a supervisor can restart it, with smaller sizes if it never loaded
-+constexpr int SERVER_EXIT_COMPUTE_FAILED = 75;
++// Only a confirmed Metal OOM on the initial load permits a persistent size change.
++constexpr int SERVER_EXIT_STARTUP_OOM = 75;
++constexpr int SERVER_EXIT_COMPUTE_FAILED = 76;
 +
  struct server_context {
      std::unique_ptr<server_context_impl> impl;
  
-@@ -78,6 +83,9 @@ struct server_context {
+@@ -78,6 +82,8 @@ struct server_context {
      // terminate main loop (will unblock start_loop)
      void terminate();
  
-+    // true once the compute backend failed, see SERVER_EXIT_COMPUTE_FAILED
-+    bool compute_failed() const;
++    int compute_exit_status() const;
 +
      // get the underlaying llama_context, can return nullptr if sleeping
      // not thread-safe, should only be used from the main thread
      llama_context * get_llama_context() const;
 diff --git a/tools/server/server-queue.cpp b/tools/server/server-queue.cpp
-index 75daebb..1e45f90 100644
+index 75daebb..4058407 100644
 --- a/tools/server/server-queue.cpp
 +++ b/tools/server/server-queue.cpp
-@@ -140,6 +140,20 @@ void server_queue::terminate() {
+@@ -27,6 +27,9 @@ static bool task_resets_idle_timer(server_task_type type) {
+ 
+ int server_queue::post(server_task && task, bool front) {
+     std::unique_lock<std::mutex> lock(mutex_tasks);
++    if (closed_after_failure) {
++        return -1;
++    }
+     GGML_ASSERT(task.id != -1);
+     // if this is cancel task make sure to clean up pending tasks
+     if (task.type == SERVER_TASK_TYPE_CANCEL) {
+@@ -49,6 +52,9 @@ int server_queue::post(server_task && task, bool front) {
+ 
+ int server_queue::post(std::vector<server_task> && tasks, bool front) {
+     std::unique_lock<std::mutex> lock(mutex_tasks);
++    if (closed_after_failure) {
++        return -1;
++    }
+     bool reset_timer = false;
+     for (auto & task : tasks) {
+         if (task.id == -1) {
+@@ -140,6 +146,21 @@ void server_queue::terminate() {
      condition_tasks.notify_all();
  }
  
 +std::vector<server_task> server_queue::terminate_and_take_pending() {
 +    std::unique_lock<std::mutex> lock(mutex_tasks);
 +    running = false;
++    closed_after_failure = true;
 +    std::vector<server_task> pending;
 +    for (auto * queue : { &queue_tasks, &queue_tasks_deferred, &queue_tasks_unhandled }) {
 +        for (auto & task : *queue) {
@@ -160,22 +409,98 @@ index 75daebb..1e45f90 100644
  bool server_queue::process_new_tasks(bool is_yielding) {
      while (true) {
          std::unique_lock<std::mutex> lock(mutex_tasks);
+@@ -392,9 +413,8 @@ void server_queue::cleanup_pending_task(int id_target) {
+ //
+ 
+ void server_response::add_waiting_task_id(int id_task) {
+-    RES_DBG("add task %d to waiting list. current waiting = %d (before add)\n", id_task, (int) waiting_task_ids.size());
+-
+     std::unique_lock<std::mutex> lock(mutex_results);
++    RES_DBG("add task %d to waiting list. current waiting = %d (before add)\n", id_task, (int) waiting_task_ids.size());
+     waiting_task_ids.insert(id_task);
+ }
+ 
+@@ -408,9 +428,8 @@ void server_response::add_waiting_task_ids(const std::unordered_set<int> & id_ta
+ }
+ 
+ void server_response::remove_waiting_task_id(int id_task) {
+-    RES_DBG("remove task %d from waiting list. current waiting = %d (before remove)\n", id_task, (int) waiting_task_ids.size());
+-
+     std::unique_lock<std::mutex> lock(mutex_results);
++    RES_DBG("remove task %d from waiting list. current waiting = %d (before remove)\n", id_task, (int) waiting_task_ids.size());
+     waiting_task_ids.erase(id_task);
+     // make sure to clean up all pending results
+     queue_results.erase(
+@@ -518,6 +537,13 @@ void server_response::terminate() {
+ // server_response_reader
+ //
+ 
++static void reject_after_compute_failure(server_response & results, int task_id) {
++    auto error = std::make_unique<server_task_result_error>();
++    error->id = task_id;
++    error->err_msg = "Compute error.";
++    results.send(std::move(error));
++}
++
+ void server_response_reader::post_task(server_task && task, bool front) {
+     GGML_ASSERT(id_tasks.empty() && "post_task() can only be called once per reader");
+     GGML_ASSERT(!task.is_parent() && "not supported, use post_tasks() instead");
+@@ -525,7 +551,9 @@ void server_response_reader::post_task(server_task && task, bool front) {
+     id_tasks.insert(task.id);
+     states.push_back(task_result_state());
+     queue_results.add_waiting_task_id(task.id);
+-    queue_tasks.post(std::move(task), front);
++    if (queue_tasks.post(std::move(task), front) < 0) {
++        reject_after_compute_failure(queue_results, task.id);
++    }
+ }
+ 
+ void server_response_reader::post_tasks(std::vector<server_task> && tasks, const common_chat_session & session, bool front) {
+@@ -544,7 +572,10 @@ void server_response_reader::post_tasks(std::vector<server_task> && tasks, const
+     }
+     GGML_ASSERT(states.size() == id_tasks.size());
+     queue_results.add_waiting_task_ids(id_tasks);
+-    queue_tasks.post(std::move(tasks), front);
++    if (queue_tasks.post(std::move(tasks), front) < 0 && !tasks.empty()) {
++        // A single error ends the entire request in next().
++        reject_after_compute_failure(queue_results, tasks.front().id);
++    }
+ }
+ 
+ bool server_response_reader::has_next() const {
 diff --git a/tools/server/server-queue.h b/tools/server/server-queue.h
-index f9d66be..c5d43b1 100644
+index f9d66be..9047968 100644
 --- a/tools/server/server-queue.h
 +++ b/tools/server/server-queue.h
-@@ -82,6 +82,9 @@ public:
+@@ -16,6 +16,8 @@ struct server_queue {
+ private:
+     int id = 0;
+     bool running  = false;
++    // Requests can arrive before start_loop(), so !running does not imply admission is closed.
++    bool closed_after_failure = false;
+     bool sleeping = false;
+     bool req_stop_sleeping = false;
+     int64_t time_last_task = 0;
+@@ -51,6 +53,7 @@ public:
+     ~server_queue() { worker_stop(); }
+ 
+     // Add a new task to the end of the queue
++    // Both post overloads return -1 without consuming their input after a fatal drain.
+     int post(server_task && task, bool front = false);
+ 
+     // multi-task version of post()
+@@ -82,6 +85,9 @@ public:
      // end the start_loop routine
      void terminate();
  
-+    // end the start_loop routine and hand back every task that has not started, so the caller can answer it
++    // Atomically close admission and take pending tasks so the caller can answer them.
 +    std::vector<server_task> terminate_and_take_pending();
 +
      /**
       * Main loop consists of these steps:
       * - Wait until a new task arrives
 diff --git a/tools/server/server.cpp b/tools/server/server.cpp
-index a2b7025..8b06c2b 100644
+index a2b7025..b60f6d8 100644
 --- a/tools/server/server.cpp
 +++ b/tools/server/server.cpp
 @@ -700,7 +700,7 @@ static int server_run_instance(common_params & params, server_role & role, commo
@@ -183,17 +508,16 @@ index a2b7025..8b06c2b 100644
          ctx_http.join();
          SRV_ERR("%s", "exiting due to model loading error\n");
 -        return 1;
-+        return ctx_server.compute_failed() ? SERVER_EXIT_COMPUTE_FAILED : 1;
++        return ctx_server.compute_exit_status() ? ctx_server.compute_exit_status() : 1;
      }
  
      routes.update_meta(ctx_server);
-@@ -741,6 +741,15 @@ static int server_run_instance(common_params & params, server_role & role, commo
+@@ -741,6 +741,14 @@ static int server_run_instance(common_params & params, server_role & role, commo
      // this call blocks the main thread until queue_tasks.terminate() is called
      ctx_server.start_loop();
  
-+    if (ctx_server.compute_failed()) {
-+        // a request that arrived while the server stopped waits for a result that will never come, and
-+        // would keep ctx_http.join() from returning: give the others time to be answered, then exit anyway
++    if (ctx_server.compute_exit_status()) {
++        // Bound shutdown even if a stalled client prevents the HTTP threads from joining.
 +        std::thread([] {
 +            std::this_thread::sleep_for(std::chrono::seconds(5));
 +            std::_Exit(SERVER_EXIT_COMPUTE_FAILED);
@@ -203,12 +527,12 @@ index a2b7025..8b06c2b 100644
      clean_up();
      ctx_http.join();
      if (monitor_thread.joinable()) {
-@@ -752,7 +761,7 @@ static int server_run_instance(common_params & params, server_role & role, commo
+@@ -752,7 +760,7 @@ static int server_run_instance(common_params & params, server_role & role, commo
          common_memory_breakdown_print(ll_ctx);
      }
  
 -    return 0;
-+    return ctx_server.compute_failed() ? SERVER_EXIT_COMPUTE_FAILED : 0;
++    return ctx_server.compute_exit_status();
  }
  
  //
