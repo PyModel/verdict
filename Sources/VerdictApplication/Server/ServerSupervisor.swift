@@ -443,8 +443,7 @@ public final class ServerSupervisor {
 
     private func lowerRuntimeAfterStartupOutOfMemory() {
         let failed = config.runtimeSizes
-        let reason = "The GPU ran out of memory loading the model with a context of \(failed.contextSize.formatted()) tokens and a batch of \(failed.batchSize.formatted()). "
-            + "Lower contextSize and batchSize in config.json, or choose a smaller model. See the server log."
+        let reason = outOfMemoryReason(for: failed)
         do {
             let stored = try configStore.load().config
             guard case .loaded(let original) = configStatus, stored == original else {
@@ -471,6 +470,15 @@ public final class ServerSupervisor {
             configError = "Could not update config: \(error.localizedDescription)"
             state = .failed(reason)
         }
+    }
+
+    private func outOfMemoryReason(for failed: RuntimeSizes) -> String {
+        let cause = "The GPU ran out of memory loading the model with a context of \(failed.contextSize.formatted()) tokens and a batch of \(failed.batchSize.formatted()). "
+        guard let recommended = recommendedRuntime, recommended.isSmaller(than: failed) else {
+            return cause + "Lower contextSize and batchSize in config.json, or choose a smaller model. See the server log."
+        }
+        return cause + "Choose Use Recommended on the Model page to use a context of \(recommended.contextSize.formatted()) and a batch of \(recommended.batchSize.formatted()), "
+            + "or lower contextSize and batchSize in config.json. See the server log."
     }
 
     private func pollHealth(token: UUID) {
