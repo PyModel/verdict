@@ -115,3 +115,9 @@ Local checks on Apple M5 Max with 128 GB, macOS 27.2.1, one slot and 8,192 token
 - Use the physical llama.cpp root as the default ccache base during compilation. Keep any explicit CCACHE_BASEDIR. CMake still configures and builds the target and validates the resulting server.
 - Two clean directories with the same pin, nine patches and ccache 4.14.4 took 58.51 s cold and 18.35 s on reuse. The second build had 163 direct hits in 180 cacheable calls. The earlier base path with different capitalization gave zero hits.
 - A temporary error in server-decision.h failed the warm build. Restoring the header passed the build and server checks. An explicitly empty CCACHE_BASEDIR stayed empty.
+
+## Verdict roadmap
+
+- [x] Check the shipped features against the release, model catalog and app controls.
+- [x] Separate remaining Mac checks from proposed model work and define how to verify each result.
+- [x] Link the roadmap from the README and check the Markdown links and sections.

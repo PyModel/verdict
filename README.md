@@ -89,6 +89,8 @@ curl http://127.0.0.1:8012/v1/decisions -H 'Content-Type: application/json' -d '
 
 Check the probability of each answer before you act. See [settings](REFERENCE.md#configuration) and [network access](REFERENCE.md#use-from-another-mac).
 
+See the [roadmap](roadmap.md) for upcoming Mac and model tests.
+
 ## Repository structure
 
 ```text
