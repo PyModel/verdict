@@ -92,3 +92,14 @@ Local checks on Apple M5 Max with 128 GB, macOS 27.2.1, one slot and 8,192 token
 - E1–E3. Verified all model and projector hashes against the catalog. The Swift batch parser read all ten reviews. RSS excludes some Metal allocations. These short cases cannot establish overall accuracy or hardware requirements.
 - E4. Fixed a failing test for inconsistent effective modes. A real Flash run with joint mode stopped cleanly without writing a report. All ten evaluation tests and local lint checks passed. The network-enabled Swift suite passed with the live Keychain test skipped.
 - Next, require reference scores and independent examples before enabling another model. No catalog changes in this step.
+
+## Independent model checks
+
+- [x] H1 Run a separate set of labeled JSONL examples with a custom yes or no question. Keep the original suite compatible.
+- [x] H2 Reject invalid input before starting the server. Keep input text, questions and external IDs out of reports.
+- [x] H3 Compare decision agreement and probability changes against a BF16 reference. Test with the two Clef 2 quants.
+- [x] H4 Verify the sample in the Batch Decisions parser, document the workflow and run the checks.
+
+- H1–H2. All four existing reports stayed compatible. Tests rejected malformed records, duplicate fields, nonstandard JSON numbers and changed inputs. A simulated 10,000-row comparison produced a reusable report. Row 10,001 stopped the run before server startup.
+- H3. On the same M5 Max, Clef 2 BF16, Q4 and Q8 matched all 12 labels in joint mode. No answer crossed 50% between rounds. Compared with BF16, Q4 had mean and maximum absolute probability changes of 0.00120 and 0.00473. Q8 had 0.00099 and 0.00542. These examples check the workflow only.
+- H4. The Mac batch parser read all 12 rows, with six positive and six negative labels. All 14 evaluation tests and seven Python SDK tests passed.

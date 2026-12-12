@@ -77,3 +77,30 @@ The script sends the ten reviews, two JSON invoices and two image questions. It 
 - **Time and memory** show median request time and peak server resident memory. Resident memory alone cannot tell you how much unified memory a model needs.
 
 Use these cases to check that a model works. Before choosing a new model, compare it with its original weights and test it on separate examples from your workload.
+
+### Compare on your own examples
+
+Use examples you kept separate when choosing the question and threshold. Try [12 return requests](Scripts/return_requests.jsonl) first. In **Decide**, choose **Single** and **Boolean**, then enter “Is the customer asking to start a return now?”
+
+To compare Clef 2 Q4 with its [BF16 export](REFERENCE.md#build-from-source), run both on the same Mac. The first command needs the full BF16 file and enough memory to load it. You can also use a smaller model as your baseline.
+
+```sh
+clef="$HOME/models/gguf/clef-2-GGUF"
+question="Is the customer asking to start a return now?"
+python3 -I -B Scripts/evaluate_model.py \
+  --dataset Scripts/return_requests.jsonl --question "$question" \
+  --model build/llama.cpp/clef-2-BF16.gguf \
+  --projector "$clef/mmproj-clef-2-BF16.gguf" \
+  --mode joint --output build/returns-bf16.json
+python3 -I -B Scripts/evaluate_model.py \
+  --dataset Scripts/return_requests.jsonl --question "$question" \
+  --model "$clef/clef-2-Q4_K_M.gguf" \
+  --projector "$clef/mmproj-clef-2-BF16.gguf" \
+  --mode joint --baseline build/returns-bf16.json --output build/returns-q4.json
+```
+
+Use both options together. They replace the built-in cases. Supply up to 10,000 UTF-8 JSONL records in 16 MiB. Each needs nonempty `text` and a boolean `label` (`true` or `false`). The script stops on the first invalid record.
+
+Keep the same question, texts, labels and row order for both runs. Reports use row numbers and omit text, questions and input IDs. Keep the reports private.
+
+**Agreement** counts the fraction of matching yes or no answers. **Mean and maximum absolute changes** measure how far the median probabilities moved. Check accuracy separately. Both models can agree on a wrong answer.
