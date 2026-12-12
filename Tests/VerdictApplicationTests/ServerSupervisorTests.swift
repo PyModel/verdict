@@ -428,9 +428,10 @@ struct ServerSupervisorTests {
     @Test func aServerThatRunsOutOfGPUMemoryWhileLoadingRestartsWithTheNextSmallerSizes() async throws {
         let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 32 * ModelRelease.gibibyte)
         fixture.runtime.exitOnLaunch = { $0.batchSize > 16_384 ? InferenceExitStatus.computeFailed : nil }
-        fixture.runtime.healthy = true
         fixture.supervisor.start()
 
+        #expect(await eventually { fixture.runtime.launches.count == 2 })
+        fixture.runtime.healthy = true
         #expect(await eventually { fixture.supervisor.state.isReady })
         #expect(fixture.runtime.launches.map(\.config.runtimeSizes) == [Self.flashWide, Self.flashMiddle])
         let saved = try fixture.configStore.loadOrCreate()
@@ -469,6 +470,23 @@ struct ServerSupervisorTests {
         #expect(await eventually { if case .failed = fixture.supervisor.state { true } else { false } })
         #expect(fixture.runtime.launches.count == 1)
         #expect(try fixture.configStore.loadOrCreate() == config)
+    }
+
+    @Test func sizesEditedWhileTheServerLoadedAreLaunchedInsteadOfLowered() async throws {
+        let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 32 * ModelRelease.gibibyte)
+        fixture.supervisor.start()
+        #expect(await eventually { fixture.runtime.launches.count == 1 })
+
+        var edited = Self.catalogConfig(.deciderFlash, sizes: RuntimeSizes(contextSize: 20_000, parallelSlots: 1, batchSize: 20_000))
+        edited.runtimeTuning = .manual
+        try fixture.configStore.save(edited)
+        fixture.runtime.launches[0].process.simulateCrash(status: InferenceExitStatus.computeFailed)
+
+        #expect(await eventually { fixture.runtime.launches.count == 2 })
+        #expect(fixture.runtime.launches[1].config.runtimeSizes == edited.runtimeSizes)
+        #expect(try fixture.configStore.loadOrCreate() == edited)
+        #expect(fixture.supervisor.configNotice == nil)
+        fixture.supervisor.stop()
     }
 
     @Test func aComputeFailureAfterTheServerWasReadyRestartsItWithTheSameSizes() async throws {

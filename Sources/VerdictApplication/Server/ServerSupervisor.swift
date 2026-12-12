@@ -433,7 +433,8 @@ public final class ServerSupervisor {
     }
 
     private func lowerRuntimeAfterComputeFailure() {
-        let failed = config.runtimeSizes
+        let launched = config
+        let failed = launched.runtimeSizes
         let reason = "The GPU ran out of memory loading the model with a context of \(failed.contextSize.formatted()) tokens and a batch of \(failed.batchSize.formatted()). "
             + "Lower contextSize and batchSize in config.json, or choose a smaller model. See the server log."
         guard config.runtimeTuning == .automatic,
@@ -441,6 +442,13 @@ public final class ServerSupervisor {
               let release = catalogRelease(for: config),
               let lower = release.smallerRuntime(than: failed) else {
             state = .failed(reason)
+            return
+        }
+        guard let stored = try? followingRecommendation(configStore.load().config),
+              stored.modelPath == launched.modelPath,
+              stored.runtimeTuning == launched.runtimeTuning,
+              stored.runtimeSizes == failed else {
+            restart()
             return
         }
         updateConfig { config in

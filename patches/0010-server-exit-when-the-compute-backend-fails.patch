@@ -25,7 +25,7 @@ index d1ccea6..bc7dec4 100644
  // decodes a single batch of tokens for a prompt and manages session tokens
  //
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index bd8ba31..ce6e886 100644
+index bd8ba31..719034f 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
 @@ -1180,6 +1180,9 @@ private:
@@ -49,21 +49,26 @@ index bd8ba31..ce6e886 100644
                  GGML_ABORT("failed to reload model after sleeping");
              }
          }
-@@ -1524,6 +1531,26 @@ private:
+@@ -1524,6 +1531,31 @@ private:
  
          slots.clear();
  
 +        // the warmup and the probe below ignore a failed decode, and a server whose backend cannot decode
 +        // two tokens answers every request with "Compute error." while /health says ok. on Metal the usual
-+        // cause is a compute buffer for the ubatch that does not fit in GPU memory, so fail the load instead
++        // cause is a compute buffer for the ubatch that does not fit in GPU memory, so fail the load instead.
++        // Metal reports a failed command buffer only when it synchronizes, so the second decode, submitted
++        // after the first one finished, is the one that sees a failure of the first
 +        {
-+            std::vector<llama_token> tmp = {0, 0};
-+            common_batch batch = common_batch_get_one(ctx_tgt, tmp);
-+            std::vector<float> zeros;
-+            common_batch_set_zero_state(batch, model_tgt, zeros);
-+            const int ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.get());
-+            llama_memory_clear(llama_get_memory(ctx_tgt), true);
-+            llama_synchronize(ctx_tgt);
++            int ret = 0;
++            for (int i = 0; i < 2 && ret >= -1; ++i) {
++                std::vector<llama_token> tmp = {0, 0};
++                common_batch batch = common_batch_get_one(ctx_tgt, tmp);
++                std::vector<float> zeros;
++                common_batch_set_zero_state(batch, model_tgt, zeros);
++                ret = llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch.get());
++                llama_memory_clear(llama_get_memory(ctx_tgt), true);
++                llama_synchronize(ctx_tgt);
++            }
 +            if (ret < -1) {
 +                SRV_ERR("the compute backend failed a test decode (ret = %d) with n_ctx = %d, n_batch = %d, n_ubatch = %d; "
 +                        "the GPU most likely ran out of memory, lower --ubatch-size or --ctx-size\n",
@@ -76,22 +81,24 @@ index bd8ba31..ce6e886 100644
          ctx_tgt_seq_rm_type = common_context_can_seq_rm(ctx_tgt);
          if (ctx_tgt_seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_NO) {
              SRV_WRN("%s", "speculative decoding not supported by this context\n");
-@@ -4722,6 +4749,14 @@ private:
+@@ -4722,6 +4754,16 @@ private:
                      err = "Compute error.";
                  }
  
 +                // -3 is a failed graph compute. the Metal backend stays in its error state after a failed
 +                // command buffer ("recreate the backend to recover"), so every later request would fail too:
-+                // answer the current requests, then stop so a supervisor can start a fresh process
++                // answer the current and the waiting requests, then stop so a supervisor can start a fresh process
 +                if (ret == -3 && !compute_failed.exchange(true)) {
 +                    SRV_ERR("%s", "the compute backend failed; stopping the server so it can be restarted\n");
-+                    queue_tasks.terminate();
++                    for (const auto & task : queue_tasks.terminate_and_take_pending()) {
++                        send_error(task, err);
++                    }
 +                }
 +
                  // TODO: handle ret == 2 (abort) when we start aborting
  
                  if (!err.empty()) {
-@@ -5216,6 +5251,10 @@ void server_context::terminate() {
+@@ -5216,6 +5258,10 @@ void server_context::terminate() {
      impl->queue_tasks.terminate();
  }
  
@@ -128,8 +135,47 @@ index 2c91d53..3a503de 100644
      // get the underlaying llama_context, can return nullptr if sleeping
      // not thread-safe, should only be used from the main thread
      llama_context * get_llama_context() const;
+diff --git a/tools/server/server-queue.cpp b/tools/server/server-queue.cpp
+index 75daebb..1e45f90 100644
+--- a/tools/server/server-queue.cpp
++++ b/tools/server/server-queue.cpp
+@@ -140,6 +140,20 @@ void server_queue::terminate() {
+     condition_tasks.notify_all();
+ }
+ 
++std::vector<server_task> server_queue::terminate_and_take_pending() {
++    std::unique_lock<std::mutex> lock(mutex_tasks);
++    running = false;
++    std::vector<server_task> pending;
++    for (auto * queue : { &queue_tasks, &queue_tasks_deferred, &queue_tasks_unhandled }) {
++        for (auto & task : *queue) {
++            pending.push_back(std::move(task));
++        }
++        queue->clear();
++    }
++    condition_tasks.notify_all();
++    return pending;
++}
++
+ bool server_queue::process_new_tasks(bool is_yielding) {
+     while (true) {
+         std::unique_lock<std::mutex> lock(mutex_tasks);
+diff --git a/tools/server/server-queue.h b/tools/server/server-queue.h
+index f9d66be..c5d43b1 100644
+--- a/tools/server/server-queue.h
++++ b/tools/server/server-queue.h
+@@ -82,6 +82,9 @@ public:
+     // end the start_loop routine
+     void terminate();
+ 
++    // end the start_loop routine and hand back every task that has not started, so the caller can answer it
++    std::vector<server_task> terminate_and_take_pending();
++
+     /**
+      * Main loop consists of these steps:
+      * - Wait until a new task arrives
 diff --git a/tools/server/server.cpp b/tools/server/server.cpp
-index a2b7025..9ff4940 100644
+index a2b7025..8b06c2b 100644
 --- a/tools/server/server.cpp
 +++ b/tools/server/server.cpp
 @@ -700,7 +700,7 @@ static int server_run_instance(common_params & params, server_role & role, commo
@@ -141,7 +187,23 @@ index a2b7025..9ff4940 100644
      }
  
      routes.update_meta(ctx_server);
-@@ -752,7 +752,7 @@ static int server_run_instance(common_params & params, server_role & role, commo
+@@ -741,6 +741,15 @@ static int server_run_instance(common_params & params, server_role & role, commo
+     // this call blocks the main thread until queue_tasks.terminate() is called
+     ctx_server.start_loop();
+ 
++    if (ctx_server.compute_failed()) {
++        // a request that arrived while the server stopped waits for a result that will never come, and
++        // would keep ctx_http.join() from returning: give the others time to be answered, then exit anyway
++        std::thread([] {
++            std::this_thread::sleep_for(std::chrono::seconds(5));
++            std::_Exit(SERVER_EXIT_COMPUTE_FAILED);
++        }).detach();
++    }
++
+     clean_up();
+     ctx_http.join();
+     if (monitor_thread.joinable()) {
+@@ -752,7 +761,7 @@ static int server_run_instance(common_params & params, server_role & role, commo
          common_memory_breakdown_print(ll_ctx);
      }
  
