@@ -1,4 +1,5 @@
 import argparse
+from concurrent.futures import Future
 from contextlib import redirect_stdout
 import io
 import json
@@ -176,12 +177,26 @@ class Evaluation(unittest.TestCase):
         server.poll.return_value = None
         server.wait.side_effect = [subprocess.TimeoutExpired("server", 15), 0]
         with self.assertRaises(TimeoutError):
-            evaluation.run_server("model", "projector", "joint", self.cases)
+            evaluation.run_server("model", "projector", "joint", self.cases, Future())
         self.assertIn("LLAMA_API_KEY", popen.call_args.kwargs["env"])
         self.assertNotIn(popen.call_args.kwargs["env"]["LLAMA_API_KEY"], popen.call_args.args[0])
         server.terminate.assert_called_once()
         server.kill.assert_called_once()
         self.assertEqual(server.wait.call_count, 2)
+
+    @patch.object(evaluation, "measure")
+    @patch.object(evaluation, "wait_ready")
+    @patch.object(subprocess, "Popen")
+    def test_hash_failure_stops_ready_server_before_measurement(self, popen, ready, measure):
+        server = popen.return_value.__enter__.return_value
+        server.poll.return_value = None
+        model_hash = Future()
+        ready.side_effect = lambda *args: model_hash.set_exception(OSError("read failed"))
+        with self.assertRaisesRegex(OSError, "read failed"):
+            evaluation.run_server("model", "projector", "joint", self.cases, model_hash)
+        measure.assert_not_called()
+        server.terminate.assert_called_once()
+        server.wait.assert_called_once()
 
     @patch.object(evaluation, "run_server")
     def test_compare_two_complete_runs_and_reject_changed_weights(self, run_server):

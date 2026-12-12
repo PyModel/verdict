@@ -1,4 +1,5 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 import json
@@ -169,7 +170,7 @@ def wait_ready(process, port):
     raise TimeoutError("llama-server did not become ready within 180 seconds")
 
 
-def run_server(model, projector, mode, cases):
+def run_server(model, projector, mode, cases, model_hash):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -182,6 +183,7 @@ def run_server(model, projector, mode, cases):
     with subprocess.Popen(command, env=env, stdout=sys.stderr) as process:
         try:
             wait_ready(process, port)
+            model_hash.result()
             return measure(cases, mode, alias, f"http://127.0.0.1:{port}/v1/decisions", token)
         finally:
             if process.poll() is None:
@@ -261,8 +263,11 @@ def evaluate(args):
         previous = validated_scores(baseline, cases, labels)
     files = {"model": args.model.resolve(), "projector": args.projector.resolve(), "server": SERVER}
     before = {k: signature(path) for k, path in files.items()}
-    hashes = {k: digest(path) for k, path in files.items()}
-    samples, times = run_server(files["model"], files["projector"], args.mode, cases)
+    hashes = {k: digest(files[k]) for k in ("server", "projector")}
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        model_hash = worker.submit(digest, files["model"])
+        samples, times = run_server(files["model"], files["projector"], args.mode, cases, model_hash)
+        hashes["model"] = model_hash.result()
     peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     if before != {k: signature(path) for k, path in files.items()}:
         raise RuntimeError("An artifact changed during evaluation")
