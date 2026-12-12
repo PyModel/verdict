@@ -18,7 +18,7 @@ printf '%s\n' "$SOURCE" > "$TMP/sources"
 printf '%s\n' "$TMP/DecisionIntent.swiftconstvalues" > "$TMP/constants"
 xcrun swiftc -frontend -typecheck -parse-as-library -swift-version 6 \
   -module-name Verdict -I "$BIN_DIR" -I "$BIN_DIR/Modules" -sdk "$SDK" -target "$TRIPLE" \
-  -const-gather-protocols-list "$TMP/protocols.json" \
+  -const-gather-protocols-file "$TMP/protocols.json" \
   -emit-const-values-path "$TMP/DecisionIntent.swiftconstvalues" "$SOURCE"
 
 OPTIONS=$(xcrun appintentsmetadataprocessor --help 2>&1 || true)
