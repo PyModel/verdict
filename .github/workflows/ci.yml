@@ -52,6 +52,10 @@ jobs:
           python3 -I -B Scripts/test_find_comments.py
           python3 -I -B Scripts/test_release_notes.py
           Scripts/check_comments.sh
+      - name: SDK tests
+        run: |
+          python3 -I -B -m unittest discover -s SDKs/python
+          node --test SDKs/typescript/test.mjs
       - name: Edge worker tests
         working-directory: edge
         run: node --test test/*.test.js
@@ -98,6 +102,10 @@ jobs:
       - name: Build llama-server and check it links only system libraries
         if: steps.server-cache.outputs.cache-hit != 'true'
         run: Scripts/build_server.sh
+      - name: Verify bundled automation and sharing
+        run: |
+          BUILD_NUMBER=1 BUNDLE_ID=com.pymodel.verdict.dev Scripts/package_app.sh debug
+          codesign --verify --deep --strict build/Verdict.app
       - name: Save llama-server
         if: steps.server-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

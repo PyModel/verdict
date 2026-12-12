@@ -22,7 +22,33 @@ public final class DashboardModel {
     private(set) var drafts: [VerificationMode: VerificationDraft] = [:]
     public private(set) var runs: [VerificationMode: RunState] = [:]
 
-    private let gateway: any DecisionsGateway
+    public struct SavedRun: Identifiable {
+        public let id = UUID()
+        public let mode: VerificationMode
+        public let run: CompletedRun
+    }
+
+    public private(set) var savedRuns: [SavedRun] = []
+
+    public func keepResult(_ mode: VerificationMode) {
+        guard case .finished(let run) = run(for: mode) else { return }
+        savedRuns.removeAll { $0.run == run && $0.mode == mode }
+        savedRuns.insert(SavedRun(mode: mode, run: run), at: 0)
+        savedRuns = Array(savedRuns.prefix(5))
+    }
+
+    public func clearSavedRuns() {
+        savedRuns.removeAll()
+    }
+
+    public func restore(_ item: SavedRun) {
+        cancel(item.mode)
+        drafts[item.mode] = item.run.draft
+        runs[item.mode] = .finished(item.run)
+        mode = item.mode
+    }
+
+    public let gateway: any DecisionsGateway
     private var tasks: [VerificationMode: Task<Void, Never>] = [:]
     private var runIDs: [VerificationMode: UUID] = [:]
 

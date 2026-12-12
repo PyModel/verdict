@@ -22,7 +22,7 @@ public enum DraftField: String, CaseIterable, Identifiable, Sendable {
         case .claim: "What the agent says is true, e.g. All auth tests pass."
         case .evidence: "Raw test output, logs or the source the claim cites."
         case .patch: "The diff the agent wants to land."
-        case .content: "Fetched or pasted text to screen."
+        case .content: "Paste text or import a document."
         case .purpose: "Optional: what the agent is trying to do."
         }
     }

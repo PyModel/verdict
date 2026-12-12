@@ -31,7 +31,7 @@ struct ResultColumn: View {
                 ContentUnavailableView {
                     Label("No Result Yet", systemImage: mode.symbolName)
                 } description: {
-                    Text("Run \(mode.title) to ask the model on this Mac.")
+                    Text("Choose \(mode.runTitle) to ask the model on this Mac.")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .running:
@@ -109,7 +109,7 @@ private struct FinishedRunView: View {
             }
             ExecutionDetails(mode: mode, response: completed.response, completedAt: completed.completedAt)
             Button("Show Raw Response", systemImage: "sidebar.trailing", action: inspect)
-            Text("Model probabilities, not a policy decision. verdict-mcp turns these into auto, review or escalate.")
+            Text(mode == .decide ? "Check the probabilities before acting on a result." : "verdict-mcp uses these probabilities to suggest auto, review or escalate.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

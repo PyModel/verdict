@@ -24,10 +24,12 @@ struct RequestInspector: View {
                         .font(.callout.monospaced())
                         .textSelection(.enabled)
                 }
-                LabeledContent("MCP tool") {
-                    Text(mode.toolName)
-                        .font(.callout.monospaced())
-                        .textSelection(.enabled)
+                if let tool = mode.toolName {
+                    LabeledContent("MCP tool") {
+                        Text(tool)
+                            .font(.callout.monospaced())
+                            .textSelection(.enabled)
+                    }
                 }
             }
             CodeSection(title: draft.images.isEmpty ? "Current Request Body" : "Current Request Body (image bytes omitted)",

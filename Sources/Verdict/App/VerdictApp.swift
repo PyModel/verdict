@@ -45,6 +45,14 @@ struct VerdictApp: App {
             )
         }
 
+        Window("Quick Decision", id: QuickDecision.windowID) {
+            DecisionWorkspace(supervisor: container.supervisor, model: appDelegate.quick.model, quick: appDelegate.quick)
+                .environment(\.desktopServices, container.desktop)
+                .frame(minWidth: 400, minHeight: 480)
+        }
+        .defaultSize(width: 500, height: 640)
+        .windowResizability(.contentMinSize)
+
         Window("Report an Issue", id: ReportIssueView.windowID) {
             ReportIssueView(reporter: container.reporter, supervisor: container.supervisor)
                 .environment(\.desktopServices, container.desktop)

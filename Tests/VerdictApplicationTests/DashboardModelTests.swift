@@ -153,3 +153,26 @@ actor Counter {
         return value
     }
 }
+
+extension DashboardModelTests {
+    @Test func onlyExplicitlyKeptResultsCanBeRestored() async throws {
+        let model = DashboardModel { _ in Self.response("supports") }
+        Self.ready(model)
+        for index in 0..<6 {
+            model[draft: .verify].claim = "Claim \(index)"
+            await model.start(.verify)?.value
+            #expect(model.savedRuns.count == min(index, 5))
+            model.keepResult(.verify)
+            model.keepResult(.verify)
+        }
+        #expect(model.savedRuns.count == 5)
+        let oldest = try #require(model.savedRuns.last)
+        model.restore(oldest)
+        #expect(model.mode == .verify)
+        #expect(model[draft: .verify].claim == "Claim 1")
+        #expect(Self.choice(of: model.run(for: .verify)) == "supports")
+        #expect(!model.isStale(.verify))
+        model.clearSavedRuns()
+        #expect(model.savedRuns.isEmpty)
+    }
+}

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tokenize
 
-SCRIPT_PATTERNS = ("*.js", "*.mjs", "*.jsonc")
+SCRIPT_PATTERNS = ("*.js", "*.mjs", "*.ts", "*.jsonc")
 PYTHON_PATTERNS = ("*.py",)
 XML_PATTERNS = ("*.svg", "*.xml")
 HTML_PATTERNS = ("*.html",)

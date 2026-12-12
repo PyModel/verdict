@@ -4,12 +4,14 @@ import VerdictDomain
 
 struct AgentsPage: View {
     let supervisor: ServerSupervisor
+    let gateway: any DecisionsGateway
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DashboardMetrics.inset) {
                 PageHeader(title: "Agent integrations", subtitle: "Connect your coding tools to the local Verdict server.")
                 AgentConnectionInstructions(supervisor: supervisor)
+                AgentConnectionCheck(supervisor: supervisor, gateway: gateway)
                 LocalEndpointRow(url: supervisor.config.systemOneURL, isNetwork: supervisor.config.shareOnNetwork)
             }
             .padding(DashboardMetrics.inset)

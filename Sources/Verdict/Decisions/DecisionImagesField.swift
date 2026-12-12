@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 import VerdictDomain
@@ -7,7 +8,11 @@ import VerdictInfrastructure
 struct DecisionImagesField: View {
     @Binding var images: [DecisionImage]
     @Binding var selection: [URL]
+    @Binding var text: String
     let supportsImages: Bool
+    let tokensPerRequest: Int
+
+    @State private var readImages = false
 
     @State private var choosing = false
     @State private var error: String?
@@ -15,16 +20,27 @@ struct DecisionImagesField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DashboardMetrics.small) {
             HStack {
-                Label("Images", systemImage: "photo.on.rectangle").font(.subheadline.bold())
+                Label("Files", systemImage: "paperclip").font(.subheadline.bold())
                 Spacer()
-                if !selection.isEmpty { ProgressView().controlSize(.small) }
-                Button("Add images…") { choosing = true }
-                    .disabled(!supportsImages || images.count >= DecisionImage.limit || !selection.isEmpty)
+                if !selection.isEmpty {
+                    ProgressView().controlSize(.small)
+                    Button("Cancel Import") { selection = [] }
+                } else {
+                    Menu("Import") {
+                        Button("Add Files…") { readImages = false; choosing = true }
+                        Button("Read Text from Images…") { readImages = true; choosing = true }
+                    }
+                    .fixedSize()
+                }
             }
-            Text(supportsImages
-                 ? "Attach PNG or JPEG evidence alongside text, or use an image instead of content or evidence."
-                 : "Load a vision projector to send images.")
+            Text(supportsImages ? "Drop text files, PDFs, PNGs or JPEGs here." : "Drop text files or PDFs here. Use Read Text for images.")
                 .font(.caption).foregroundStyle(.secondary)
+            Text("\(images.count) of \(DecisionImage.limit) images · \(tokensPerRequest.formatted()) tokens per request")
+                .font(.caption).foregroundStyle(.secondary)
+            if text.utf8.count / 4 + images.count * 1024 >= tokensPerRequest {
+                Label("This input may exceed the context. Try fewer images or a shorter text.", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
+            }
             ForEach(images) { image in
                 HStack {
                     AttachmentThumbnail(image: image)
@@ -43,15 +59,17 @@ struct DecisionImagesField: View {
                 Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.secondary)
             }
         }
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.png, .jpeg], allowsMultipleSelection: true) { result in
+        .contentShape(Rectangle())
+        .dropDestination(for: URL.self) { urls, _ in
+            guard selection.isEmpty, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
+            readImages = false
+            selection = urls
+            return true
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: readImages ? [.png, .jpeg] : [.png, .jpeg, .pdf, .plainText],
+                      allowsMultipleSelection: true) { result in
             do {
-                let urls = try result.get()
-                error = nil
-                guard urls.count <= DecisionImage.limit - images.count else {
-                    error = "Attach up to \(DecisionImage.limit) images per request."
-                    return
-                }
-                selection = urls
+                selection = try result.get()
             } catch let failure as CocoaError where failure.code == .userCancelled {
                 return
             } catch let failure {
@@ -60,13 +78,18 @@ struct DecisionImagesField: View {
         }
         .task(id: selection) {
             guard !selection.isEmpty else { return }
+            error = nil
             do {
-                var loaded: [DecisionImage] = []
-                for url in selection {
-                    loaded.append(try await DecisionImageImporter.load(url))
-                }
+                let loaded = try await DecisionDocumentImporter.load(selection, readImages: readImages,
+                                                                     supportsImages: supportsImages, existing: images)
                 try Task.checkCancellation()
-                images += loaded
+                guard DecisionImage.fits(images + loaded.images) else { throw DecisionDocumentImporter.Failure.imageLimit }
+                if !loaded.text.isEmpty {
+                    let combined = VerificationDraft.appending(loaded.text, to: text)
+                    guard combined.utf8.count <= DecisionDocumentImporter.textLimit else { throw DecisionDocumentImporter.Failure.tooLarge }
+                    text = combined
+                }
+                images += loaded.images
             } catch {
                 guard !Task.isCancelled else { return }
                 self.error = error.localizedDescription
@@ -90,6 +113,15 @@ private struct AttachmentThumbnail: View {
         }
         .frame(width: 48, height: 36)
         .accessibilityHidden(true)
-        .task(id: image.id) { preview = NSImage(data: image.jpeg) }
+        .task(id: image.id) {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: 96,
+            ]
+            if let source = CGImageSourceCreateWithData(image.jpeg as CFData, nil),
+               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+                preview = NSImage(cgImage: thumbnail, size: .zero)
+            }
+        }
     }
 }

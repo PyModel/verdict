@@ -58,7 +58,8 @@ hf download py-model/clef-2-GGUF \
 
 ## Build from source
 
-You need Xcode 26 or its command line tools (Swift 6.2), CMake and Git.
+Install Xcode 26 or later (Swift 6.2+), CMake and Git. Packaging uses Xcode to register the Shortcuts action.
+Run the server build again after updating the patches.
 
 ```sh
 git clone https://github.com/PyModel/verdict.git && cd verdict
@@ -134,6 +135,39 @@ The disk image carries the app icon and a drag-to-Applications window, built wit
 `python3 -m pip install --require-hashes -r Scripts/dmg/requirements.txt` (Python 3.11 or later). The window background is drawn in
 `Scripts/dmg/background.svg`; after editing it, run `Scripts/dmg/render_background.sh`.
 
+## Use the Mac app
+
+Open **Decide** (⌘4) to ask questions about your own content. **Gate**, **Screen** and **Verify** keep their separate drafts.
+
+1. Paste text or drop files on **Files**. Text and PDFs add words to the editor. PNGs and JPEGs attach as images.
+2. Use **Single** or **Multiple** to write up to eight questions. **Templates → Save Questions** stores only questions and answer labels on this Mac.
+3. Select **Run Decision** (⌘↩). Review the probabilities before acting.
+4. Open **Decision Tools** to [run a batch](BATCH.md), export the last response as JSON or copy the current request as curl, Python or TypeScript.
+
+Copied requests include your input and images. When sign-in is on, set `VERDICT_TOKEN` in your shell. Verdict keeps the token out of the copied code.
+
+**Keep Result Until Quit** keeps up to five drafts and answers in memory per window. **Restore a Result** replaces that mode’s draft without sending it. Choose **Clear Kept Results** to empty this list.
+
+### Files and text recognition
+
+Use UTF-8 text or a PDF up to 25 MiB and 50 pages. The editor accepts up to 1 MiB of imported text in total. Verdict uses Apple Vision on scanned pages that have no text.
+
+Choose **Import → Read Text from Images** to extract words without a vision projector. For direct attachments, use PNG or JPEG files up to 12 MiB and 40 megapixels each. The app accepts 32 images and 32 MiB of prepared images per request. Large requests can exceed the model’s limit.
+
+### Mac shortcuts
+
+- Open **Decisions → Quick Decision** for a separate draft. Enable the global ⌃⌥⌘D shortcut in **Settings → General**.
+- Select text and choose **Services → Decide with Verdict** or **Share → Verdict**. Confirm **Open in Verdict** in the share window. Review the draft before running it.
+- In Finder, choose **Open With → Verdict** for supported files. If the service is hidden, enable it in **System Settings → Keyboard → Keyboard Shortcuts → Services**.
+- In Shortcuts, add **Ask Verdict**. Supply text and a yes or no question while a model is ready. Read the probability of yes from `answers.q1.noul` in the JSON result.
+- To make a Finder Quick Action, create a shortcut that receives text files from Finder. Add **Get Text from Input**, **Ask Verdict** and **Show Result**. Enable **Use as Quick Action** and select **Finder**.
+
+### Model and connection checks
+
+**Model** shows memory pressure, server memory and idle unloading. The model picker suggests a fit using installed memory, disk space and local files. You choose when to switch.
+
+**Agents → Test Connection** sends a sample question to Verdict. Check the connection from your agent separately.
+
 ## How Verdict answers questions
 
 The response holds one probability distribution per question. `/v1/systemone` answers the same requests.
@@ -152,7 +186,7 @@ on an M5 Max (see [Performance](#performance)). For a single question, separate 
 `usage.input_tokens` counts the tokens the model read.
 
 The Decisions API accepts up to 32 images as data URLs in the `images` array next to `state`. They must fit the context.
-The app’s image picker accepts up to four. Both require the vision projector.
+The API and the app both require the vision projector for direct image input.
 The separate `input_audio` loader keeps its eight-file limit. Clef 2 supports text and images.
 
 ### Use with AI agents
@@ -271,7 +305,7 @@ median of 3 runs after one warm-up, on an otherwise idle server built at commit 
   and rejects longer prompts with an input-too-long error. Raise `contextSize` and `batchSize` in `config.json` for
   longer inputs.
 - `locate` questions are not supported yet; the server answers them with HTTP 400.
-- Verdict does not start at login.
+- To start Verdict at login, enable **Open Verdict at login** in **Settings → General**.
 - After a fourth crash in a row, Verdict reports it and waits for **Restart Server**.
 
 ## Project layout

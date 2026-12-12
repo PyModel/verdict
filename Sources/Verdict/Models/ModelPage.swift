@@ -42,6 +42,12 @@ struct ModelPage: View {
                         RuntimeMetric(title: "Batch size", value: config.batchSize)
                     }
                     .fixedSize(horizontal: false, vertical: true)
+                    Divider()
+                    ModelMemoryRow(supervisor: supervisor)
+                    Divider()
+                    ControlRow("Unload when idle", detail: "Free memory between requests. Changing this restarts the server.") {
+                        IdleUnloadPicker(supervisor: supervisor)
+                    }
                     if let recommended = supervisor.recommendedRuntime {
                         Divider()
                         ControlRow("Recommended for this Mac", detail: Self.describe(recommended)) {

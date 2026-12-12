@@ -4,6 +4,7 @@ import VerdictDomain
 struct ModelReleaseSummary: View {
     let release: ModelRelease
     let physicalMemory: UInt64
+    @Environment(\.modelAdvice) private var advice
 
     private var fit: MemoryFit {
         release.memoryFit(forPhysicalMemory: physicalMemory)
@@ -14,13 +15,19 @@ struct ModelReleaseSummary: View {
             HStack(spacing: DashboardMetrics.small) {
                 Text(release.name)
                     .font(.headline)
-                if release.id == ModelRelease.deciderFlash.id {
-                    Text("Recommended")
+                if advice.suggestion == release {
+                    Text("Suggested")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tint)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(.tint.opacity(0.10), in: .capsule)
+                        .help(advice.reason)
+                }
+                if fit == .supported {
+                    Text("Limited RAM")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                 }
                 if fit == .insufficient {
                     Text("\(release.minimumMemoryLabel)+ RAM")

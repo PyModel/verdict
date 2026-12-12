@@ -7,7 +7,7 @@ public enum DecisionTone: Equatable, Hashable, Sendable {
 }
 
 public struct DecisionQuestion: Equatable, Sendable {
-    public enum Kind: String, Sendable {
+    public enum Kind: String, Codable, Sendable {
         case choice
         case noul
         case score

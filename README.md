@@ -15,7 +15,7 @@
 
 ## What is Verdict?
 
-Verdict answers questions about text and images locally on your Mac.
+Verdict answers questions about text, PDFs and images locally on your Mac.
 
 - Give it a customer review and ask whether the product broke.
 - Get a probability for each possible answer, such as low, medium or high severity.
@@ -45,7 +45,8 @@ flowchart LR
 
 ## Key features
 
-- **Questions** · Use `noul` for yes or no and `choice` for a list of options.
+- **Decide** · Ask yes or no questions, choose a label or rate a score. Save questions as templates.
+- **Batch decisions** · [Run a CSV or JSONL file](BATCH.md), pause and resume, or compare two models.
 - **Images** · Send up to 32 images in `images` if they fit in the model’s context.
 - **Models** · Decider supports `separate` and `isolated`. Clef 2 scores questions together. Omit `mode` for Clef 2.
 - **Agents** · Connect [Verdict MCP](https://github.com/PyModel/verdict-mcp) to check claims against evidence.
@@ -71,7 +72,9 @@ If your build only supports local files, follow [manual setup](REFERENCE.md#down
 
 ### Usage
 
-Run this in Terminal. Replace `8012` if the menu shows a different port.
+Open **Decide**. Select **Load example**, then **Run Decision**. Try [files and Shortcuts](REFERENCE.md#use-the-mac-app) or the [Python and TypeScript clients](SDKs/README.md).
+
+To call the API directly, run this in Terminal. Replace `8012` if the menu shows a different port.
 
 ```sh
 curl http://127.0.0.1:8012/v1/decisions -H 'Content-Type: application/json' -d '{
@@ -90,6 +93,8 @@ Check the probability of each answer before you act. See [settings](REFERENCE.md
 
 ```text
 Sources/    Mac app, model setup and server controls
+Extensions/ macOS Share extension
+SDKs/       Python and TypeScript clients
 Tests/      Swift tests
 Scripts/    Build, test and packaging tools
 patches/    Changes to llama.cpp for the Decisions API

@@ -6,6 +6,7 @@ struct RequestColumn: View {
     @Binding var draft: VerificationDraft
     let serverReady: Bool
     let supportsImages: Bool
+    let tokensPerRequest: Int
     let canRun: Bool
     let isRunning: Bool
     let start: () -> Void
@@ -14,7 +15,7 @@ struct RequestColumn: View {
     @State private var selectedFiles: [URL] = []
 
     private var blockedReason: String? {
-        if !selectedFiles.isEmpty { return "Preparing images…" }
+        if !selectedFiles.isEmpty { return "Preparing files…" }
         if !draft.images.isEmpty && !supportsImages { return "Remove images or load a vision projector" }
         if draft.questionSet.resolve(defaults: mode.defaultQuestions(for: draft)) == nil {
             return "Enter a question and distinct, nonempty labels"
@@ -35,7 +36,9 @@ struct RequestColumn: View {
                         }
                     }
                     DraftEditor(mode: mode, draft: $draft)
-                    DecisionImagesField(images: $draft.images, selection: $selectedFiles, supportsImages: supportsImages)
+                    DecisionImagesField(images: $draft.images, selection: $selectedFiles,
+                                        text: $draft[mode == .gate || mode == .verify ? .evidence : .content],
+                                        supportsImages: supportsImages, tokensPerRequest: tokensPerRequest)
                     Divider()
                     DecisionQuestionsField(set: $draft.questionSet, defaults: mode.defaultQuestions(for: draft))
                 }
@@ -54,6 +57,8 @@ private extension VerificationMode {
     var exampleDraft: VerificationDraft {
         var draft = VerificationDraft()
         switch self {
+        case .decide:
+            draft.content = "The battery stopped charging after two weeks."
         case .gate:
             draft.claim = "Empty search queries now return no matches."
             draft.patch = "if query.isEmpty { return [] }"
