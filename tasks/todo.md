@@ -72,3 +72,23 @@ Local verification on the 0.14.0 base
 - D8. Rebuilt the patched server before validating Clef 2. Checked 32 images, rejection of 33, the eight-audio limit, long context and marker handling. Track remote checks on the pull request.
 - R1–R6. Confirmed six review findings. Regression cases failed before the scanner, Python reply and file-count fixes. All passed after the fixes. Shared the pending file selection with the toolbar to block replay until import ends. Clarified the Node engine range and Clef 2 mode handling.
 - Packaging. The original Swift protocol list option failed under Xcode 26.6. The protocol file option passed CI there and local Xcode 27 packaging.
+
+## Model evaluation
+
+- [x] E1 Reuse labeled reviews from five languages in Batch Decisions. Include document and image cases in the command-line run.
+- [x] E2 Pin the server, weights, projector, request suite and mode in each report. Reject incomplete or mismatched comparisons.
+- [x] E3 Compare Flash Q8 and both Clef 2 quants on the same Mac. Separate threshold flips, probability error, time and memory.
+- [x] E4 Exercise failure paths, run the project checks and document the evidence needed before a catalog change.
+
+Local checks on Apple M5 Max with 128 GB, macOS 27.2.1, one slot and 8,192 tokens. One warm-up and three timed rounds per model. All 16 answers matched. No threshold crossings.
+
+| Model and mode | Brier score | Median request | Peak server RSS |
+| --- | ---: | ---: | ---: |
+| Flash Q8 separate | 0.0003242 | 57.3 ms | 6.01 GiB |
+| Flash Q8 isolated | 0.0003239 | 61.2 ms | 6.01 GiB |
+| Clef 2 Q4 joint | 0.0018098 | 129.2 ms | 21.30 GiB |
+| Clef 2 Q8 joint | 0.0015555 | 152.3 ms | 36.30 GiB |
+
+- E1–E3. Verified all model and projector hashes against the catalog. The Swift batch parser read all ten reviews. RSS excludes some Metal allocations. These short cases cannot establish overall accuracy or hardware requirements.
+- E4. Fixed a failing test for inconsistent effective modes. A real Flash run with joint mode stopped cleanly without writing a report. All ten evaluation tests and local lint checks passed. The network-enabled Swift suite passed with the live Keychain test skipped.
+- Next, require reference scores and independent examples before enabling another model. No catalog changes in this step.

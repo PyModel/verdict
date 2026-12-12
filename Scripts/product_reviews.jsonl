@@ -1,0 +1,10 @@
+{"id":"en-1","text":"The lid leaks even when closed.","label":true}
+{"id":"en-2","text":"The lid works fine. Delivery was late.","label":false}
+{"id":"es-1","text":"La batería se carga sin problemas, pero el envío tardó mucho.","label":false}
+{"id":"es-2","text":"La batería dejó de cargar después de dos semanas.","label":true}
+{"id":"fr-1","text":"Le bouton est cassé. Impossible de démarrer la machine.","label":true}
+{"id":"fr-2","text":"Le bouton fonctionne bien. Je préfère le modèle bleu.","label":false}
+{"id":"ar-1","text":"تعمل الشاشة بشكل جيد لكن السعر مرتفع.","label":false}
+{"id":"ar-2","text":"توقفت الشاشة عن العمل بعد يومين.","label":true}
+{"id":"zh-1","text":"耳机左边没有声音。","label":true}
+{"id":"zh-2","text":"耳机音质很好，但快递晚到了两天。","label":false}

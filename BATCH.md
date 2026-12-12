@@ -2,6 +2,8 @@
 
 Use **Decide** to ask the same questions about many texts. Compare a second model on the same records.
 
+Try the [ten sample reviews](Scripts/product_reviews.jsonl) with the default product defect question. Each language has one positive and one negative example.
+
 ## Run a batch
 
 1. Start a model. In **Decide**, set your questions or use the default product defect question.
@@ -47,3 +49,31 @@ Keep results private. They include model and answer names, probabilities and ava
 To compare models, finish the first run. Switch models and open **Batch Decisions…** again. Choose the same input and questions. Select the completed results under **Compare with** and run the second batch.
 
 Changed answers count successful pairs. Paired scores use only recognized labels where both models answered. A regression changes a correct answer to a wrong one. An improvement does the reverse.
+
+## Check local model files
+
+Use Python 3.10+ and [build Verdict’s server](REFERENCE.md#build-from-source) first. Run these commands from the repository root with both models on disk. The script starts one temporary local server per run. It leaves your Verdict settings alone.
+
+```sh
+flash="$HOME/models/gguf/pplx-decider-flash-v1.3-GGUF"
+clef="$HOME/models/gguf/clef-2-GGUF"
+python3 -I -B Scripts/evaluate_model.py \
+  --model "$flash/pplx-decider-flash-v1.3-Q8_0.gguf" \
+  --projector "$flash/mmproj-pplx-decider-flash-v1.3-BF16.gguf" \
+  --mode separate --output build/flash.json
+python3 -I -B Scripts/evaluate_model.py \
+  --model "$clef/clef-2-Q4_K_M.gguf" \
+  --projector "$clef/mmproj-clef-2-BF16.gguf" \
+  --mode joint --baseline build/flash.json --output build/clef.json
+```
+
+Choose a new output filename each time. Use `joint` for Clef 2. For Flash, choose `separate` or `isolated`. Flash always handles images in `separate` mode.
+
+The script sends the ten reviews, two JSON invoices and two image questions. It runs one warm-up round and three measured rounds. Each report includes SHA-256 hashes for the model, projector, server and test cases.
+
+- **Accuracy** uses the median probability for each of 16 answers. A score of 50% or more means yes.
+- **Brier score** averages the squared difference between each median probability and its label. Lower is better.
+- **Unstable answers** crossed 50% between measured rounds. A comparison also lists changes from the baseline, including improvements and regressions.
+- **Time and memory** show median request time and peak server resident memory. Resident memory alone cannot tell you how much unified memory a model needs.
+
+Use these cases to check that a model works. Before choosing a new model, compare it with its original weights and test it on separate examples from your workload.

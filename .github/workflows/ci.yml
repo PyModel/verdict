@@ -52,6 +52,8 @@ jobs:
           python3 -I -B Scripts/test_find_comments.py
           python3 -I -B Scripts/test_release_notes.py
           Scripts/check_comments.sh
+      - name: Model evaluation
+        run: python3 -I -B Scripts/test_evaluate_model.py
       - name: SDK tests
         run: |
           python3 -I -B -m unittest discover -s SDKs/python
