@@ -3,6 +3,7 @@ import Foundation
 public protocol ServerConfigStore: Sendable {
     func load() throws -> StoredServerConfig
     func save(_ config: ServerConfig) throws
+    func save(_ config: ServerConfig, replacing expected: ServerConfig) throws -> Bool
 }
 
 public protocol NetworkSecretStore: Sendable {
@@ -61,6 +62,11 @@ public protocol InferenceRuntime: Sendable {
     func health(at url: URL) async -> ServerHealth
 }
 
+public enum InferenceExitStatus {
+    public static let startupOutOfMemory: Int32 = 75
+    public static let computeFailed: Int32 = 76
+}
+
 public protocol SystemEnvironment: Sendable {
     var physicalMemoryBytes: UInt64 { get }
     var hostName: String { get }
@@ -81,13 +87,22 @@ public struct HealthPolicy: Equatable, Sendable {
     public var slowLoadNotice: Duration
     public var noAnswerLimit: Duration
     public var sleepCheckInterval: Duration
+    public var stableRuntimeInterval: Duration
 
-    public init(firstInterval: Duration, maxInterval: Duration, slowLoadNotice: Duration, noAnswerLimit: Duration, sleepCheckInterval: Duration = .seconds(5)) {
+    public init(
+        firstInterval: Duration,
+        maxInterval: Duration,
+        slowLoadNotice: Duration,
+        noAnswerLimit: Duration,
+        sleepCheckInterval: Duration = .seconds(5),
+        stableRuntimeInterval: Duration = .seconds(60)
+    ) {
         self.firstInterval = firstInterval
         self.maxInterval = maxInterval
         self.slowLoadNotice = slowLoadNotice
         self.noAnswerLimit = noAnswerLimit
         self.sleepCheckInterval = sleepCheckInterval
+        self.stableRuntimeInterval = stableRuntimeInterval
     }
 
     public static let standard = HealthPolicy(

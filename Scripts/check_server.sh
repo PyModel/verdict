@@ -21,8 +21,12 @@ minos=$(vtool -show-build "$SERVER" | awk '$1 == "minos" { print $2; exit }')
 [[ "$minos" == "$MACOS_MIN_VERSION" ]] || fail "targets macOS ${minos:-unknown}, expected $MACOS_MIN_VERSION"
 
 embedded=$(strings - "$SERVER")
-for marker in /v1/decisions macaq.hadamard_block 'must be "separate" or "isolated"' clef2; do
+for marker in /v1/decisions macaq.hadamard_block 'must be "separate" or "isolated"' clef2 'failed a test decode (ret = %d, completion = %s)'; do
   grep -qF "$marker" <<<"$embedded" || fail "lacks the patched '$marker' support"
 done
+
+if grep -qF VERDICT_METAL_FAULT <<<"$embedded"; then
+  fail "contains the Metal test harness"
+fi
 
 "$SERVER" --version

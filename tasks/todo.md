@@ -121,3 +121,20 @@ Local checks on Apple M5 Max with 128 GB, macOS 27.2.1, one slot and 8,192 token
 - [x] Check the shipped features against the release, model catalog and app controls.
 - [x] Separate remaining Mac checks from proposed model work and define how to verify each result.
 - [x] Link the roadmap from the README and check the Markdown links and sections.
+
+## PR 80 · Decider recovery
+
+- [x] F1. Check completed Metal work before readiness and before returning scores.
+- [x] F2. Reserve exit 75 for a confirmed startup Metal memory error. Use 76 for other compute failures.
+- [x] F3. Limit rapid compute restarts even when the health check briefly succeeds.
+- [x] F4. Drain pending requests and reject late single and batch submissions.
+- [x] F5. Preserve configuration edits during loading and conditional saves.
+- [x] F6. Scope saved memory limits to the configured model path.
+- [x] F7. Check the patch series, queue shutdown, failure handling and the packaged app.
+- [x] F8. Document Flash memory tiers, recovery, reset and verification.
+
+At the original head, an injected Metal error returned a score and three late tasks remained queued.
+The updated build returned HTTP 500 without scores and left no queued tasks. All six injected scenarios passed,
+including warmup, startup without warmup, serving and reload after sleep. The production binary excludes the injector.
+The Flash and Clef 2 checks, 322 Swift tests, lint, SDK and edge tests, and debug signature verification passed.
+The Flash check used the 16 GiB settings on a 128 GiB Mac. Physical 16 GiB validation remains separate.
