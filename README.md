@@ -29,8 +29,8 @@ or a password.
 - **Decider v1.3 support.** Bundles a llama.cpp server with the protocol v4 changes that v1.3 needs: non-causal
   attention in the full-attention layers and chunked readouts. Stock llama.cpp and Decider.app 0.1.0 do not support v1.3.
 - **Clef 2 support.** Cloudflare's Clef 2 (a Qwen4 MoE backbone with a joint decision head) answers the same
-  `/v1/decisions` API. Verdict does not download it yet: convert the openly licensed weights as
-  [Build from source](#build-from-source) describes and put the GGUF files in `~/models/gguf/clef-2-GGUF/`.
+  `/v1/decisions` API. [Download the Q4_K_M files](#download-clef-2-q4) or
+  [convert the original weights](#build-from-source) for Q4_K_M or Q8_0.
 - **Text and images.** `choice`, `score` and `noul` questions over text, images, or both.
 - **Menu bar control.** Server status, port, network access, restart, and quick access to the config file, the model
   files and the log. No Dock icon.
@@ -80,6 +80,27 @@ download leaves no partial file; files already checked are kept, and **Download 
 The Hugging Face token is optional. Add or remove it on the **Model** page without starting a download. A [read token](https://huggingface.co/settings/tokens) raises the rate
 limits. Verdict keeps it in your login keychain and sends it only to `huggingface.co`, never to the CDN that serves
 the files. **Model…** in the menu opens the window again.
+
+### Download Clef 2 Q4
+
+Verdict uses local files for Clef 2. Download the weights and vision projector from
+[py-model/clef-2-GGUF](https://huggingface.co/py-model/clef-2-GGUF) with the
+[Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli).
+Allow 34 GB of disk space. Keep both filenames unchanged, even for text-only use.
+
+```sh
+MODEL_DIR="$HOME/models/gguf/clef-2-GGUF"
+hf download py-model/clef-2-GGUF \
+  clef-2-Q4_K_M.gguf mmproj-clef-2-BF16.gguf SHA256SUMS \
+  --local-dir "$MODEL_DIR"
+(cd "$MODEL_DIR" && shasum -a 256 -c SHA256SUMS)
+```
+
+1. Check that both files report `OK`. Launch Verdict or quit and reopen it to detect the files.
+2. On **Model** or **Overview**, select **Clef 2 (Q4_K_M)**. Click **Use Clef 2 Q4_K_M** or **Start Verdict**.
+3. Wait for **Ready**. For [verdict-mcp](https://github.com/PyModel/verdict-mcp), set
+   `JEV_API_BASE_URL` to `http://127.0.0.1:8012/v1/decisions` using the port in the menu.
+   Leave `VERDICT_MCP_DECISION_MODE` unset. The response reports `model` as `clef-2` and omits `mode`.
 
 ## Build from source
 
