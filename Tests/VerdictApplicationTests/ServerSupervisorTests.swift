@@ -485,6 +485,34 @@ struct ServerSupervisorTests {
         #expect(try fixture.configStore.loadOrCreate() == config)
     }
 
+    @Test func aPinnedSizeThatRunsOutOfMemoryPointsToTheSmallerRecommendation() async throws {
+        var config = Self.catalogConfig(.deciderFlash, sizes: Self.flashWide)
+        config.runtimeTuning = .manual
+        let fixture = makeFixture(config: config, physicalMemory: 16 * ModelRelease.gibibyte)
+        fixture.runtime.exitOnLaunch = { _ in InferenceExitStatus.startupOutOfMemory }
+        fixture.supervisor.start()
+
+        let reason = ServerState.failed("The GPU ran out of memory loading the model with a context of \(65_536.formatted()) tokens and a batch of \(32_768.formatted()). "
+            + "Choose Use Recommended on the Model page to use a context of \(32_768.formatted()) and a batch of \(16_384.formatted()), "
+            + "or lower contextSize and batchSize in config.json. See the server log.")
+        #expect(await eventually { fixture.supervisor.state == reason })
+        #expect(fixture.supervisor.recommendedRuntime == Self.flashMiddle)
+        #expect(try fixture.configStore.loadOrCreate() == config)
+    }
+
+    @Test func aPinnedSizeBelowTheRecommendationKeepsTheConfigAdvice() async {
+        var config = Self.catalogConfig(.deciderFlash, sizes: Self.flashMiddle)
+        config.runtimeTuning = .manual
+        let fixture = makeFixture(config: config, physicalMemory: 32 * ModelRelease.gibibyte)
+        fixture.runtime.exitOnLaunch = { _ in InferenceExitStatus.startupOutOfMemory }
+        fixture.supervisor.start()
+
+        let reason = ServerState.failed("The GPU ran out of memory loading the model with a context of \(32_768.formatted()) tokens and a batch of \(16_384.formatted()). "
+            + "Lower contextSize and batchSize in config.json, or choose a smaller model. See the server log.")
+        #expect(await eventually { fixture.supervisor.state == reason })
+        #expect(fixture.supervisor.recommendedRuntime == Self.flashWide)
+    }
+
     @Test func sizesEditedWhileTheServerLoadedAreLaunchedInsteadOfLowered() async throws {
         let fixture = makeFixture(config: Self.catalogConfig(.deciderFlash, sizes: Self.flashWide), physicalMemory: 32 * ModelRelease.gibibyte)
         fixture.supervisor.start()
