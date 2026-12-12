@@ -17,6 +17,7 @@ patches_applied() (
   local snapshot i
   snapshot=$(mktemp -d) || return 1
   trap 'rm -rf "$snapshot"' EXIT
+  git init -q "$snapshot" || return 1
   git -C "$1" apply --numstat "${PATCHES[@]}" | cut -f3- | sort -u > "$snapshot/paths" || return 1
   tar -C "$1" -cf - -T "$snapshot/paths" | tar -C "$snapshot" -xf - || return 1
   for ((i=${#PATCHES[@]} - 1; i >= 0; i--)); do

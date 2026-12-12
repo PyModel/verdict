@@ -41,3 +41,4 @@ The app ships without weights. Flash remains the default.
 - The server check reverses overlapping patches in a temporary copy. It accepted the complete source tree and rejected a missing patch and a changed file.
 - `VERDICT_NETWORK_TESTS=1 Scripts/test.sh` passed all four suites. The interactive Keychain test stayed off.
 - Checked both README headers, examples, diagrams, local links and ten slides. The public PyModel profile renders all five Verdict slides at desktop and phone widths.
+- PR #70 review. Setup now lists the actions for detected models. With a temporary directory inside a checkout, the old patch check let a missing health patch reach CMake. An independent Git snapshot rejected the missing patch and a modified file. The complete nine-patch build passed in the same directory.

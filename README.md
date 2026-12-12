@@ -61,11 +61,13 @@ Allow 6 GB of disk space. We recommend 16 GB of memory. See [all model requireme
 
 1. Download `Verdict-<version>.dmg` from the [latest release](https://github.com/PyModel/verdict/releases/latest). Check it against the `.sha256` file.
 2. Open the disk image. Drag `Verdict.app` to `Applications` and open it.
-3. In **Overview**, choose **Decider Flash** and select **Download and Start**.
+3. In **Overview**, choose **Decider Flash**. If Verdict finds the files, select **Use Flash v1.3** or **Start Verdict**. Otherwise, select **Download and Start**.
 4. Wait for **Ready** in the menu bar.
 
 **Prefer [Clef 2 Q4](https://huggingface.co/py-model/clef-2-GGUF)?** Allow 34 GB of disk space and at least 36 GB of memory. We recommend 48 GB.
-Choose **Clef 2 (Q4_K_M)**. If you see no download button, follow [manual setup](REFERENCE.md#download-clef-2-q4). If Clef 2 is missing from the list, [build from source](REFERENCE.md#build-from-source).
+Choose **Clef 2 (Q4_K_M)**. If Verdict finds both files, select **Use Clef 2 Q4_K_M** or **Start Verdict**. Otherwise, select **Download and Start**.
+
+If your build only supports local files, follow [manual setup](REFERENCE.md#download-clef-2-q4). If Clef 2 is missing from the list, [build from source](REFERENCE.md#build-from-source).
 
 ### Usage
 
