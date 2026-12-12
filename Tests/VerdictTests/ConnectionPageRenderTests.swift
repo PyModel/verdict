@@ -52,3 +52,31 @@ struct ConnectionPageRenderTests {
         #expect(shared.size == size)
     }
 }
+
+extension ConnectionPageRenderTests {
+    private struct OfflineGateway: DecisionsGateway {
+        func send(_ request: DecisionRequest) async throws -> DecisionResponse {
+            Issue.record("Opening a selection should never send it.")
+            throw CancellationError()
+        }
+    }
+
+    @Test func decideAcceptsSharedTextAndRendersAtBothWidths() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let supervisor = makeSupervisor(in: folder)
+        let quick = QuickDecision(gateway: OfflineGateway())
+        try quick.receive("Battery stopped charging.")
+        #expect(throws: DecisionDocumentImporter.Failure.noText) { try quick.receive("  ") }
+        #expect(throws: DecisionDocumentImporter.Failure.tooLarge) { try quick.receive(String(repeating: "a", count: 1_048_576)) }
+        #expect(quick.model[draft: .decide].content == "Battery stopped charging.")
+        for width in [500, 900] {
+            let size = NSSize(width: width, height: 640)
+            let view = DecisionWorkspace(supervisor: supervisor, model: quick.model, quick: quick)
+                .background(Color(nsColor: .windowBackgroundColor))
+            let bitmap = try render(view.environment(\.colorScheme, width == 500 ? .dark : .light),
+                                    size: size, named: "decide-\(width)")
+            #expect(bitmap.size == size)
+        }
+    }
+}

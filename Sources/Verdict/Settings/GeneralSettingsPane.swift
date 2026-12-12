@@ -48,38 +48,20 @@ struct GeneralSettingsPane: View {
         }
     }
 
-    private var idleChoices: [Int] {
-        let choices = ServerConfig.idleSleepChoices
-        return choices.contains(supervisor.idleSleepMinutes) ? choices : (choices + [supervisor.idleSleepMinutes]).sorted()
-    }
-
-    static func idleTitle(_ minutes: Int) -> String {
-        switch minutes {
-        case 0: "Never"
-        case 1: "After 1 minute"
-        case 60: "After 1 hour"
-        default: "After \(minutes) minutes"
-        }
-    }
-
     private var modelColumn: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             SettingsSection("Model") {
                 CurrentModelRows(supervisor: supervisor, showOnboarding: showOnboarding)
-                SettingsRow("Unload when idle", detail: "Frees memory; the next request loads it again.") {
-                    Picker("Unload when idle", selection: $supervisor.idleSleepMinutes) {
-                        ForEach(idleChoices, id: \.self) { minutes in
-                            Text(Self.idleTitle(minutes)).tag(minutes)
-                        }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
+                LabeledContent("Unload when idle") {
+                    IdleUnloadPicker(supervisor: supervisor)
                 }
-                .help("After this long without requests, the server unloads the model to free memory. Changing this restarts the server.")
             }
 
-            SettingsSection("Startup") {
+            SettingsSection("Startup and Shortcuts") {
                 LoginItemRows(loginItem: loginItem)
+                SettingsToggleRow(title: "Quick Decision with ⌃⌥⌘D", isOn: Binding(
+                    get: { DecisionHotKey.shared.enabled }, set: { DecisionHotKey.shared.setEnabled($0) }
+                ))
             }
 
             SettingsSection("Diagnostics") {

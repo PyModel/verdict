@@ -186,11 +186,16 @@ public struct FileModelStorage: ModelStorage {
         return attributes?[.type] as? FileAttributeType == .typeRegular && (attributes?[.size] as? NSNumber)?.int64Value == file.size
     }
 
-    public static func requireFreeSpace(_ bytes: Int64, at folder: URL) throws {
-        guard bytes > 0 else { return }
-        let values = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    static func requiredDownloadSpace(_ bytes: Int64) -> Int64 {
+        guard bytes > 0 else { return 0 }
         let (sum, overflow) = bytes.addingReportingOverflow(spareBytes)
-        let needed = overflow ? Int64.max : sum
+        return overflow ? Int64.max : sum
+    }
+
+    public static func requireFreeSpace(_ bytes: Int64, at folder: URL) throws {
+        let needed = requiredDownloadSpace(bytes)
+        guard needed > 0 else { return }
+        let values = try folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         if let available = values.volumeAvailableCapacityForImportantUsage, available < needed {
             let format = ByteCountFormatStyle(style: .file)
             throw ModelDownloadError(message: "Not enough disk space: \(format.format(needed)) needed, \(format.format(available)) free.")

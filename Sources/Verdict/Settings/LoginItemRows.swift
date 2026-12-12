@@ -6,7 +6,7 @@ struct LoginItemRows: View {
     private var detail: String {
         if let error = loginItem.lastError { return error }
         if loginItem.needsApproval { return "Allow Verdict in Login Items to finish turning this on." }
-        return "Starts the server when you log in, ready for your agents."
+        return "Starts the local server at login."
     }
 
     var body: some View {

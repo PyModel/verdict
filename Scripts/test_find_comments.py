@@ -27,6 +27,12 @@ class ScriptComments(unittest.TestCase):
     def test_division_after_postfix_operators(self):
         self.assertEqual(script_comments("const y = x++ / 2; // c\nconst z = x-- / 2; // d\nconst w = ++/a/.source;\n"), [1, 2])
 
+    def test_regex_after_division_and_typescript_assertion(self):
+        self.assertEqual(script_comments("const r = a! / /[//]/.source.length;\n"), [])
+        self.assertEqual(script_comments("const r = a / /[//]/.source.length; // found\n"), [1])
+        self.assertEqual(script_comments("const r = !/[//]/.test(s); // found\n"), [1])
+        self.assertEqual(script_comments("const n = a! / 2; // found\n"), [1])
+
     def test_line_continuations_are_counted(self):
         self.assertEqual(script_comments("const s = 'a\\\nb'; // c\nconst t = `a\\\nb`; // d\n"), [2, 4])
 

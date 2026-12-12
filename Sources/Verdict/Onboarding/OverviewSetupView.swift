@@ -97,6 +97,7 @@ struct OverviewSetupView: View {
                 install
             }
         }
+        .modifier(ModelCapacityMonitor(model: model))
         .onboardingActions()
         .frame(maxWidth: 820, alignment: .leading)
         .frame(maxWidth: .infinity)
@@ -112,7 +113,9 @@ struct OverviewSetupView: View {
                     OnboardingStatusView(configuredFile: supervisor.state)
                 } else {
                     ModelReleaseSummary(release: model.selectedRelease, physicalMemory: model.physicalMemoryBytes)
-                    if model.selectedIsDownloaded {
+                    if !model.selectedIsDownloaded {
+                        ModelCapacityView(model: model)
+                    } else {
                         let folder = model.folder(for: model.selectedRelease).path(percentEncoded: false)
                         Label((folder as NSString).abbreviatingWithTildeInPath, systemImage: "folder")
                             .font(.callout)

@@ -33,7 +33,7 @@ struct DashboardView: View {
                 case .usage:
                     UsagePage(model: usage, supervisor: supervisor, picker: modelPicker) { model.destination = .agents }
                 case .agents:
-                    AgentsPage(supervisor: supervisor)
+                    AgentsPage(supervisor: supervisor, gateway: model.gateway)
                 }
                 StatusBar(supervisor: supervisor, lastRun: model.run(for: model.mode))
             }

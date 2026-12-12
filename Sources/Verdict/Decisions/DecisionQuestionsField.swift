@@ -7,7 +7,11 @@ struct DecisionQuestionsField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DashboardMetrics.medium) {
-            Text("Questions").font(.headline)
+            HStack {
+                Text("Questions").font(.headline)
+                Spacer()
+                QuestionTemplateMenu(set: $set)
+            }
             Picker("Questions", selection: Binding(get: { set.selection }, set: { set.select($0) })) {
                 Text("Mode defaults").tag(DraftQuestionSet.Selection.preset)
                 Text("Single").tag(DraftQuestionSet.Selection.single)

@@ -1,0 +1,19 @@
+{
+  "request": {
+    "state": "A green apple",
+    "questions": {
+      "fruit": { "type": "noul", "instructions": "Is there fruit?" },
+      "color": { "type": "choice", "instructions": "Which color?", "criteria": { "green": "Green", "red": "Red" } },
+      "quality": { "type": "score", "instructions": "Rate the description", "criteria": ["Incomplete", "Complete"] }
+    }
+  },
+  "response": {
+    "model": "test-model",
+    "answers": {
+      "fruit": { "type": "noul", "noul": 0.95 },
+      "color": { "type": "choice", "choice": "green", "probabilities": { "green": 0.9, "red": 0.1 } },
+      "quality": { "type": "score", "score": 0.8, "probabilities": { "0": 0.2, "1": 0.8 } }
+    },
+    "usage": { "input_tokens": 30, "output_tokens": 0 }
+  }
+}

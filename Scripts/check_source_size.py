@@ -5,12 +5,12 @@ import sys
 
 def check():
     sources = subprocess.check_output([
-        "git", "ls-files", "-z", "Package.swift", "Sources", "Tests", "Scripts", "edge/src", "edge/test",
+        "git", "ls-files", "-z", "Package.swift", "Sources", "Tests", "Scripts", "SDKs", "Extensions", "edge/src", "edge/test",
     ]).decode().split("\0")
     failed = False
     for name in sources:
         path = Path(name)
-        if path.suffix not in {".swift", ".sh", ".py", ".js", ".ts"}:
+        if path.suffix not in {".swift", ".sh", ".py", ".js", ".mjs", ".ts"}:
             continue
         try:
             with path.open(encoding="utf-8") as source:

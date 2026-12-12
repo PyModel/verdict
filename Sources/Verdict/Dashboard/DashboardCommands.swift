@@ -17,6 +17,7 @@ struct DashboardCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
             }
             Divider()
+            Button("Quick Decision") { openWindow(id: QuickDecision.windowID) }
             Button("Copy API URL") { desktop.copyToClipboard(supervisor.config.decisionsURL.absoluteString) }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
             Button("Restart Server", action: supervisor.restart)

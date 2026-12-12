@@ -5,12 +5,14 @@ import VerdictDomain
 struct DecisionWorkspace: View {
     let supervisor: ServerSupervisor
     @Bindable var model: DashboardModel
+    var quick: QuickDecision?
 
     private static let inputMinimum: CGFloat = 340
     private static let outputMinimum: CGFloat = 300
 
     private enum Pane { case input, output }
     @State private var pane = Pane.input
+    @State private var selectedFiles: [URL] = []
     @State private var showsRaw = false
 
     private var mode: VerificationMode { model.mode }
@@ -41,9 +43,26 @@ struct DecisionWorkspace: View {
             }
         }
         .onChange(of: showsRaw) { pane = .output }
+        .onChange(of: quick?.importID) { pane = .input }
+        .disabled(quick?.isImporting == true)
+        .overlay {
+            if let quick, quick.isImporting {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Preparing files…")
+                    Button("Cancel", action: quick.cancelImport)
+                }
+                .padding()
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
         .navigationTitle(mode.title)
         .navigationSubtitle(mode.summary)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                DecisionToolsMenu(supervisor: supervisor, model: model, isImporting: !selectedFiles.isEmpty || quick?.isImporting == true)
+            }
+            .standalone()
             ToolbarItem(placement: .primaryAction) {
                 Button("Request Details", systemImage: "curlybraces") {
                     showsRaw.toggle()
@@ -57,8 +76,10 @@ struct DecisionWorkspace: View {
     }
 
     private var input: some View {
-        RequestColumn(mode: mode, draft: $model[draft: mode], serverReady: supervisor.state.isReady,
-                      supportsImages: supervisor.supportsImages, canRun: model.canRun(mode), isRunning: run.isRunning) {
+        RequestColumn(mode: mode, draft: $model[draft: mode], selectedFiles: $selectedFiles,
+                      serverReady: supervisor.state.isReady,
+                      supportsImages: supervisor.supportsImages, tokensPerRequest: supervisor.config.runtimeSizes.tokensPerRequest,
+                      canRun: model.canRun(mode), isRunning: run.isRunning) {
             guard supervisor.state.isReady, model.draft(for: mode).images.isEmpty || supervisor.supportsImages,
                   model.start(mode) != nil else { return }
             showsRaw = false

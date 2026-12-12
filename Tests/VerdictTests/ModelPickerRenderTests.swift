@@ -72,7 +72,13 @@ struct ModelPickerRenderTests {
         onDisk.select(.decider27BQ4)
         _ = try render(ModelPickerSections(model: onDisk, chooseFile: {}).padding(), width: 600, named: "picker-27b-selected")
         onDisk.select(.clef2Q4)
-        _ = try render(ModelPickerSections(model: onDisk, chooseFile: {}).padding(), width: 600, named: "picker-clef2-selected")
+        let lowDisk = ModelAdvice(
+            capacities: [ModelCapacity(release: .clef2Q4, requiredDiskBytes: 35_000_000_000, availableDiskBytes: 15_000_000_000)],
+            pressure: .elevated,
+            suggestion: .deciderFlash
+        )
+        let preview = ModelPickerSections(model: onDisk, chooseFile: {}).environment(\.modelAdvice, lowDisk)
+        _ = try render(preview.padding(), width: 600, named: "picker-clef2-selected")
         try renderScrollable(ModelPickerSheet(model: onDisk), named: "picker-clef2-download")
         onDisk.select(.clef2Q8)
         try renderScrollable(ModelPickerSheet(model: onDisk).preferredColorScheme(.light), named: "picker-clef2-local")

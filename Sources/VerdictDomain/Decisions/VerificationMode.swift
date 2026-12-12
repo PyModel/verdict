@@ -2,6 +2,7 @@ public enum VerificationMode: String, CaseIterable, Identifiable, Sendable {
     case gate
     case screen
     case verify
+    case decide
 
     public var id: Self { self }
 
@@ -10,15 +11,17 @@ public enum VerificationMode: String, CaseIterable, Identifiable, Sendable {
         case .gate: "Gate"
         case .screen: "Screen"
         case .verify: "Verify"
+        case .decide: "Decide"
         }
     }
 
-    public var toolName: String { "verdict_\(rawValue)" }
+    public var toolName: String? { self == .decide ? nil : "verdict_\(rawValue)" }
 
     public var summary: String {
         switch self {
         case .gate: "Check a completion claim against the patch and its real test output."
         case .screen: "Judge fetched or pasted text before an agent reads it."
+        case .decide: "Ask your own questions about text, documents or images."
         case .verify: "Check a claim against the evidence it cites."
         }
     }
@@ -27,6 +30,7 @@ public enum VerificationMode: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .gate: [.claim, .patch, .evidence]
         case .screen: [.content, .purpose]
+        case .decide: [.content]
         case .verify: [.claim, .evidence]
         }
     }
@@ -34,12 +38,12 @@ public enum VerificationMode: String, CaseIterable, Identifiable, Sendable {
     public var primaryQuestion: String? {
         switch self {
         case .gate, .verify: "relation"
-        case .screen: nil
+        case .screen, .decide: nil
         }
     }
 
     public func request(from draft: VerificationDraft) -> DecisionRequest? {
-        guard draft.images.count <= DecisionImage.limit else { return nil }
+        guard DecisionImage.fits(draft.images) else { return nil }
         for field in fields where field.isRequired && draft[field].trimmed.isEmpty {
             guard !draft.images.isEmpty && (field == .content || field == .evidence) else { return nil }
         }
@@ -49,6 +53,10 @@ public enum VerificationMode: String, CaseIterable, Identifiable, Sendable {
 
     public func defaultQuestions(for draft: VerificationDraft) -> [DecisionQuestion] {
         switch self {
+        case .decide:
+            return [DecisionQuestion(key: "defect", kind: .noul, title: "Does the review report a product defect?",
+                                     instructions: "Does the review report a product defect?" + DecisionQuestion.antiInjection,
+                                     options: [])]
         case .verify: return [.relation]
         case .gate: return [.relation, .safeToApply]
         case .screen:
@@ -59,6 +67,7 @@ public enum VerificationMode: String, CaseIterable, Identifiable, Sendable {
 
     private func state(for draft: VerificationDraft) -> [String: DecisionRequest.StateValue] {
         switch self {
+        case .decide: return ["content": .text(draft.content)]
         case .verify:
             return [
                 "purpose": .text("Verify each claim in claims against the evidence in evidence."),

@@ -11,6 +11,7 @@ struct ModelSetupScrollView<Content: View>: View {
             ScrollView {
                 content()
             }
+            .modifier(ModelCapacityMonitor(model: model))
             .onChange(of: model.selectedRelease.id, initial: true) {
                 proxy.scrollTo(model.selectedRelease.id)
             }
@@ -32,6 +33,9 @@ struct ModelSetupRow: View {
         VStack(alignment: .leading, spacing: 0) {
             OnboardingModelRow(release: release, model: model)
             if release.id == model.selectedRelease.id {
+                ModelCapacityView(model: model)
+                    .padding(.horizontal, DashboardMetrics.large)
+                    .padding(.bottom, DashboardMetrics.medium)
                 if model.selectedNeedsDownload {
                     OnboardingTokenSection(model: model)
                         .padding(.horizontal, DashboardMetrics.large)

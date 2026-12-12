@@ -33,7 +33,7 @@ struct RunControls: View {
                     .keyboardShortcut(.cancelAction)
                     .controlSize(.large)
             }
-            Button("Run \(mode.title)", systemImage: "play.fill", action: start)
+            Button(mode.runTitle, systemImage: "play.fill", action: start)
                 .keyboardShortcut(.return, modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
