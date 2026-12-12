@@ -103,3 +103,9 @@ Local checks on Apple M5 Max with 128 GB, macOS 27.2.1, one slot and 8,192 token
 - H1–H2. All four existing reports stayed compatible. Tests rejected malformed records, duplicate fields, nonstandard JSON numbers and changed inputs. A simulated 10,000-row comparison produced a reusable report. Row 10,001 stopped the run before server startup.
 - H3. On the same M5 Max, Clef 2 BF16, Q4 and Q8 matched all 12 labels in joint mode. No answer crossed 50% between rounds. Compared with BF16, Q4 had mean and maximum absolute probability changes of 0.00120 and 0.00473. Q8 had 0.00099 and 0.00542. These examples check the workflow only.
 - H4. The Mac batch parser read all 12 rows, with six positive and six negative labels. All 14 evaluation tests and seven Python SDK tests passed.
+
+## Server compiler reuse across worktrees
+
+- Use the physical llama.cpp root as the default ccache base during compilation. Keep any explicit CCACHE_BASEDIR. CMake still configures and builds the target and validates the resulting server.
+- Two clean directories with the same pin, nine patches and ccache 4.14.4 took 58.51 s cold and 18.35 s on reuse. The second build had 163 direct hits in 180 cacheable calls. The earlier base path with different capitalization gave zero hits.
+- A temporary error in server-decision.h failed the warm build. Restoring the header passed the build and server checks. An explicitly empty CCACHE_BASEDIR stayed empty.
