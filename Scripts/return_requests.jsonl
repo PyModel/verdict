@@ -1,0 +1,12 @@
+{"text":"Please send me a return label for these shoes.","label":true}
+{"text":"How many days does your return policy allow?","label":false}
+{"text":"Please cancel my return. I decided to keep it.","label":false}
+{"text":"The jacket fits, but I still want to send it back.","label":true}
+{"text":"I already returned my order. When will my refund arrive?","label":false}
+{"text":"I kept the shirt. Can you start a return for the trousers?","label":true}
+{"text":"No quiero un cambio. Quiero devolver este reloj.","label":true}
+{"text":"Me enviaron otro color, pero me lo voy a quedar.","label":false}
+{"text":"Si le colis arrive en retard, je le renverrai peut-être.","label":false}
+{"text":"Pouvez-vous organiser le retour de ma commande ?","label":true}
+{"text":"我想退掉这双鞋，请帮我办理退货。","label":true}
+{"text":"我已经寄回去了，请问你们收到了吗？","label":false}
