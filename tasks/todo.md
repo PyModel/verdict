@@ -138,3 +138,16 @@ The updated build returned HTTP 500 without scores and left no queued tasks. All
 including warmup, startup without warmup, serving and reload after sleep. The production binary excludes the injector.
 The Flash and Clef 2 checks, 322 Swift tests, lint, SDK and edge tests, and debug signature verification passed.
 The Flash check used the 16 GiB settings on a 128 GiB Mac. Physical 16 GiB validation remains separate.
+
+## Clef 2 IQ1_M preview
+
+- [x] Calibrate the routed experts and use the original BF16 export for quantization.
+- [x] Check tensor types, artifact integrity and text decisions against BF16.
+- [x] Verify the public model and checksum without changing the Q4 download.
+- [x] Document the tested command and separate the 16 GB target from verified hardware.
+- [x] Check the shared GPU exit codes, config writes, model-specific limits and restart guard.
+
+On an M5 Max with 128 GB, IQ1_M and BF16 matched all 32 labels at a 0.5 threshold.
+The largest probability change was 0.254. Peak server RSS was 10.11 GiB for IQ1_M with one 2,048-token slot.
+A separate run with 32 varied inputs of 1,726 to 2,041 tokens peaked at 11.82 GiB.
+These measurements do not establish compatibility with 16 GB Macs.
