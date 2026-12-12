@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.14.0](https://github.com/PyModel/verdict/compare/v0.13.0...v0.14.0) (2026-12-12)
+
+
+### Features
+
+* **models:** integrate local Clef 2 for text and image decisions ([#68](https://github.com/PyModel/verdict/issues/68)) ([8547053](https://github.com/PyModel/verdict/commit/8547053eedc423d633fa193549e601041698e491))
+* **overview:** refresh empty state and metric tiles ([#61](https://github.com/PyModel/verdict/issues/61)) ([b7fec52](https://github.com/PyModel/verdict/commit/b7fec5278029c21cd3f2f2a2a3a54b62752154fd))
+
+
+### Bug Fixes
+
+* **release:** read app entitlements before checking notarization ([#67](https://github.com/PyModel/verdict/issues/67)) ([5dcc650](https://github.com/PyModel/verdict/commit/5dcc650fb0c7fcecf68927b15b86012c32e3a780))
+* **ui:** verify Clef 2 downloads and refresh local model setup ([#70](https://github.com/PyModel/verdict/issues/70)) ([77dcf72](https://github.com/PyModel/verdict/commit/77dcf7219cbab7df1e6435be67290426332be489))
+
+
+### Performance Improvements
+
+* **build:** reuse Swift test objects for debug packages ([#71](https://github.com/PyModel/verdict/issues/71)) ([40e1aea](https://github.com/PyModel/verdict/commit/40e1aea360a303c116a68366087d4029b697df73))
+
 ## [0.13.0](https://github.com/PyModel/verdict/compare/v0.12.0...v0.13.0) (2026-12-03)
 
 
