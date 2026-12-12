@@ -267,14 +267,39 @@ earlier version. Values you set by hand are kept, and the Model page then offers
 `runtimeTuning` to `manual` to keep the values even when they match. `kvCacheType` is set only when you choose a
 model or pick it on the Model page. Automatic migration and recovery keep the existing KV cache type.
 
-If Metal reports an out-of-memory error during the startup test, the server exits with status 75. For automatic
-sizes, Verdict saves the failed sizes and retries one tier lower. **Use Recommended** respects this limit.
-Changing the model path clears it. To retry the original recommendation, remove `outOfMemoryRuntime` from
-`config.json` and choose **Restart Server**. With manual sizes or no smaller tier, Verdict stops and shows the reason.
+### GPU failure recovery
 
-A compute failure during a request or reload after sleep exits with status 76. Other startup test failures also use 76.
-Verdict retries with the same sizes. It allows three restarts and resets this count after 60 seconds of readiness.
-A failed decision returns an error without scores. Clients must resubmit it after recovery.
+The server uses the same exit codes for Decider and Clef 2. The Verdict app manages retries and settings.
+
+| Exit | Cause | What the app does |
+| --- | --- | --- |
+| `75` | Metal confirms an out-of-memory error during startup testing | Check whether the model and settings qualify for a smaller tier. |
+| `76` | Other startup compute failures, or a compute failure while serving or waking | Keep the same sizes and increase the delay between retries. |
+
+For exit 75, Verdict saves the failed sizes and retries one tier lower only for a catalog model with
+automatic tuning, recognized sizes and a smaller tier available. For a custom model, manual or unrecognized
+sizes, or the lowest tier, Verdict stops without saving a new limit.
+
+Before saving automatic changes, Verdict checks that the stored configuration still matches the copy it loaded.
+If it detects an edit, it reloads the settings instead of overwriting the edit. Verdict writes the file atomically.
+Automatic recovery preserves your KV cache choice.
+
+**Use Recommended** respects the failed size limit for the current model path. Changing the path clears that limit.
+To retry the original recommendation, remove `outOfMemoryRuntime` from `config.json` and choose **Restart Server**.
+
+After three automatic restarts, another rapid exit 76 stops the server. A brief ready state between these failures
+does not reset the count. The following events reset the shared count, so mixed failures can lead to more restarts.
+
+- The server exits with code 76 after at least 60 seconds of readiness.
+- A ready server exits with a code other than 75 or 76.
+- Verdict starts the server afresh or calls restart, including after an automatic size reduction for exit 75.
+
+A failed decision returns an error without scores. Resubmit it after recovery.
+
+**Standalone server** — When you run `llama-server` directly, the app does not change settings or restart the process.
+For exit 75, reduce the context and batch sizes together or use a smaller model. For exit 76, check the Terminal log before restarting.
+
+### App logs
 
 The server log is `~/Library/Logs/Verdict/server.log`. Past 10 MB it moves to `server.log.1` when the server starts.
 

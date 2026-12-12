@@ -70,6 +70,11 @@ Choose **Clef 2 (Q4_K_M)**. If Verdict finds both files, select **Use Clef 2 Q4_
 
 If your build only supports local files, follow [manual setup](REFERENCE.md#download-clef-2-q4). If Clef 2 is missing from the list, [build from source](REFERENCE.md#build-from-source).
 
+**Need a smaller Clef 2 model?** [Clef 2 IQ1_M](https://huggingface.co/py-model/clef-2-GGUF#small-model-preview) is an experimental 22.04 GB download for text and JSON.
+Use the standalone server instructions in the model card. IQ1_M is unavailable in the app picker.
+If the server stops, check the [GPU exit codes and recovery steps](REFERENCE.md#gpu-failure-recovery).
+We tested it on a 128 GB Mac. We still recommend Decider Flash for 16 GB Macs until we verify IQ1_M on that hardware.
+
 ### Usage
 
 Open **Decide**. Select **Load example**, then **Run Decision**. Try [files and Shortcuts](REFERENCE.md#use-the-mac-app) or the [Python and TypeScript clients](SDKs/README.md).
