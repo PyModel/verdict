@@ -73,6 +73,12 @@ Local verification on the 0.14.0 base
 - R1–R6. Confirmed six review findings. Regression cases failed before the scanner, Python reply and file-count fixes. All passed after the fixes. Shared the pending file selection with the toolbar to block replay until import ends. Clarified the Node engine range and Clef 2 mode handling.
 - Packaging. The original Swift protocol list option failed under Xcode 26.6. The protocol file option passed CI there and local Xcode 27 packaging.
 
+## Evaluation startup
+
+- [x] Overlap model SHA-256 with server startup. Finish hashing before the first warm-up request. Keep the final file identity checks and stop the server on read errors.
+- [x] Compare Flash Q8 with the default suite on `d17c706`. All 48 probability samples, metrics, file hashes and the suite hash matched. The two runs took 10.09 s and 6.53 s under varying load. These times include startup and hashing.
+- [x] All 15 evaluator tests passed, including a failed read after server startup.
+
 ## Model evaluation
 
 - [x] E1 Reuse labeled reviews from five languages in Batch Decisions. Include document and image cases in the command-line run.
