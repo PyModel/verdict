@@ -1,0 +1,8 @@
+/.claude/ @elkaix
+/.github/ @elkaix
+/Package.swift @elkaix
+/REVIEW.md @elkaix
+/Scripts/check* @elkaix
+/Scripts/find_comments.py @elkaix
+/Scripts/require_green_ci.sh @elkaix
+/Scripts/test* @elkaix
