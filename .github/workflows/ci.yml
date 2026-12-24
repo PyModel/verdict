@@ -39,28 +39,8 @@ jobs:
             echo "::error::PR title must follow Conventional Commits, for example 'feat: add model download'."
             exit 1
           fi
-      - name: Shell scripts
-        run: shellcheck --external-sources Scripts/*.sh
-      - name: Workflows with a write token run no pull request code
-        run: Scripts/check_workflows.sh
-      - name: Test waits outlast a busy main actor
-        run: Scripts/check_test_waits.sh
-      - name: Swift package flags
-        run: python3 -I -B Scripts/test_package_app.py
-      - name: No comments
-        run: |
-          python3 -I -B Scripts/test_find_comments.py
-          python3 -I -B Scripts/test_release_notes.py
-          Scripts/check_comments.sh
-      - name: Model evaluation
-        run: python3 -I -B Scripts/test_evaluate_model.py
-      - name: SDK tests
-        run: |
-          python3 -I -B -m unittest discover -s SDKs/python
-          node --test SDKs/typescript/test.mjs
-      - name: Edge worker tests
-        working-directory: edge
-        run: node --test test/*.test.js
+      - name: Checks
+        run: Scripts/check.sh lint
 
   test:
     runs-on: macos-26
@@ -80,12 +60,8 @@ jobs:
           path: .build
           key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
           restore-keys: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ hashFiles('Package.resolved') }}-
-      - name: Resolve packages
-        run: Scripts/resolve_packages.sh
-      - name: Build
-        run: swift build -Xswiftc -warnings-as-errors
-      - name: Test
-        run: Scripts/test.sh
+      - name: Checks
+        run: Scripts/check.sh test
       - name: Save the Swift build
         if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

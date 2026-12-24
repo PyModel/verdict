@@ -380,7 +380,9 @@ median of 3 runs after one warm-up, on an otherwise idle server built at commit 
 
 Every pull request runs the `ci` check: Conventional Commit title, shellcheck, no comments, `swift build` and
 `swift test` with warnings as errors, and a llama-server build. The server build is cached until `Scripts/build_server.sh` or
-`patches/` changes. Dependabot proposes GitHub Actions updates weekly, two weeks after each release.
+`patches/` changes. Run `Scripts/check.sh` before you open one: it runs the same checks from the same script, and
+leaves the title, the server build and the packaged app to `ci`. It needs shellcheck, Node.js and Python besides Xcode.
+Dependabot proposes GitHub Actions updates weekly, two weeks after each release.
 
 Releases are automatic. Each push to `main` updates a release pull request, written by
 [release-please](https://github.com/googleapis/release-please) from the Conventional Commit subjects. Every release
