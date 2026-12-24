@@ -9,7 +9,7 @@ description: Build, launch and drive the real Verdict app and its Decisions API 
 
 ## Get the test model
 
-Decider Flash is a 5.2 GB download and needs about 6 GB of free memory. Skip this when the file is there.
+Decider Flash is a 5.2 GB download and needs about 6 GB of free memory. The download needs the [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli). Skip this when the file is there.
 
 ```sh
 MODEL="$HOME/models/gguf/pplx-decider-flash-v1.3-GGUF/pplx-decider-flash-v1.3-Q8_0.gguf"
@@ -47,6 +47,7 @@ cat > "$VERIFY/Library/Application Support/Verdict/config.json" <<JSON
   "mmprojPath": null
 }
 JSON
+lsof -nP -iTCP:18012 -sTCP:LISTEN && echo "Port 18012 is busy. Stop that server first, or you will test it instead of this build."
 open -n --env CFFIXED_USER_HOME="$VERIFY" build/Verdict.app
 for _ in $(seq 60); do curl -fs http://127.0.0.1:18012/health && break; sleep 1; done
 ```
