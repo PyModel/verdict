@@ -5,7 +5,7 @@ description: Build, launch and drive the real Verdict app and its Decisions API 
 
 # Run Verdict
 
-`Scripts/check.sh` answers "ready for a pull request?". This answers "does the app work?". Run every block from the repository root, in one shell, on an Apple silicon Mac with Xcode 26, CMake and Node.js.
+`Scripts/check.sh` answers "ready for a pull request?". This answers "does the app work?". Run every block from the repository root, in one shell, on an Apple silicon Mac with Xcode 26, CMake, Python 3.10+ and Node.js 24.
 
 ## Get the test model
 
